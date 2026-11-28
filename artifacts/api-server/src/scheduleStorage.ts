@@ -270,7 +270,9 @@ export async function addCompletionPhoto(completionId: string, input: { uploadUR
     const first = await locateCompletion(tx, completionId);
     const { contract, actor, member } = await lockedContext(tx, first.service.contractId, caller);
     policy.assertCan(await policy.canCompleteContractService(actor, contract, member), "Access denied");
-    await locateCompletion(tx, completionId);
+    const row = await locateCompletion(tx, completionId);
+    if (row.completion.undoneAt) throw new ScheduleError(409, "This done mark was undone; photos can't be added.");
+    active(row);
     const strict = process.env.STRICT_UPLOAD_URL_VALIDATION !== "false";
     if (strict) {
       const parsed = parseUploadURL(body.uploadURL);

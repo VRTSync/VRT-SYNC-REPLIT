@@ -5,6 +5,7 @@ import { Router } from "wouter";
 import "../../public/admin/admin.css";
 import "../../public/portal/portal-ext.css";
 import "./styles/shell.css";
+import "./styles/schedule.css";
 import App from "./App";
 
 const queryClient = new QueryClient({

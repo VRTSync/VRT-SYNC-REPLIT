@@ -550,6 +550,42 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     assert.equal((await photo(id, crew, key, url)).status, 403);
   });
 
+  it("rejects photos after undo before URL validation, idempotency, claims or inserts", async () => {
+    const saved = await save(), done = await complete(saved.services[0].windows[0].id);
+    const id = done.body.completion.id, key = randomUUID(), url = upload();
+    assert.equal((await photo(id, crew, key, url)).status, 201);
+    assert.equal((await undo(id)).status, 200);
+    const calls = claimCalls.length;
+    const count = (await client.query("SELECT count(*)::int n FROM contract_completion_photos WHERE completion_id=$1", [id])).rows[0].n;
+    for (const [attemptKey, attemptUrl] of [[key, url], [randomUUID(), upload()], [randomUUID(), "https://evil.example/image"]]) {
+      const result = await photo(id, crew, attemptKey, attemptUrl);
+      assert.equal(result.status, 409);
+      assert.equal(result.body.error, "This done mark was undone; photos can't be added.");
+    }
+    assert.equal(claimCalls.length, calls);
+    assert.equal((await client.query("SELECT count(*)::int n FROM contract_completion_photos WHERE completion_id=$1", [id])).rows[0].n, count);
+    // A completion with no previous photos must still have none after undo.
+    const redone = await complete(saved.services[0].windows[0].id);
+    await undo(redone.body.completion.id);
+    assert.equal((await photo(redone.body.completion.id)).status, 409);
+    assert.equal((await client.query("SELECT id FROM contract_completion_photos WHERE completion_id=$1", [redone.body.completion.id])).rowCount, 0);
+    assert.equal(claimCalls.length, calls);
+  });
+
+  it("rejects photos for archived windows or services before claims and URL validation", async () => {
+    const saved = await save(), windowId = saved.services[0].windows[0].id;
+    const done = await complete(windowId), id = done.body.completion.id;
+    for (const [table, rowId] of [["contract_service_windows", windowId], ["contract_services", saved.services[0].id]]) {
+      await client.query(`UPDATE ${table} SET archived_at=now() WHERE id=$1`, [rowId]);
+      const result = await photo(id, crew, randomUUID(), "https://evil.example/image");
+      assert.equal(result.status, 404);
+      assert.equal(result.body.error, "Window not found");
+      assert.equal(claimCalls.length, 0);
+      assert.equal((await client.query("SELECT id FROM contract_completion_photos WHERE completion_id=$1", [id])).rowCount, 0);
+      await client.query(`UPDATE ${table} SET archived_at=NULL WHERE id=$1`, [rowId]);
+    }
+  });
+
   it("does not write a photo row when external storage fails", async () => {
     const saved = await save(), done = await complete(saved.services[0].windows[0].id);
     const result = await photo(done.body.completion.id, crew, "failed", upload(crew, { fail: true }));

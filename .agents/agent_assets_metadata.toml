@@ -14,3 +14,17 @@ mtime_ms = 1795725750803
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:73b5a909-393a-4824-bfca-0442f7227201/2b122999-29ff-44d8-8cf0-db88d449f166/d2617488-8ce8-4be2-9539-859acfb58e9a"
 storage_version_token = "1795725764216320"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "9N9pZjOV2JbUPiysIVlZN"
+uri = "file://generated-artifacts/sc2/SC2-verification-and-screenshots.html"
+type = "html"
+title = "SC2 Schedule verification and screenshots"
+description = "Self-contained report with all seven requested role/viewport screenshots, photo retry evidence, actual test counts, approved exceptions and commit d3ae305."
+logical_id = "ae0cafb8-a992-410b-b7fa-324687a54ecc"
+content_hash = "sha256:7f2df645c0ef34f95983e1b8c6996246dacfbbc96326730e55373f26f5a33516"
+size = 5774856
+mtime_ms = 1795809418764
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:73b5a909-393a-4824-bfca-0442f7227201/ae0cafb8-a992-410b-b7fa-324687a54ecc/c20fac85-4545-4b0a-abe1-b7af628c9e22"
+storage_version_token = "1795809437150851"
+content_type = "text/html"

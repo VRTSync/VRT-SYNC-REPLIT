@@ -1,0 +1,238 @@
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useLocation, useSearch } from "wouter";
+import { ApiError, errorMessage } from "../api";
+import { useCommunity } from "../community";
+import { isStaff, useMe } from "../session";
+import { getSchedule, scheduleKey, type RetryStore, type ScheduleContract, type ScheduleResponse } from "../schedule/api";
+import { buildQuery, catColor, catLabel, CATEGORIES, filterServices, fmt, parseQuery, type StateFilter, type View } from "../schedule/model";
+import YearView from "../schedule/YearView";
+import MonthView from "../schedule/MonthView";
+import SheetView from "../schedule/SheetView";
+import ServiceDrawer from "../schedule/ServiceDrawer";
+import MarkDoneDialog from "../schedule/MarkDoneDialog";
+
+function useMedia(q: string) {
+  const [m, setM] = useState(() => typeof window !== "undefined" && window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const on = () => setM(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [q]);
+  return m;
+}
+
+interface Notice { id: number; text: string }
+
+export default function SchedulePage() {
+  const { ready, activeId, active, communities, setActive, error: communityError, retry } = useCommunity();
+  // Failed photo attachments, kept for the life of this page across drawer/contract/community switches.
+  const retryStore = useRef<RetryStore>(new Map()).current;
+  const me = useMe();
+  const role = me.data?.user.role ?? "";
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const notify = useCallback((text: string) => setNotice({ id: Date.now() + Math.random(), text }), []);
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  let body;
+  const title = <div className="page-header"><h1 id="sched-title" data-testid="text-page-title">Schedule</h1></div>;
+  if (!ready && communityError) body = <>{title}<div className="vrt-state-card" data-testid="state-community-error">
+    <p className="vrt-state-copy">{errorMessage(communityError, "Communities could not load.")}</p>
+    <button type="button" className="btn btn-primary" onClick={retry} data-testid="button-retry-communities">Retry</button>
+  </div></>;
+  else if (!ready) body = <>{title}<div className="vrt-state-card" data-testid="state-loading">Loading schedule…</div></>;
+  else if (!activeId) {
+    const list = [...communities].sort((a, b) => a.name.localeCompare(b.name));
+    body = (<>{title}
+      <div className="vrt-state-card vrt-state-card--left" data-testid="state-pick-community">
+        <p className="vrt-state-copy">Choose a community to see its schedule.</p>
+        <div className="sc-pick">
+          {list.slice(0, 12).map((c) => (
+            <button key={c.id} type="button" className="btn btn-secondary btn-sm" onClick={() => setActive(c.id)} data-testid={"button-pick-community-" + c.id}>{c.name}</button>
+          ))}
+        </div>
+        {list.length > 12 && <p className="sc-muted">Or use the community switcher at the top.</p>}
+      </div></>
+    );
+  } else body = <CommunitySchedule key={activeId} communityId={activeId} communityName={active?.name ?? ""} role={role} notify={notify} retryStore={retryStore} />;
+
+  return (
+    <section className="vrt-page vrt-sched" aria-labelledby="sched-title">
+      {body}
+      {notice && (
+        <div className="sc-toast" role="status" data-testid="toast-notice">
+          <span>{notice.text}</span>
+          <button type="button" className="sc-x" aria-label="Dismiss" onClick={() => setNotice(null)} data-testid="button-dismiss-notice">×</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CommunitySchedule({ communityId, communityName, role, notify, retryStore }: { communityId: string; communityName: string; role: string; notify: (t: string) => void; retryStore: RetryStore }) {
+  const q = useQuery({ queryKey: scheduleKey(communityId), queryFn: ({ signal }) => getSchedule(communityId, signal) });
+  const [contractId, setContractId] = useState<string | null>(null);
+  const header = (meta?: ReactNode) => (
+    <div className="page-header sc-header">
+      <div>
+        <h1 id="sched-title" data-testid="text-page-title">Schedule</h1>
+        {meta && <p className="sc-meta" data-testid="text-schedule-meta">{meta}</p>}
+      </div>
+      {role === "hoa_member" && <span className="badge sc-badge-gray" data-testid="badge-read-only">Read-only access</span>}
+    </div>
+  );
+  if (q.isPending) return <>{header()}<div className="vrt-state-card" data-testid="state-loading">Loading schedule…</div></>;
+  if (q.isError) {
+    const forbidden = q.error instanceof ApiError && q.error.status === 403;
+    return <>{header()}<div className="vrt-state-card" data-testid="state-error">
+      <p className="vrt-state-copy">{forbidden ? "You don't have access to this community's schedule." : errorMessage(q.error)}</p>
+      {!forbidden && <button type="button" className="btn btn-primary" onClick={() => void q.refetch()} data-testid="button-retry">Retry</button>}
+    </div></>;
+  }
+  const data: ScheduleResponse = q.data;
+  if (!data.contracts.length) {
+    return <>{header(<strong>{communityName}</strong>)}<div className="vrt-state-card" data-testid="state-no-contract">
+      <p className="vrt-state-copy">There is no contract schedule for {communityName} yet.</p>
+      {isStaff(role) && <a className="btn btn-secondary" href="/web/admin/contracts" data-testid="link-open-contracts">Open Contracts</a>}
+    </div></>;
+  }
+  const contract = data.contracts.find((c) => c.id === contractId) ?? data.contracts[0];
+  const meta = (
+    <>
+      <strong>{communityName}</strong> · {contract.title} · {fmt(contract.startDate, true)} – {fmt(contract.endDate, true)}
+      {contract.company && <> · <strong>{contract.company.name}</strong></>}
+    </>
+  );
+  return (
+    <>
+      {header(meta)}
+      {data.contracts.length > 1 && (
+        <div className="sc-contracts" role="group" aria-label="Contracts">
+          {data.contracts.map((c) => (
+            <button key={c.id} type="button" className={"sc-pill" + (c.id === contract.id ? " is-on" : "")} aria-pressed={c.id === contract.id}
+              onClick={() => setContractId(c.id)} data-testid={"button-contract-" + c.id}>
+              {(c.company?.name ?? "No company") + " · " + c.title}
+            </button>
+          ))}
+        </div>
+      )}
+      <ContractSchedule key={contract.id} communityId={communityId} contract={contract} today={data.today} readOnly={role === "hoa_member"} notify={notify} retryStore={retryStore} />
+    </>
+  );
+}
+
+function ContractSchedule({ communityId, contract, today, readOnly, notify, retryStore }: {
+  communityId: string; contract: ScheduleContract; today: string; readOnly: boolean; notify: (t: string) => void; retryStore: RetryStore;
+}) {
+  const search = useSearch();
+  const [location, navigate] = useLocation();
+  const wide = useMedia("(min-width: 900px)");
+  const phone = useMedia("(max-width: 599px)");
+  const query = parseQuery(search);
+  let view: View = query.view ?? (wide ? "year" : "sheet");
+  if (phone && view === "year") view = "sheet";
+  const cats = CATEGORIES.filter((c) => contract.services.some((s) => s.category === c));
+  const cat = query.cat && cats.includes(query.cat as typeof cats[number]) ? query.cat : null;
+  const [stateFilter, setStateFilter] = useState<StateFilter | null>(null);
+  const [drawer, setDrawer] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{ serviceId: string; windowId: string | null } | null>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const setQuery = (patch: Record<string, string | null>) => navigate(location + buildQuery(search, patch), { replace: true });
+  const setView = (v: View) => setQuery({ view: v });
+
+  if (!contract.services.length) {
+    return <div className="vrt-state-card" data-testid="state-no-services"><p className="vrt-state-copy">No services have been entered for this contract yet.</p></div>;
+  }
+
+  // Always derive from fresh query data so drawer/dialog reflect the latest refetch.
+  const drawerService = drawer ? contract.services.find((s) => s.id === drawer) ?? null : null;
+  const dialogService = dialog ? contract.services.find((s) => s.id === dialog.serviceId) ?? null : null;
+  const s = contract.summary;
+  const services = filterServices(contract.services, cat, view === "sheet" ? stateFilter : null);
+  const tabs: { id: View; label: string }[] = [
+    ...(phone ? [] : [{ id: "year" as View, label: "Year" }]),
+    { id: "month", label: "Month" },
+    { id: "sheet", label: "Contract sheet" },
+  ];
+
+  const tile = (key: StateFilter, label: string, value: string, danger = false) => (
+    <button type="button" className={"sc-tile" + (stateFilter === key ? " is-on" : "")} aria-pressed={stateFilter === key}
+      onClick={() => { if (stateFilter === key) setStateFilter(null); else { setStateFilter(key); setView("sheet"); } }} data-testid={"tile-" + key}>
+      <span className="sc-tile-label">{label}</span>
+      <span className={"sc-tile-value" + (danger ? " is-danger" : "")} data-testid={"text-summary-" + key}>{value}</span>
+    </button>
+  );
+  const nextService = s.nextWindow ? contract.services.find((x) => x.kind === "counted" && x.name === s.nextWindow!.serviceName && x.windows.some((w) => w.state === "upcoming" && w.startDate === s.nextWindow!.startDate)) : undefined;
+
+  const onTabKey = (e: KeyboardEvent, i: number) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+    setView(n.id);
+    tabRefs.current[n.id]?.focus();
+  };
+
+  return (
+    <>
+      <div className="sc-tiles">
+        {tile("done", "Done", `${s.done} of ${s.countedTotal}`)}
+        {tile("open", "Open now", String(s.open))}
+        {tile("overdue", "Overdue", String(s.overdue), s.overdue > 0)}
+        <button type="button" className="sc-tile" disabled={!nextService} onClick={() => nextService && setDrawer(nextService.id)} data-testid="tile-next">
+          <span className="sc-tile-label">Next window</span>
+          <span className="sc-tile-value sc-tile-value--sm" data-testid="text-summary-next">{s.nextWindow ? `${s.nextWindow.serviceName} · opens ${fmt(s.nextWindow.startDate)}` : "None this year"}</span>
+        </button>
+      </div>
+      {stateFilter && (
+        <p className="sc-filter-line">Showing services with {stateFilter === "open" ? "an open" : stateFilter === "done" ? "a done" : "an overdue"} window. <button type="button" className="sc-link" onClick={() => setStateFilter(null)} data-testid="button-clear-filter">Clear filter</button></p>
+      )}
+
+      <div className="sc-controls">
+        <div className="sc-tabs" role="tablist" aria-label="Schedule view">
+          {tabs.map((t, i) => (
+            <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} type="button" role="tab" id={"sc-tab-" + t.id} aria-selected={view === t.id} aria-controls="sc-panel"
+              tabIndex={view === t.id ? 0 : -1} className={"sc-tab" + (view === t.id ? " is-on" : "")} onClick={() => setView(t.id)} onKeyDown={(e) => onTabKey(e, i)} data-testid={"tab-" + t.id}>{t.label}</button>
+          ))}
+        </div>
+        <div className="sc-cats" role="group" aria-label="Category">
+          <button type="button" className={"sc-pill" + (!cat ? " is-on" : "")} aria-pressed={!cat} onClick={() => setQuery({ cat: null })} data-testid="chip-cat-all">All</button>
+          {cats.map((c) => (
+            <button key={c} type="button" className={"sc-pill" + (cat === c ? " is-on" : "")} aria-pressed={cat === c} onClick={() => setQuery({ cat: c })} data-testid={"chip-cat-" + c}>
+              <span className="sc-dot" style={{ background: catColor(c) }} />{catLabel(c)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {view !== "sheet" && (
+        <div className="sc-legend" aria-label="Legend">
+          <span><i className="sc-swatch sc-swatch--upcoming" />Upcoming window</span>
+          <span><i className="sc-swatch sc-swatch--open" />Open now</span>
+          <span><i className="sc-swatch sc-swatch--overdue" />Overdue</span>
+          <span><i className="sc-swatch sc-swatch--done" />Done</span>
+          <span><i className="sc-swatch sc-swatch--band" />In season</span>
+        </div>
+      )}
+
+      <div id="sc-panel" role="tabpanel" aria-labelledby={"sc-tab-" + view}>
+        {view === "year" && <YearView contract={contract} services={services} today={today} onOpen={setDrawer} />}
+        {view === "month" && <MonthView contract={contract} services={services} today={today} onOpen={setDrawer} />}
+        {view === "sheet" && <SheetView contract={contract} services={services} onOpen={setDrawer} onMark={(serviceId, windowId) => setDialog({ serviceId, windowId })} />}
+      </div>
+
+      {drawerService && (
+        <ServiceDrawer communityId={communityId} contract={contract} service={drawerService} readOnly={readOnly} hidden={!!dialog} retryStore={retryStore}
+          onClose={() => setDrawer(null)} onMark={(windowId) => setDialog({ serviceId: drawerService.id, windowId })} notify={notify} />
+      )}
+      {dialog && dialogService && (
+        <MarkDoneDialog communityId={communityId} service={dialogService} canComplete={contract.canComplete} retryStore={retryStore} windowId={dialog.windowId} today={today}
+          onClose={() => setDialog((current) => current === dialog ? null : current)} notify={notify} />
+      )}
+    </>
+  );
+}

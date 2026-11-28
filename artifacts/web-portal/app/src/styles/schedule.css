@@ -1,0 +1,176 @@
+/* SC2 Schedule page. Every rule is scoped under .vrt-app .vrt-sched. */
+.vrt-app .vrt-sched { --sc-line: var(--gray-200, #e2e8f0); --sc-muted: var(--gray-500, #64748b); max-width: 1240px; padding-bottom: 80px; }
+.vrt-app .vrt-sched .sc-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.vrt-app .vrt-sched .sc-meta { margin: 4px 0 0; color: var(--sc-muted); font-size: 13px; }
+.vrt-app .vrt-sched .sc-meta strong { color: var(--navy); }
+.vrt-app .vrt-sched .sc-badge-gray { background: var(--gray-100, #f1f5f9); color: var(--gray-600, #475569); }
+.vrt-app .vrt-sched .sc-muted { color: var(--sc-muted); font-size: 13px; margin: 0; }
+.vrt-app .vrt-sched .sc-error { color: var(--red); font-size: 13px; margin: 8px 0 0; }
+.vrt-app .vrt-sched .sc-mt { margin-top: 8px; }
+.vrt-app .vrt-sched .sc-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.vrt-app .vrt-sched .sc-link { background: none; border: 0; padding: 0; color: var(--teal-dark); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.vrt-app .vrt-sched .sc-link:disabled { opacity: .5; cursor: default; }
+.vrt-app .vrt-sched .sc-x { background: none; border: 0; cursor: pointer; color: var(--sc-muted); font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
+.vrt-app .vrt-sched .sc-x:hover { background: var(--gray-100, #f1f5f9); color: var(--navy); }
+.vrt-app .vrt-sched .sc-x--lg { font-size: 24px; }
+.vrt-app .vrt-sched .sc-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.vrt-app .vrt-sched .sc-card { background: var(--white); border: 1px solid var(--sc-line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.vrt-app .vrt-sched .sc-empty-line { padding: 16px; color: var(--sc-muted); font-size: 13px; }
+
+/* Contracts, pills */
+.vrt-app .vrt-sched .sc-contracts, .vrt-app .vrt-sched .sc-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.vrt-app .vrt-sched .sc-contracts { margin: 0 0 14px; }
+.vrt-app .vrt-sched .sc-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--sc-line); background: var(--white); color: var(--gray-700, #334155); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.vrt-app .vrt-sched .sc-pill:hover { border-color: var(--teal); }
+.vrt-app .vrt-sched .sc-pill.is-on { background: var(--navy); border-color: var(--navy); color: var(--white); }
+
+/* Summary tiles */
+.vrt-app .vrt-sched .sc-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px; }
+.vrt-app .vrt-sched .sc-tile { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--white); border: 1px solid var(--sc-line); border-radius: var(--radius); box-shadow: var(--shadow); cursor: pointer; font: inherit; min-width: 0; transition: border-color .15s, transform .15s; }
+.vrt-app .vrt-sched .sc-tile:hover:not(:disabled) { border-color: var(--teal); transform: translateY(-1px); }
+.vrt-app .vrt-sched .sc-tile:disabled { cursor: default; }
+.vrt-app .vrt-sched .sc-tile.is-on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); background: var(--teal-light); }
+.vrt-app .vrt-sched .sc-tile-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sc-muted); }
+.vrt-app .vrt-sched .sc-tile-value { font-size: 22px; font-weight: 700; color: var(--navy); font-variant-numeric: tabular-nums; }
+.vrt-app .vrt-sched .sc-tile-value--sm { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.vrt-app .vrt-sched .sc-tile-value.is-danger { color: var(--red); }
+.vrt-app .vrt-sched .sc-filter-line { font-size: 13px; color: var(--gray-700, #334155); margin: 0 0 10px; }
+
+/* Controls */
+.vrt-app .vrt-sched .sc-controls { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin: 14px 0 10px; }
+.vrt-app .vrt-sched .sc-tabs { display: inline-flex; background: var(--gray-100, #f1f5f9); border-radius: 10px; padding: 3px; }
+.vrt-app .vrt-sched .sc-tab { border: 0; background: none; padding: 7px 14px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 600; color: var(--sc-muted); cursor: pointer; }
+.vrt-app .vrt-sched .sc-tab.is-on { background: var(--white); color: var(--navy); box-shadow: var(--shadow); }
+.vrt-app .vrt-sched .sc-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--sc-muted); margin-bottom: 10px; }
+.vrt-app .vrt-sched .sc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.vrt-app .vrt-sched .sc-swatch { display: inline-block; width: 16px; height: 9px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
+.vrt-app .vrt-sched .sc-swatch--upcoming { background: rgba(37, 193, 172, .22); }
+.vrt-app .vrt-sched .sc-swatch--open { background: var(--teal); }
+.vrt-app .vrt-sched .sc-swatch--overdue { background: rgba(239, 68, 68, .2); border: 1px solid var(--red); }
+.vrt-app .vrt-sched .sc-swatch--done { width: 9px; border-radius: 50%; background: var(--green); }
+.vrt-app .vrt-sched .sc-swatch--band, .vrt-app .vrt-sched .sc-bar--band { background: repeating-linear-gradient(135deg, rgba(100,116,139,.18) 0 5px, rgba(100,116,139,.06) 5px 10px); }
+
+/* Bars (shared year + month lanes) */
+.vrt-app .vrt-sched .sc-bar, .vrt-app .vrt-sched .sc-lane { border: 0; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+.vrt-app .vrt-sched .sc-bar--upcoming, .vrt-app .vrt-sched .sc-bar--past { background: rgba(37, 193, 172, .18); color: var(--teal-dark); }
+.vrt-app .vrt-sched .sc-bar--past { opacity: .6; }
+.vrt-app .vrt-sched .sc-bar--open { background: var(--teal); color: var(--white); }
+.vrt-app .vrt-sched .sc-bar--overdue { background: rgba(239, 68, 68, .14); color: #b91c1c; box-shadow: inset 0 0 0 1px rgba(239,68,68,.5); }
+.vrt-app .vrt-sched .sc-bar--band, .vrt-app .vrt-sched .sc-bar--in_season { color: var(--gray-600, #475569); }
+
+/* Year */
+.vrt-app .vrt-sched .sc-year-scroll { overflow-x: auto; }
+.vrt-app .vrt-sched .sc-year { min-width: 900px; position: relative; padding-bottom: 8px; }
+.vrt-app .vrt-sched .sc-year-head, .vrt-app .vrt-sched .sc-year-row, .vrt-app .vrt-sched .sc-today-wrap { display: grid; grid-template-columns: 220px 1fr; }
+.vrt-app .vrt-sched .sc-year-head { border-bottom: 1px solid var(--sc-line); }
+.vrt-app .vrt-sched .sc-months { display: grid; grid-template-columns: repeat(12, 1fr); }
+.vrt-app .vrt-sched .sc-month-col { padding: 10px 6px 8px; font-size: 11px; font-weight: 700; color: var(--gray-600, #475569); text-transform: uppercase; letter-spacing: .04em; border-left: 1px solid var(--sc-line); }
+.vrt-app .vrt-sched .sc-month-col small { display: block; font-weight: 500; color: var(--sc-muted); letter-spacing: 0; }
+.vrt-app .vrt-sched .sc-year-row { border-bottom: 1px solid var(--gray-100, #f1f5f9); min-height: 48px; }
+.vrt-app .vrt-sched .sc-year-label { padding: 0 12px; }
+.vrt-app .vrt-sched .sc-svc-btn { display: flex; align-items: center; gap: 8px; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; padding: 8px 12px; min-width: 0; }
+.vrt-app .vrt-sched .sc-svc-btn:hover strong { color: var(--teal-dark); }
+.vrt-app .vrt-sched .sc-svc-text { display: flex; flex-direction: column; min-width: 0; }
+.vrt-app .vrt-sched .sc-svc-text strong { font-size: 13px; color: var(--navy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vrt-app .vrt-sched .sc-svc-text small { font-size: 11px; color: var(--sc-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vrt-app .vrt-sched .sc-year-track { position: relative; display: grid; grid-template-columns: repeat(12, 1fr); }
+.vrt-app .vrt-sched .sc-grid-col { border-left: 1px solid var(--gray-100, #f1f5f9); }
+.vrt-app .vrt-sched .sc-grid-col.is-now { background: rgba(37, 193, 172, .04); }
+.vrt-app .vrt-sched .sc-year-track .sc-bar { position: absolute; top: 50%; height: 22px; margin-top: -11px; border-radius: 6px; padding: 0 6px; }
+.vrt-app .vrt-sched .sc-pin { position: absolute; top: 50%; transform: translate(-6px, -50%); display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; cursor: pointer; padding: 0; font: inherit; z-index: 1; }
+.vrt-app .vrt-sched .sc-pin-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(16,185,129,.2); }
+.vrt-app .vrt-sched .sc-pin-lbl { font-size: 11px; font-weight: 700; color: #047857; background: rgba(255,255,255,.85); padding: 0 3px; border-radius: 4px; }
+.vrt-app .vrt-sched .sc-today-wrap { position: absolute; inset: 0; pointer-events: none; }
+.vrt-app .vrt-sched .sc-today-track { display: block; }
+.vrt-app .vrt-sched .sc-today { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--navy); }
+.vrt-app .vrt-sched .sc-today span { position: absolute; top: 2px; left: 3px; font-size: 10px; font-weight: 700; text-transform: uppercase; background: var(--navy); color: var(--white); padding: 1px 5px; border-radius: 4px; }
+
+/* Month */
+.vrt-app .vrt-sched .sc-month { padding: 14px; }
+.vrt-app .vrt-sched .sc-month-head { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 10px; }
+.vrt-app .vrt-sched .sc-month-head h2 { margin: 0; font-size: 17px; color: var(--navy); min-width: 150px; text-align: center; }
+.vrt-app .vrt-sched .sc-month-line { font-size: 13px; color: var(--gray-700, #334155); margin: 0 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.vrt-app .vrt-sched .sc-cal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.vrt-app .vrt-sched .sc-cal-dow div { font-size: 11px; font-weight: 700; color: var(--sc-muted); text-transform: uppercase; padding: 6px; }
+.vrt-app .vrt-sched .sc-week { border-top: 1px solid var(--sc-line); min-height: 76px; padding-bottom: 6px; }
+.vrt-app .vrt-sched .sc-day { padding: 4px 6px; font-size: 12px; font-weight: 600; color: var(--gray-700, #334155); }
+.vrt-app .vrt-sched .sc-day.is-out { color: var(--gray-300, #cbd5e1); }
+.vrt-app .vrt-sched .sc-day.is-today span, .vrt-app .vrt-sched .sc-day.is-today { box-shadow: inset 0 0 0 2px var(--teal); border-radius: 6px; }
+.vrt-app .vrt-sched .sc-lanes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px 2px; grid-auto-flow: row dense; }
+.vrt-app .vrt-sched .sc-lane { height: 20px; padding: 0 6px; border-radius: 5px; border-left: 3px solid transparent; min-width: 0; }
+.vrt-app .vrt-sched .sc-check { display: inline-flex; align-items: center; gap: 4px; background: rgba(16,185,129,.14); color: #047857; border-left-color: var(--green); }
+
+/* Chips */
+.vrt-app .vrt-sched .sc-chip { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; border: 0; font-family: inherit; }
+.vrt-app .vrt-sched button.sc-chip { cursor: pointer; }
+.vrt-app .vrt-sched .sc-chip--done { background: rgba(16,185,129,.14); color: #047857; }
+.vrt-app .vrt-sched .sc-chip--open { background: var(--teal); color: var(--white); }
+.vrt-app .vrt-sched .sc-chip--overdue { background: rgba(239,68,68,.12); color: #b91c1c; }
+.vrt-app .vrt-sched .sc-chip--in_season { background: repeating-linear-gradient(135deg, rgba(100,116,139,.2) 0 4px, rgba(100,116,139,.08) 4px 8px); color: var(--gray-700, #334155); }
+.vrt-app .vrt-sched .sc-chip--past { background: var(--gray-100, #f1f5f9); color: var(--sc-muted); }
+.vrt-app .vrt-sched .sc-chip--upcoming { background: rgba(37,193,172,.12); color: var(--teal-dark); }
+
+/* Sheet */
+.vrt-app .vrt-sched .sc-sheet-card { overflow: hidden; }
+.vrt-app .vrt-sched .sc-sheet { width: 100%; border-collapse: collapse; font-size: 13px; }
+.vrt-app .vrt-sched .sc-sheet th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--sc-muted); padding: 10px 14px; background: var(--gray-50, #f8fafc); border-bottom: 1px solid var(--sc-line); }
+.vrt-app .vrt-sched .sc-sheet td { padding: 12px 14px; border-bottom: 1px solid var(--gray-100, #f1f5f9); vertical-align: top; color: var(--gray-700, #334155); }
+.vrt-app .vrt-sched .sc-svc-cell { display: flex; gap: 8px; align-items: flex-start; background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer; }
+.vrt-app .vrt-sched .sc-svc-cell .sc-dot { margin-top: 5px; }
+.vrt-app .vrt-sched .sc-svc-cell strong { display: block; color: var(--navy); }
+.vrt-app .vrt-sched .sc-svc-cell small { display: block; color: var(--sc-muted); font-size: 12px; margin-top: 2px; }
+.vrt-app .vrt-sched .sc-svc-cell:hover strong { color: var(--teal-dark); }
+.vrt-app .vrt-sched .sc-when { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
+.vrt-app .vrt-sched .sc-rates { margin-top: 14px; font-size: 13px; color: var(--gray-700, #334155); }
+.vrt-app .vrt-sched .sc-rates p { margin: 0 0 6px; }
+.vrt-app .vrt-sched .sc-rates ul { margin: 0; padding-left: 18px; }
+
+/* Overlay, drawer, dialog */
+.vrt-app .vrt-sched .sc-overlay { position: fixed; inset: 0; background: rgba(12,29,49,.38); z-index: 1000; display: flex; justify-content: flex-end; }
+.vrt-app .vrt-sched .sc-overlay--dialog { justify-content: center; align-items: center; padding: 16px; z-index: 1010; }
+.vrt-app .vrt-sched .sc-drawer { width: 440px; max-width: 100%; height: 100%; background: var(--white); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; outline: none; }
+.vrt-app .vrt-sched .sc-drawer-head { display: flex; justify-content: space-between; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid var(--sc-line); }
+.vrt-app .vrt-sched .sc-drawer-head h2 { margin: 0 0 4px; font-size: 18px; color: var(--navy); }
+.vrt-app .vrt-sched .sc-drawer-body { padding: 16px 20px 24px; overflow-y: auto; flex: 1; }
+.vrt-app .vrt-sched .sc-note { font-size: 13px; background: var(--gray-50, #f8fafc); border: 1px dashed var(--sc-line); border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; }
+.vrt-app .vrt-sched .sc-wblock { border: 1px solid var(--sc-line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.vrt-app .vrt-sched .sc-wblock-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; color: var(--navy); font-size: 14px; }
+.vrt-app .vrt-sched .sc-done { margin-top: 8px; font-size: 13px; color: var(--gray-700, #334155); }
+.vrt-app .vrt-sched .sc-done p { margin: 0 0 6px; }
+.vrt-app .vrt-sched .sc-quote { border-left: 3px solid var(--teal); padding-left: 10px; white-space: pre-wrap; }
+.vrt-app .vrt-sched .sc-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.vrt-app .vrt-sched .sc-thumbs img { width: 64px; height: 48px; object-fit: cover; border-radius: 6px; border: 1px solid var(--sc-line); display: block; }
+.vrt-app .vrt-sched .sc-text-actions, .vrt-app .vrt-sched .sc-failed { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 6px; }
+.vrt-app .vrt-sched .sc-addphotos { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--sc-line); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.vrt-app .vrt-sched .sc-addphotos .sc-files { align-self: stretch; }
+.vrt-app .vrt-sched .sc-confirm { background: var(--gray-50, #f8fafc); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+.vrt-app .vrt-sched .sc-dialog { background: var(--white); border-radius: 14px; box-shadow: var(--shadow-lg); width: 480px; max-width: 100%; max-height: calc(100dvh - 32px); overflow-y: auto; padding: 22px; outline: none; }
+.vrt-app .vrt-sched .sc-dialog h2 { margin: 0 0 4px; font-size: 18px; color: var(--navy); }
+.vrt-app .vrt-sched .sc-field { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--gray-700, #334155); }
+.vrt-app .vrt-sched .sc-counter { align-self: flex-end; font-weight: 500; color: var(--sc-muted); }
+.vrt-app .vrt-sched .sc-files { list-style: none; margin: 0; padding: 0; font-weight: 500; }
+.vrt-app .vrt-sched .sc-files li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--gray-100, #f1f5f9); overflow-wrap: anywhere; }
+.vrt-app .vrt-sched .sc-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.vrt-app .vrt-sched .sc-actions--left { justify-content: flex-start; margin-top: 8px; }
+.vrt-app .vrt-sched .sc-toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 1100; display: flex; align-items: center; gap: 12px; background: var(--navy); color: var(--white); padding: 10px 10px 10px 16px; border-radius: 10px; box-shadow: var(--shadow-lg); font-size: 13px; max-width: calc(100vw - 32px); }
+.vrt-app .vrt-sched .sc-toast .sc-x { color: rgba(255,255,255,.75); }
+.vrt-app .vrt-sched .sc-toast .sc-x:hover { background: rgba(255,255,255,.12); color: var(--white); }
+
+@media (prefers-reduced-motion: reduce) { .vrt-app .vrt-sched .sc-tile { transition: none; } }
+
+@media (max-width: 899px) {
+  .vrt-app .vrt-sched .sc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 599px) {
+  .vrt-app .vrt-sched { min-width: 0; overflow-wrap: anywhere; }
+  .vrt-app .vrt-sched .sc-drawer { width: 100%; }
+  .vrt-app .vrt-sched .sc-tile-value { font-size: 18px; }
+  .vrt-app .vrt-sched .sc-sheet-card { background: none; border: 0; box-shadow: none; }
+  .vrt-app .vrt-sched .sc-sheet thead { display: none; }
+  .vrt-app .vrt-sched .sc-sheet, .vrt-app .vrt-sched .sc-sheet tbody, .vrt-app .vrt-sched .sc-sheet tr, .vrt-app .vrt-sched .sc-sheet td { display: block; width: 100%; }
+  .vrt-app .vrt-sched .sc-sheet tr { background: var(--white); border: 1px solid var(--sc-line); border-radius: var(--radius); margin-bottom: 10px; box-shadow: var(--shadow); }
+  .vrt-app .vrt-sched .sc-sheet td { border: 0; padding: 8px 14px; }
+  .vrt-app .vrt-sched .sc-sheet td:not(:first-child)::before { content: attr(data-label); display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--sc-muted); margin-bottom: 2px; }
+  .vrt-app .vrt-sched .sc-month { padding: 10px 6px; }
+  .vrt-app .vrt-sched .sc-lane { font-size: 10px; padding: 0 3px; }
+}

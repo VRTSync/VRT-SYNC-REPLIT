@@ -75,7 +75,10 @@ function output(stream, destination) {
 async function run(args) {
   if (interrupted) return interrupted;
   // Inherit no alternative DB credentials or admin URL into migration/test children.
-  const env = { ...process.env, DATABASE_URL: targetUrl.href, NODE_ENV: "test" };
+  const env = {
+    ...process.env, DATABASE_URL: targetUrl.href, NODE_ENV: "test", TZ: "UTC",
+    ...(process.env.PRIVATE_OBJECT_DIR === undefined ? { PRIVATE_OBJECT_DIR: "/test-bucket/.private" } : {}),
+  };
   for (const key of Object.keys(env)) {
     if (key.startsWith("PG") || key === "FRESH_DB_ADMIN_URL") delete env[key];
   }

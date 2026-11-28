@@ -18,12 +18,12 @@ async function load(relative) {
 test("each role has exactly the approved ordered sidebar labels and legacy destinations", async () => {
   const { navFor } = await load("nav.ts");
   const expected = {
-    property_manager: ["Dashboard", "Tasks", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
-    hoa_admin: ["Dashboard", "Tasks", "Requests", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
-    hoa_member: ["Dashboard", "Requests", "Map", "Invoices", "Documents", "Reports", "Contacts"],
-    contractor_manager: ["Dashboard", "Tasks", "Map", "Service Schedule"],
-    contractor: ["Dashboard", "My Tasks", "Map", "Service Schedule"],
-    admin: ["Dashboard", "Communities", "Client Organizations", "Users", "Contacts", "Contracts", "Invoices", "Reports",
+    property_manager: ["Dashboard", "Schedule", "Tasks", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
+    hoa_admin: ["Dashboard", "Schedule", "Tasks", "Requests", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
+    hoa_member: ["Dashboard", "Schedule", "Requests", "Map", "Invoices", "Documents", "Reports", "Contacts"],
+    contractor_manager: ["Dashboard", "Schedule", "Tasks", "Map"],
+    contractor: ["Dashboard", "Schedule", "My Tasks", "Map"],
+    admin: ["Dashboard", "Schedule", "Communities", "Client Organizations", "Users", "Contacts", "Contracts", "Invoices", "Reports",
       "Templates", "Asset Types", "Xeriscape Planner", "Import Tasks", "Data Import", "Exports", "Task Auto-Generate", "Mowing & Service Days"],
   };
   for (const [role, labels] of Object.entries(expected)) {
@@ -31,7 +31,9 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     assert.deepEqual(items.map(i => i.label), labels);
     assert.equal(items[0].app, true);
     assert.equal(items[0].href, "/");
-    assert.ok(items.slice(1).every(i => !i.app && i.href.startsWith("/web/")));
+    assert.equal(items[1].app, true);
+    assert.equal(items[1].href, "/schedule");
+    assert.ok(items.slice(2).every(i => !i.app && i.href.startsWith("/web/")));
   }
   const admin = navFor("admin");
   assert.deepEqual(admin.map(g => g.heading), ["Overview", "Communities", "People", "Contracts and billing", "Setup", "Data", "Scheduling (retiring)"]);

@@ -49,7 +49,7 @@ export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar({ 
             {g.items.map((item) => {
               const testId = "link-nav-" + item.label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
               if (item.app) {
-                const active = location === item.href;
+                const active = location === item.href || (item.href !== "/" && location.startsWith(item.href + "/"));
                 return (
                   <Link key={item.label} href={item.href} className={"nav-link" + (active ? " active" : "")} aria-current={active ? "page" : undefined} onClick={onClose} data-testid={testId}>
                     <Icon name={item.icon} />

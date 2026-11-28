@@ -36,7 +36,8 @@ async function check(mode, overrides = {}, signal) {
   await writeFile(path.join(dir, "pnpm"), `#!${process.execPath}
     const fs=require("node:fs");
     fs.appendFileSync(process.env.LOG, JSON.stringify({args:process.argv.slice(2),url:process.env.DATABASE_URL,
-      admin:process.env.FRESH_DB_ADMIN_URL,pg:process.env.PGPASSWORD})+"\\n");
+      admin:process.env.FRESH_DB_ADMIN_URL,pg:process.env.PGPASSWORD,
+      tz:process.env.TZ,objects:process.env.PRIVATE_OBJECT_DIR})+"\\n");
     const migration=process.argv.includes("migrate:up");
     console.log("child "+process.env.DATABASE_URL);
     if(process.env.MODE==="interrupt" && !migration) { console.log("READY_FOR_SIGNAL"); setInterval(()=>{},1000); }
@@ -89,6 +90,18 @@ test("creates only a random database, runs exactly migration then API suite and 
     assert.equal(new URL(command.url).pathname, `/${name}`);
     assert.equal(command.admin, undefined);
     assert.equal(command.pg, undefined);
+    assert.equal(command.tz, "UTC");
+    assert.equal(command.objects, "/test-bucket/.private");
+  }
+});
+test("uses UTC only in children and preserves an explicitly configured object directory", async () => {
+  for (const directory of ["/fixture-bucket/.private", ""]) {
+    const result = await check("success", { TZ: "Pacific/Honolulu", PRIVATE_OBJECT_DIR: directory });
+    assert.equal(result.code, 0);
+    for (const command of result.events.filter(e => e.args)) {
+      assert.equal(command.tz, "UTC");
+      assert.equal(command.objects, directory);
+    }
   }
 });
 for (const [mode, code, commands] of [["migrate-fail", 23, 1], ["test-fail", 37, 2]]) {

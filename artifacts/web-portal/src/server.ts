@@ -3,6 +3,7 @@ import express, { type Express, type Request, type Response, type NextFunction }
 import pinoHttp from "pino-http";
 import helmet from "helmet";
 import compression from "compression";
+import { allowScheduleUploads } from "./appUploadPolicy";
 import { getStaticVersion, versionedStatic } from "./staticAssets";
 import path from "path";
 import fs from "fs";
@@ -58,6 +59,8 @@ app.use(
   })
 );
 
+// Approved SC2 exception for direct signed uploads; no change to /web or scripts.
+app.use("/app", allowScheduleUploads);
 app.use(compression());
 
 const PORT = parseInt(process.env.PORT || "3100", 10);
