@@ -11,6 +11,7 @@ import * as policy from "./policy";
 import { todayInDenver, validateScheduleWindows, windowState, scheduleSummary } from "./scheduleDates";
 import { ObjectStorageService, parseUploadURL } from "./objectStorage";
 import { buildCommunityAclPolicy } from "./objectAcl";
+import { validateContractorCompany } from "./storage";
 
 export class ScheduleError extends Error {
   constructor(readonly status: number, message: string, readonly extra: Record<string, unknown> = {}) { super(message); }
@@ -134,8 +135,25 @@ async function lockedContext(tx: Tx, contractId: string, caller: Actor) {
 export async function replaceContractSchedule(contractId: string, input: ReplaceContractSchedule, caller: Actor) {
   const body = replaceContractScheduleSchema.parse(input);
   await db.transaction(async tx => {
-    const { contract, actor } = await lockedContext(tx, contractId, caller);
+    const context = await lockedContext(tx, contractId, caller);
+    const { actor } = context;
+    let { contract } = context;
     policy.assertCan(policy.canEditContractSchedule(actor), "Access denied");
+    if (body.contract) {
+      const details = body.contract;
+      if (details.endDate <= details.startDate) throw new ScheduleError(400, "The contract must end after it starts.");
+      await validateContractorCompany(details.contractorCompanyId, tx);
+      let contractorUserId = contract.contractorUserId;
+      if (details.contractorCompanyId !== contract.contractorCompanyId && contractorUserId) {
+        const [holder] = await tx.select().from(users).where(eq(users.id, contractorUserId));
+        if (holder?.companyId !== details.contractorCompanyId) contractorUserId = null;
+      }
+      [contract] = await tx.update(contracts).set({
+        contractType: details.title, startDate: details.startDate, endDate: details.endDate,
+        contractorCompanyId: details.contractorCompanyId, contractorUserId,
+        pdfObjectKey: details.pdfObjectKey, updatedAt: new Date(),
+      }).where(eq(contracts.id, contractId)).returning();
+    }
     const oldServices = await tx.select().from(services).where(and(eq(services.contractId, contractId), isNull(services.archivedAt)));
     const serviceIds = oldServices.map(s => s.id);
     const oldWindows = serviceIds.length ? await tx.select().from(windows)
@@ -144,8 +162,6 @@ export async function replaceContractSchedule(contractId: string, input: Replace
     const history = windowIds.length ? await tx.select().from(completions).where(inArray(completions.windowId, windowIds)) : [];
     const submittedServices = new Set<string>(), submittedWindows = new Set<string>();
     for (const s of body.services) {
-      const problem = validateScheduleWindows(contract, s);
-      if (problem) throw new ScheduleError(400, problem);
       if (s.id) {
         if (submittedServices.has(s.id) || !oldServices.some(old => old.id === s.id)) {
           throw new ScheduleError(400, `${s.name}: service id does not belong to this contract or is duplicated.`);
@@ -158,6 +174,26 @@ export async function replaceContractSchedule(contractId: string, input: Replace
         }
         submittedWindows.add(w.id);
       }
+    }
+    // Validate ownership first, then completion locks, before touching schedule
+    // rows. The common contract lock serializes this with complete and undo.
+    const liveIds = new Set(history.filter(c => !c.undoneAt).map(c => c.windowId));
+    for (const s of body.services) {
+      const storedService = oldServices.find(old => old.id === s.id);
+      if (s.id && s.kind !== "counted" && oldWindows.some(w => w.serviceId === s.id && liveIds.has(w.id))) {
+        throw new ScheduleError(409, `${storedService!.name} has a visit marked done; it must stay Counted visits until that is undone.`);
+      }
+      for (const w of s.windows) if (w.id && liveIds.has(w.id)) {
+        const old = oldWindows.find(old => old.id === w.id)!;
+        if (w.startDate !== old.startDate || w.endDate !== old.endDate) {
+          throw new ScheduleError(409, `${storedService!.name} window ${old.startDate} – ${old.endDate} is marked done; undo it before changing its dates.`);
+        }
+        if (validateScheduleWindows(contract, { ...s, windows: [w] })) {
+          throw new ScheduleError(400, `${storedService!.name} window ${old.startDate} – ${old.endDate} is marked done and falls outside the new contract dates; undo it or keep the dates.`);
+        }
+      }
+      const problem = validateScheduleWindows(contract, s);
+      if (problem) throw new ScheduleError(400, problem);
     }
     const removed = oldWindows.filter(w => !submittedWindows.has(w.id));
     for (const w of removed) if (history.some(c => c.windowId === w.id && !c.undoneAt)) {

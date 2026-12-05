@@ -54,7 +54,7 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
   }
   const schedulePath = () => `/api/contracts/${contract.id}/schedule`;
   const communityPath = (on = "2026-11-26") => `/api/communities/${community}/schedule?on=${on}`;
-  async function save(body = payload()) {
+  async function save(body: ReturnType<typeof payload> & { contract?: ReturnType<typeof details> } = payload()) {
     const result = await request(schedulePath(), admin, "PUT", body);
     assert.equal(result.status, 200, JSON.stringify(result.body));
     return result.body.contracts[0];
@@ -241,6 +241,140 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     assert.equal(saved.services[2].windows[1].seq, 2);
     assert.deepEqual(saved.rates.at(-1), { label: "Late payment finance charge", amountCents: 0,
       unit: "percent", note: "1.5% per month on payments past due 15 days" });
+    assert.deepEqual((await request(schedulePath())).body.contracts[0], saved);
+  });
+
+  function details(extra = {}) {
+    return { title: contract.contractType, startDate: contract.startDate, endDate: contract.endDate,
+      contractorCompanyId: company.id, pdfObjectKey: contract.pdfObjectKey, ...extra };
+  }
+  function editPayload(saved: any) {
+    return {
+      services: saved.services.map((s: any, sortOrder: number) => ({ ...s, sortOrder,
+        windows: s.windows.map((w: any) => ({ id: w.id, startDate: w.startDate, endDate: w.endDate })) })),
+      rates: saved.rates.map((r: any, sortOrder: number) => ({ ...r, sortOrder })),
+    };
+  }
+
+  it("SC2b saves details, company, PDF, services and rates in one transaction", async () => {
+    const saved = await save(uteCreekSchedule());
+    const input = { ...editPayload(saved), contract: details({ title: " Revised contract ",
+      startDate: "2026-10-31", endDate: "2027-11-01", contractorCompanyId: otherCompany.id,
+      pdfObjectKey: "/objects/replacement.pdf" }) };
+    input.services.reverse();
+    input.services.forEach((s: any, i: number) => { s.sortOrder = i; });
+    input.rates[0].amountCents = 12345;
+    const result = await save(input);
+    assert.equal(result.title, "Revised contract");
+    assert.equal(result.startDate, "2026-10-31");
+    assert.equal(result.endDate, "2027-11-01");
+    assert.equal(result.company.id, otherCompany.id);
+    assert.equal(result.hasPdf, true);
+    assert.equal(result.services[0].id, input.services[0].id);
+    assert.equal(result.rates[0].amountCents, 12345);
+    assert.equal((await request(`/api/contracts/${contract.id}`)).body.pdfObjectKey, "/objects/replacement.pdf");
+    assert.equal((await save({ ...editPayload(result), contract: { ...input.contract, pdfObjectKey: null } })).hasPdf, false);
+  });
+
+  it("SC2b rolls back every detail and schedule change when new dates exclude an unlocked window", async () => {
+    const saved = await save(uteCreekSchedule());
+    const before = (await request(`/api/contracts/${contract.id}`)).body;
+    const input = editPayload(saved);
+    input.rates[0].amountCents = 10;
+    const result = await request(schedulePath(), admin, "PUT", { ...input,
+      contract: details({ title: "Must roll back", endDate: "2027-04-30", contractorCompanyId: otherCompany.id, pdfObjectKey: null }) });
+    assert.equal(result.status, 400);
+    assert.match(result.body.error, /outside the contract year/);
+    assert.deepEqual((await request(`/api/contracts/${contract.id}`)).body, before);
+    assert.deepEqual((await request(schedulePath())).body.contracts[0], saved);
+  });
+
+  it("SC2b locks completed window dates, accepts unchanged dates and rolls back rejected edits", async () => {
+    const initial = await save(uteCreekSchedule());
+    const target = initial.services.find((s: any) => s.name === "Clean-ups").windows[0];
+    assert.equal((await complete(target.id)).status, 200);
+    const saved = (await request(schedulePath())).body.contracts[0];
+    const before = (await request(`/api/contracts/${contract.id}`)).body;
+    for (const patch of [{ startDate: "2026-11-02" }, { endDate: "2026-11-29" }]) {
+      const input = editPayload(saved);
+      const s = input.services.find((s: any) => s.name === "Clean-ups");
+      Object.assign(s.windows.find((w: any) => w.id === target.id), patch);
+      const result = await request(schedulePath(), admin, "PUT", { ...input, contract: details({ title: "Rejected" }) });
+      assert.equal(result.status, 409);
+      assert.equal(result.body.error, `Clean-ups window ${target.startDate} – ${target.endDate} is marked done; undo it before changing its dates.`);
+      assert.deepEqual((await request(`/api/contracts/${contract.id}`)).body, before);
+      assert.deepEqual((await request(schedulePath())).body.contracts[0], saved);
+    }
+    assert.equal((await request(schedulePath(), admin, "PUT", { ...editPayload(saved), contract: details() })).status, 200);
+    // The safeguard also applies to legacy saves with no details object.
+    const legacy = editPayload(saved);
+    legacy.services.find((s: any) => s.name === "Clean-ups").windows[0].endDate = "2026-11-29";
+    assert.equal((await request(schedulePath(), admin, "PUT", legacy)).status, 409);
+  });
+
+  it("SC2b keeps services with completed windows counted for all alternative kinds", async () => {
+    const initial = await save(uteCreekSchedule());
+    await complete(initial.services.find((s: any) => s.name === "Clean-ups").windows[0].id);
+    const saved = (await request(schedulePath())).body.contracts[0];
+    for (const kind of ["repeating", "as_needed", "on_request"]) {
+      const input = editPayload(saved);
+      const s = input.services.find((s: any) => s.name === "Clean-ups");
+      s.kind = kind; s.windows = kind === "on_request" ? [] : s.windows.slice(0, 1);
+      const result = await request(schedulePath(), admin, "PUT", input);
+      assert.equal(result.status, 409);
+      assert.equal(result.body.error, "Clean-ups has a visit marked done; it must stay Counted visits until that is undone.");
+      assert.deepEqual((await request(schedulePath())).body.contracts[0], saved);
+    }
+  });
+
+  it("SC2b explains locked windows excluded by new contract dates without saving anything", async () => {
+    const initial = await save(uteCreekSchedule());
+    const target = initial.services.find((s: any) => s.name === "Clean-ups").windows[0];
+    await complete(target.id);
+    const saved = (await request(schedulePath())).body.contracts[0];
+    const before = (await request(`/api/contracts/${contract.id}`)).body;
+    // Put the locked service first so another invalid window cannot mask it.
+    const input = editPayload(saved);
+    input.services.sort((a: any, b: any) => Number(b.name === "Clean-ups") - Number(a.name === "Clean-ups"));
+    const result = await request(schedulePath(), admin, "PUT", { ...input, contract: details({ startDate: "2027-01-01" }) });
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error, `Clean-ups window ${target.startDate} – ${target.endDate} is marked done and falls outside the new contract dates; undo it or keep the dates.`);
+    assert.deepEqual((await request(`/api/contracts/${contract.id}`)).body, before);
+    assert.deepEqual((await request(schedulePath())).body.contracts[0], saved);
+  });
+
+  it("SC2b rejects inactive, non-contractor and missing companies and invalid contract dates atomically", async () => {
+    const saved = await save(uteCreekSchedule());
+    const inactive = await api.storage.createCompany(`Inactive ${randomUUID()}`, "contractor");
+    await client.query("UPDATE companies SET is_active=false WHERE id=$1", [inactive.id]);
+    const before = (await request(`/api/contracts/${contract.id}`)).body;
+    for (const contractorCompanyId of [inactive.id, management.id, randomUUID()]) {
+      const result = await request(schedulePath(), admin, "PUT", { ...editPayload(saved), contract: details({ contractorCompanyId }) });
+      assert.equal(result.status, 400);
+      assert.equal(result.body.error, "Company must be an active contractor");
+      assert.deepEqual((await request(`/api/contracts/${contract.id}`)).body, before);
+    }
+    for (const endDate of [contract.startDate, "2026-10-31"]) {
+      const result = await request(schedulePath(), admin, "PUT", { ...editPayload(saved), contract: details({ endDate }) });
+      assert.equal(result.status, 400);
+      assert.equal(result.body.error, "The contract must end after it starts.");
+    }
+    assert.deepEqual((await request(schedulePath())).body.contracts[0], saved);
+  });
+
+  it("SC2b retains compatible legacy holders and clears incompatible holders only in schedule detail saves", async () => {
+    await client.query("UPDATE contracts SET contractor_user_id=$1 WHERE id=$2", [crew.id, contract.id]);
+    const saved = await save(uteCreekSchedule());
+    await save({ ...editPayload(saved), contract: details() });
+    assert.equal((await request(`/api/contracts/${contract.id}`)).body.contractorUserId, crew.id);
+    await save({ ...editPayload(saved), contract: details({ contractorCompanyId: otherCompany.id }) });
+    assert.equal((await request(`/api/contracts/${contract.id}`)).body.contractorUserId, null);
+  });
+
+  it("SC2b refuses non-staff detail saves without changing the contract", async () => {
+    const saved = await save(uteCreekSchedule());
+    const result = await request(schedulePath(), manager, "PUT", { ...editPayload(saved), contract: details({ title: "Forbidden" }) });
+    assert.equal(result.status, 403);
     assert.deepEqual((await request(schedulePath())).body.contracts[0], saved);
   });
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { ApiError, errorMessage } from "../api";
 import { useCommunity } from "../community";
 import { isStaff, useMe } from "../session";
@@ -11,6 +11,8 @@ import MonthView from "../schedule/MonthView";
 import SheetView from "../schedule/SheetView";
 import ServiceDrawer from "../schedule/ServiceDrawer";
 import MarkDoneDialog from "../schedule/MarkDoneDialog";
+import { ContractsCard, NewContractLauncher } from "../contractEditor/ContractsCard";
+import { openContractPdf } from "../contractEditor/data";
 
 function useMedia(q: string) {
   const [m, setM] = useState(() => typeof window !== "undefined" && window.matchMedia(q).matches);
@@ -78,13 +80,14 @@ export default function SchedulePage() {
 function CommunitySchedule({ communityId, communityName, role, notify, retryStore }: { communityId: string; communityName: string; role: string; notify: (t: string) => void; retryStore: RetryStore }) {
   const q = useQuery({ queryKey: scheduleKey(communityId), queryFn: ({ signal }) => getSchedule(communityId, signal) });
   const [contractId, setContractId] = useState<string | null>(null);
-  const header = (meta?: ReactNode) => (
+  const header = (meta?: ReactNode, actions?: ReactNode) => (
     <div className="page-header sc-header">
       <div>
         <h1 id="sched-title" data-testid="text-page-title">Schedule</h1>
         {meta && <p className="sc-meta" data-testid="text-schedule-meta">{meta}</p>}
       </div>
       {role === "hoa_member" && <span className="badge sc-badge-gray" data-testid="badge-read-only">Read-only access</span>}
+      {actions}
     </div>
   );
   if (q.isPending) return <>{header()}<div className="vrt-state-card" data-testid="state-loading">Loading schedule…</div></>;
@@ -99,8 +102,8 @@ function CommunitySchedule({ communityId, communityName, role, notify, retryStor
   if (!data.contracts.length) {
     return <>{header(<strong>{communityName}</strong>)}<div className="vrt-state-card" data-testid="state-no-contract">
       <p className="vrt-state-copy">There is no contract schedule for {communityName} yet.</p>
-      {isStaff(role) && <a className="btn btn-secondary" href="/web/admin/contracts" data-testid="link-open-contracts">Open Contracts</a>}
-    </div></>;
+      {isStaff(role) && <NewContractLauncher communityId={communityId} communityName={communityName} />}
+    </div>{role === "admin" && <ContractsCard communityId={communityId} communityName={communityName} today={data.today} />}</>;
   }
   const contract = data.contracts.find((c) => c.id === contractId) ?? data.contracts[0];
   const meta = (
@@ -111,7 +114,14 @@ function CommunitySchedule({ communityId, communityName, role, notify, retryStor
   );
   return (
     <>
-      {header(meta)}
+      {header(meta, contract.canEdit ? (
+        <div className="sc-header-actions vrt-cedit" data-testid="actions-staff">
+          {contract.hasPdf && (
+            <button type="button" className="btn btn-secondary" onClick={() => { openContractPdf(contract.id).catch((err) => notify(errorMessage(err, "The contract PDF could not open."))); }} data-testid="button-contract-pdf">Contract PDF</button>
+          )}
+          <Link href={`/schedule/contract/${contract.id}/edit`} className="btn btn-primary" data-testid="link-edit-schedule">Edit schedule</Link>
+        </div>
+      ) : undefined)}
       {data.contracts.length > 1 && (
         <div className="sc-contracts" role="group" aria-label="Contracts">
           {data.contracts.map((c) => (
@@ -123,6 +133,7 @@ function CommunitySchedule({ communityId, communityName, role, notify, retryStor
         </div>
       )}
       <ContractSchedule key={contract.id} communityId={communityId} contract={contract} today={data.today} readOnly={role === "hoa_member"} notify={notify} retryStore={retryStore} />
+      {role === "admin" && <ContractsCard communityId={communityId} communityName={communityName} today={data.today} />}
     </>
   );
 }

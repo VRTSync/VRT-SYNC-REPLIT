@@ -28,3 +28,59 @@ mtime_ms = 1795809418764
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:73b5a909-393a-4824-bfca-0442f7227201/ae0cafb8-a992-410b-b7fa-324687a54ecc/c20fac85-4545-4b0a-abe1-b7af628c9e22"
 storage_version_token = "1795809437150851"
 content_type = "text/html"
+
+[[outputs]]
+id = "IhLaVyyWnglsPMKF7GCe2"
+uri = "file://generated-artifacts/sc2b/01-editor-desktop.png"
+type = "image"
+title = "Contract editor — desktop"
+description = "Temporary development-only fixture; all fixture data and uploaded PDFs were removed after verification."
+logical_id = "e489bfd8-1e01-40ad-8802-01966573ffe4"
+content_hash = "sha256:2b56e6a711ea4c82392a7a06d88936892925a25ce9874497e102f7fa99248dc0"
+size = 651912
+mtime_ms = 1796063045698
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:73b5a909-393a-4824-bfca-0442f7227201/e489bfd8-1e01-40ad-8802-01966573ffe4/1bbe23f7-0adf-4057-bf44-d5e8f15ac3cb"
+storage_version_token = "1796063391003243"
+content_type = "image/png"
+
+[[outputs]]
+id = "GsVidGQ_LvzlBEivBUzC8"
+uri = "file://generated-artifacts/sc2b/02-editor-phone.png"
+type = "image"
+title = "Contract editor — phone"
+description = "Temporary development-only fixture; all fixture data and uploaded PDFs were removed after verification."
+logical_id = "458ef2df-0fd5-45a1-b2f6-710f477e3c49"
+content_hash = "sha256:2c7b762d46bdb3c1e0547423e373afddb250d6bd6546ca8f93aad6c1b7061e87"
+size = 134063
+mtime_ms = 1796063061326
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:73b5a909-393a-4824-bfca-0442f7227201/458ef2df-0fd5-45a1-b2f6-710f477e3c49/6f9d9b95-ae63-4835-9c62-cc5a9328ec64"
+storage_version_token = "1796063391554069"
+content_type = "image/png"
+
+[[outputs]]
+id = "zyei_nt4ucspehs6AUw55"
+uri = "file://generated-artifacts/sc2b/05-new-contract-dialog.png"
+type = "image"
+title = "New contract dialog"
+description = "Temporary development-only fixture; all fixture data and uploaded PDFs were removed after verification."
+logical_id = "1afa9d60-fc7a-43b8-8f05-35fdc8e32172"
+content_hash = "sha256:ec21466ff1e16b305d9cfa4af6b2b9062014434593b93b9ba04ccf0f564719fc"
+size = 370006
+mtime_ms = 1796063275838
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:73b5a909-393a-4824-bfca-0442f7227201/1afa9d60-fc7a-43b8-8f05-35fdc8e32172/e22f0620-e788-440e-9af1-63a6b66be1fb"
+storage_version_token = "1796063392110729"
+content_type = "image/png"
+
+[[outputs]]
+id = "hMOgDw0EMbigOIFr6GVa7"
+uri = "file://generated-artifacts/sc2b/04-schedule-saved.png"
+type = "image"
+title = "Schedule after saving"
+description = "Temporary development-only fixture; all fixture data and uploaded PDFs were removed after verification."
+logical_id = "342295fd-b61a-4550-b914-e1a51c8abbcc"
+content_hash = "sha256:3d374446b2da02d2c539bba2409eea062852e7b2ed83d3f35bff7cb3eb7ea2ad"
+size = 499132
+mtime_ms = 1796063063414
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:73b5a909-393a-4824-bfca-0442f7227201/342295fd-b61a-4550-b914-e1a51c8abbcc/b923da2c-88eb-4ac3-af8b-1fbca4661707"
+storage_version_token = "1796063392661844"
+content_type = "image/png"

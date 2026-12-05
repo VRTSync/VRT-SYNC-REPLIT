@@ -1323,6 +1323,13 @@ const scheduleWindowSchema = z.object({
   endDate: scheduleDateSchema,
 });
 export const replaceContractScheduleSchema = z.object({
+  contract: z.object({
+    title: z.string().trim().min(1).max(120),
+    startDate: scheduleDateSchema,
+    endDate: scheduleDateSchema,
+    contractorCompanyId: z.string().min(1),
+    pdfObjectKey: z.string().min(1).nullable(),
+  }).optional(),
   services: z.array(z.object({
     id: z.string().min(1).optional(),
     name: z.string().min(1).max(120),
