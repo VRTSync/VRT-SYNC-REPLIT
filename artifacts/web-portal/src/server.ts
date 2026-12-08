@@ -3,7 +3,6 @@ import express, { type Express, type Request, type Response, type NextFunction }
 import pinoHttp from "pino-http";
 import helmet from "helmet";
 import compression from "compression";
-import { allowScheduleUploads } from "./appUploadPolicy";
 import { getStaticVersion, versionedStatic } from "./staticAssets";
 import path from "path";
 import fs from "fs";
@@ -52,15 +51,13 @@ app.use(
         styleSrc: ["'self'", "'unsafe-inline'", "https://unpkg.com", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com"],
         imgSrc: ["'self'", "data:", "https:"],
-        connectSrc: ["'self'"],
+        connectSrc: ["'self'", "https://storage.googleapis.com"],
         frameAncestors: ["'self'"],
       },
     },
   })
 );
 
-// Approved SC2 exception for direct signed uploads; no change to /web or scripts.
-app.use("/app", allowScheduleUploads);
 app.use(compression());
 
 const PORT = parseInt(process.env.PORT || "3100", 10);
