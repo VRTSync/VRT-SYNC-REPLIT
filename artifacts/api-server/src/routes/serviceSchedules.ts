@@ -1,9 +1,11 @@
 import type { Express, Request, Response } from "express";
-import { insertServiceScheduleSchema, updateServiceScheduleSchema, logServiceVisitSchema } from "@workspace/db";
+import { logServiceVisitSchema } from "@workspace/db";
 import { requireAuth, requireAdmin } from "../auth";
 import * as storage from "../storage";
 import * as policy from "../policy";
-import { route } from "./handler";
+import { route, retired } from "./handler";
+
+const RETIRED_SERVICE_SCHEDULES = "Mowing & Service Days setup has been retired. Use the Schedule instead.";
 
 export function registerServiceScheduleRoutes(app: Express): void {
   app.get("/api/communities/:communityId/service-schedules", requireAuth, route(async (req: Request, res: Response) => {
@@ -19,52 +21,11 @@ export function registerServiceScheduleRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/communities/:communityId/service-schedules", requireAdmin, route(async (req: Request, res: Response) => {
-    try {
-      const parsed = insertServiceScheduleSchema.safeParse({
-        ...req.body,
-        communityId: req.params.communityId,
-      });
-      if (!parsed.success) {
-        return void res.status(400).json({ error: "Invalid data", details: parsed.error.flatten() });
-      }
-      const schedule = await storage.createServiceSchedule(parsed.data);
-      res.status(201).json(schedule);
-    } catch (error) {
-      console.error("Create service schedule error:", error);
-      res.status(500).json({ error: "Failed to create service schedule" });
-    }
-  }));
+  app.post("/api/communities/:communityId/service-schedules", requireAdmin, retired(RETIRED_SERVICE_SCHEDULES));
 
-  app.patch("/api/service-schedules/:id", requireAdmin, route(async (req: Request, res: Response) => {
-    try {
-      const parsed = updateServiceScheduleSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return void res.status(400).json({ error: "Invalid data", details: parsed.error.flatten() });
-      }
-      const schedule = await storage.updateServiceSchedule(req.params.id as string, parsed.data);
-      if (!schedule) {
-        return void res.status(404).json({ error: "Service schedule not found" });
-      }
-      res.json(schedule);
-    } catch (error) {
-      console.error("Update service schedule error:", error);
-      res.status(500).json({ error: "Failed to update service schedule" });
-    }
-  }));
+  app.patch("/api/service-schedules/:id", requireAdmin, retired(RETIRED_SERVICE_SCHEDULES));
 
-  app.delete("/api/service-schedules/:id", requireAdmin, route(async (req: Request, res: Response) => {
-    try {
-      const deleted = await storage.deleteServiceSchedule(req.params.id as string);
-      if (!deleted) {
-        return void res.status(404).json({ error: "Service schedule not found" });
-      }
-      res.json({ success: true });
-    } catch (error) {
-      console.error("Delete service schedule error:", error);
-      res.status(500).json({ error: "Failed to delete service schedule" });
-    }
-  }));
+  app.delete("/api/service-schedules/:id", requireAdmin, retired(RETIRED_SERVICE_SCHEDULES));
 
   app.get("/api/service-schedules/:scheduleId/visits", requireAuth, route(async (req: Request, res: Response) => {
     try {

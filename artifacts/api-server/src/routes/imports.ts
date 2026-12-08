@@ -1,12 +1,13 @@
 import type { Express, Request, Response } from "express";
 import { requireAdmin } from "../auth";
-import { route } from "./handler";
+import { route, retired } from "./handler";
 import { upload } from "./upload";
 import { pool } from "../db";
-import { parseFile, generatePreview, commitImport } from "../contractImporter";
 import { parseMasterBill, previewMasterBill, commitMasterBill, type MasterBillParseResult, type MasterBillPreviewResult } from "../masterBillImporter";
-import { parseSeasonal, previewSeasonal, commitSeasonal } from "../seasonalImporter";
 import { normalizeAcknowledgedCodes } from "../importAcknowledgements";
+
+const RETIRED_SEASONAL_IMPORT = "Seasonal data import has been retired. Use the Schedule instead.";
+const RETIRED_CONTRACT_TASKS_IMPORT = "Contract task import has been retired. Use the Schedule instead.";
 
 export function registerImportRoutes(app: Express): void {
   // ── Master Bill import routes ────────────────────────────────────────────
@@ -62,51 +63,11 @@ export function registerImportRoutes(app: Express): void {
 
   // ── Seasonal import routes ───────────────────────────────────────────────
 
-  app.post("/api/admin/import/seasonal/parse", requireAdmin, upload.single("file"), route(async (req: Request, res: Response) => {
-    try {
-      if (!req.file) return void res.status(400).json({ error: "No file uploaded" });
-      const result = parseSeasonal(req.file.buffer, req.file.originalname);
-      res.json(result);
-    } catch (error: any) {
-      console.error("Seasonal parse error:", error);
-      res.status(400).json({ error: error.message || "Failed to parse file" });
-    }
-  }));
+  app.post("/api/admin/import/seasonal/parse", requireAdmin, retired(RETIRED_SEASONAL_IMPORT));
 
-  app.post("/api/admin/import/seasonal/preview", requireAdmin, route(async (req: Request, res: Response) => {
-    try {
-      const { allRows }: { allRows: Record<string, any>[] } = req.body;
-      if (!allRows || !Array.isArray(allRows)) {
-        return void res.status(400).json({ error: "Missing allRows in request body" });
-      }
-      const result = await previewSeasonal(allRows, pool);
-      res.json(result);
-    } catch (error: any) {
-      console.error("Seasonal preview error:", error);
-      res.status(500).json({ error: error.message || "Failed to generate preview" });
-    }
-  }));
+  app.post("/api/admin/import/seasonal/preview", requireAdmin, retired(RETIRED_SEASONAL_IMPORT));
 
-  app.post("/api/admin/import/seasonal/commit", requireAdmin, route(async (req: Request, res: Response) => {
-    try {
-      const { allRows, acknowledgedCodes }: {
-        allRows: Record<string, any>[];
-        acknowledgedCodes?: string[];
-      } = req.body;
-      if (!allRows || !Array.isArray(allRows)) {
-        return void res.status(400).json({ error: "Missing allRows in request body" });
-      }
-      const codes  = normalizeAcknowledgedCodes(acknowledgedCodes);
-      const result = await commitSeasonal(allRows, pool, req.session.userId!, codes);
-      res.json(result);
-    } catch (error: any) {
-      console.error("Seasonal commit error:", error);
-      // Acknowledgement failures are caller-correctable and carry their own
-      // status; anything else is a genuine server error.
-      const status = typeof error?.statusCode === "number" ? error.statusCode : 500;
-      res.status(status).json({ error: error.message || "Failed to commit seasonal import" });
-    }
-  }));
+  app.post("/api/admin/import/seasonal/commit", requireAdmin, retired(RETIRED_SEASONAL_IMPORT));
 
   // ── Import batch history ─────────────────────────────────────────────────
 
@@ -232,61 +193,9 @@ export function registerImportRoutes(app: Express): void {
 
   // ── Contract-tasks import routes (unchanged) ─────────────────────────────
 
-  app.post("/api/admin/import/contract-tasks/parse", requireAdmin, upload.single("file"), route(async (req: Request, res: Response) => {
-    try {
-      if (!req.file) {
-        return void res.status(400).json({ error: "No file uploaded" });
-      }
-      const sheetName = req.body?.sheetName || undefined;
-      const result = parseFile(req.file.buffer, req.file.originalname, sheetName);
-      res.json(result);
-    } catch (error: any) {
-      console.error("Parse error:", error);
-      res.status(400).json({ error: error.message || "Failed to parse file" });
-    }
-  }));
+  app.post("/api/admin/import/contract-tasks/parse", requireAdmin, retired(RETIRED_CONTRACT_TASKS_IMPORT));
 
-  app.post("/api/admin/import/contract-tasks/preview", requireAdmin, route(async (req: Request, res: Response) => {
-    try {
-      const { communityId, mappings, mowingConfig, defaultPriority, importMode, parsedData } = req.body;
-      if (!communityId || !mappings || !mowingConfig || !parsedData) {
-        return void res.status(400).json({ error: "Missing required fields" });
-      }
-      if (!mappings.title || !mappings.windowStart || !mappings.windowEnd) {
-        return void res.status(400).json({ error: "Title, Window Start, and Window End mappings are required" });
-      }
-      const result = await generatePreview(
-        parsedData,
-        communityId,
-        mappings,
-        mowingConfig,
-        defaultPriority || "medium",
-        importMode || "create"
-      );
-      res.json(result);
-    } catch (error: any) {
-      console.error("Preview error:", error);
-      res.status(500).json({ error: error.message || "Failed to generate preview" });
-    }
-  }));
+  app.post("/api/admin/import/contract-tasks/preview", requireAdmin, retired(RETIRED_CONTRACT_TASKS_IMPORT));
 
-  app.post("/api/admin/import/contract-tasks/commit", requireAdmin, route(async (req: Request, res: Response) => {
-    try {
-      const { communityId, tasksPreview, mowingSchedulePreview, defaultPriority } = req.body;
-      if (!communityId || !tasksPreview) {
-        return void res.status(400).json({ error: "Missing required fields" });
-      }
-      const result = await commitImport(
-        tasksPreview,
-        mowingSchedulePreview || null,
-        communityId,
-        req.session.userId!,
-        defaultPriority || "medium"
-      );
-      res.json(result);
-    } catch (error: any) {
-      console.error("Commit error:", error);
-      res.status(500).json({ error: error.message || "Failed to commit import" });
-    }
-  }));
+  app.post("/api/admin/import/contract-tasks/commit", requireAdmin, retired(RETIRED_CONTRACT_TASKS_IMPORT));
 }

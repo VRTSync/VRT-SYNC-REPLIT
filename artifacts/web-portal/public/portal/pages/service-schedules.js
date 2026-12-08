@@ -3,9 +3,20 @@ PortalRouter.register('service-schedule', async function (container) {
   var community = ctx.activeCommunity;
   var M = PortalModules;
 
+  var replacementCard =
+    '<div class="portal-module" style="margin-bottom:16px">' +
+      '<div class="pm-body" style="padding:18px 20px">' +
+        '<p style="font-size:14px;color:var(--gray-700, #374151);line-height:1.6;margin:0 0 12px">' +
+          'This has been replaced by the Schedule. Contract services, their windows and completions are set up and tracked there.' +
+        '</p>' +
+        '<a href="/app/schedule" class="btn btn-primary">Open the Schedule</a>' +
+      '</div>' +
+    '</div>';
+
   if (!community) {
     container.innerHTML = M.pageHeader('Service Schedule', null) +
-      '<div class="empty-state" style="margin-top:80px"><p>Select a community first.</p></div>';
+      replacementCard +
+      '<div class="empty-state" style="margin-top:40px"><p>Select a community first.</p></div>';
     return;
   }
 
@@ -42,6 +53,7 @@ PortalRouter.register('service-schedule', async function (container) {
   }
 
   container.innerHTML = M.pageHeader('Service Schedule', community) +
+    replacementCard +
     '<div class="loading-spinner" style="margin-top:40px">Loading schedules\u2026</div>';
 
   var schedules = [];
@@ -67,6 +79,7 @@ PortalRouter.register('service-schedule', async function (container) {
 
   if (schedules.length === 0) {
     container.innerHTML = M.pageHeader('Service Schedule', community) +
+      replacementCard +
       '<div class="portal-module"><div class="module-empty">No service schedules have been configured for this community.</div></div>';
     return;
   }
@@ -119,7 +132,7 @@ PortalRouter.register('service-schedule', async function (container) {
     '</div>';
   }
 
-  var html = M.pageHeader('Service Schedule', community);
+  var html = M.pageHeader('Service Schedule', community) + replacementCard;
 
   if (active.length > 0) {
     html += active.map(renderSchedCard).join('');

@@ -170,9 +170,11 @@ describe("active portfolio contractor lookup contract", () => {
     assert.match(lookup, /lte\(contracts\.startDate, sql`CURRENT_DATE`\)/);
   });
 
-  it("excludes inactive and non-contractor user accounts", () => {
-    assert.match(lookup, /\.innerJoin\(users, eq\(contracts\.contractorUserId, users\.id\)\)/);
-    assert.match(lookup, /eq\(users\.role, "contractor"\)/);
+  it("includes active contractor and contractor_manager company members and legacy user holders in the community", () => {
+    assert.match(lookup, /eq\(users\.companyId, contracts\.contractorCompanyId\)/);
+    assert.match(lookup, /eq\(users\.id, contracts\.contractorUserId\)/);
+    assert.match(lookup, /\.innerJoin\(\s*communityMembers,/);
+    assert.match(lookup, /inArray\(users\.role, \["contractor", "contractor_manager"\]\)/);
     assert.match(lookup, /eq\(users\.isActive, true\)/);
   });
 });

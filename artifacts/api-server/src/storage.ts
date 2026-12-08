@@ -575,28 +575,41 @@ export async function getClientUsersByOrg(organizationId: string): Promise<{
 }
 
 /**
- * Return active contractor users named by currently active contracts for a
+ * Return active contractor and contractor_manager users who belong to the
+ * contractor company of a currently active contract for a community (or are
+ * named directly by a legacy user-held contract) and are members of that
  * community. A contract is current only when today is within its inclusive
  * start/end date range.
- * DISTINCT is important because a contractor may have more than one active
+ * DISTINCT is important because a contractor may match more than one active
  * contract for the same community.
  */
 export async function getActiveContractorUserIdsForCommunity(communityId: string): Promise<string[]> {
   const rows = await db
-    .selectDistinct({ contractorUserId: contracts.contractorUserId })
+    .selectDistinct({ userId: users.id })
     .from(contracts)
-    .innerJoin(users, eq(contracts.contractorUserId, users.id))
+    .innerJoin(
+      users,
+      or(
+        and(isNotNull(contracts.contractorCompanyId), eq(users.companyId, contracts.contractorCompanyId)),
+        and(isNotNull(contracts.contractorUserId), eq(users.id, contracts.contractorUserId)),
+      ),
+    )
+    .innerJoin(
+      communityMembers,
+      and(
+        eq(communityMembers.communityId, communityId),
+        eq(communityMembers.userId, users.id),
+      ),
+    )
     .where(and(
       eq(contracts.communityId, communityId),
       eq(contracts.isActive, true),
       lte(contracts.startDate, sql`CURRENT_DATE`),
       gte(contracts.endDate, sql`CURRENT_DATE`),
-      eq(users.role, "contractor"),
+      inArray(users.role, ["contractor", "contractor_manager"]),
       eq(users.isActive, true),
     ));
-  // The inner join above excludes company-only holders; nullable schema only
-  // changes the inferred type, not this legacy lookup's SQL or results.
-  return rows.map((row) => row.contractorUserId!);
+  return rows.map((row) => row.userId);
 }
 
 export async function updateUserProfile(

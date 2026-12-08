@@ -24,7 +24,7 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     contractor_manager: ["Dashboard", "Schedule", "Tasks", "Map"],
     contractor: ["Dashboard", "Schedule", "My Tasks", "Map"],
     admin: ["Dashboard", "Schedule", "Communities", "Client Organizations", "Users", "Contacts", "Contracts", "Invoices", "Reports",
-      "Templates", "Asset Types", "Xeriscape Planner", "Import Tasks", "Data Import", "Exports", "Task Auto-Generate", "Mowing & Service Days"],
+      "Templates", "Asset Types", "Xeriscape Planner", "Data Import", "Exports"],
   };
   for (const [role, labels] of Object.entries(expected)) {
     const items = navFor(role).flatMap(g => g.items);
@@ -36,9 +36,9 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     assert.ok(items.slice(2).every(i => !i.app && i.href.startsWith("/web/")));
   }
   const admin = navFor("admin");
-  assert.deepEqual(admin.map(g => g.heading), ["Overview", "Communities", "People", "Contracts and billing", "Setup", "Data", "Scheduling (retiring)"]);
-  assert.equal(admin[5].items[0].href, "/web/admin/imports/contract-tasks");
-  assert.equal(admin[5].items[1].href, "/web/admin/imports/seed");
+  assert.deepEqual(admin.map(g => g.heading), ["Overview", "Communities", "People", "Contracts and billing", "Setup", "Data"]);
+  assert.equal(admin[5].items[0].href, "/web/admin/imports/seed");
+  assert.equal(admin[5].items[1].href, "/web/admin/exports");
 });
 
 test("only working approved plus actions exist", async () => {

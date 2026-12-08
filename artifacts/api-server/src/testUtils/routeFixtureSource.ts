@@ -54,7 +54,7 @@ export function readRouteFixtureSource(): string {
     ["contacts", "registerContactRoutes", 4],
   ] as const) {
     const module = readFileSync(new URL(`../routes/${file}.ts`, import.meta.url), "utf8");
-    const count = [...module.matchAll(/^  app\.(?:get|post|patch|put|delete)\("[^\n]*\n[\s\S]*?^  \}\)\);/gm)].length;
+    const count = [...module.matchAll(/^  app\.(?:get|post|patch|put|delete)\("[^\n]*\);$|^  app\.(?:get|post|patch|put|delete)\("[^\n]*\n[\s\S]*?^  \}\)\);/gm)].length;
     if (count !== expected) throw new Error(`${file} fixture expected exactly ${expected} production handlers`);
     const signature = `export function ${register}(app: Express): void {\n`;
     const start = module.indexOf(signature);

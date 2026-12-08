@@ -44,6 +44,9 @@ describe("admin-only route extraction", () => {
       "get /api/task-schedules", "post /api/task-schedules", "patch /api/task-schedules/:id",
       "delete /api/task-schedules/:id", "get /api/task-schedules/:id/runs",
       "post /api/task-schedules/run-now",
+    ], retired: [
+      "post /api/task-schedules", "patch /api/task-schedules/:id",
+      "delete /api/task-schedules/:id", "post /api/task-schedules/run-now",
     ], comments: ["// Task Schedules CRUD"] },
     { file: "exports", register: "registerExportRoutes", inventory: [
       "post /api/exports/proof-of-work", "get /api/exports", "get /api/exports/:id",
@@ -56,6 +59,10 @@ describe("admin-only route extraction", () => {
       "get /api/admin/import/batches", "delete /api/admin/import/batches/:id",
       "post /api/admin/import/contract-tasks/parse", "post /api/admin/import/contract-tasks/preview",
       "post /api/admin/import/contract-tasks/commit",
+    ], retired: [
+      "post /api/admin/import/seasonal/parse", "post /api/admin/import/seasonal/preview",
+      "post /api/admin/import/seasonal/commit", "post /api/admin/import/contract-tasks/parse",
+      "post /api/admin/import/contract-tasks/preview", "post /api/admin/import/contract-tasks/commit",
     ], comments: [
       "// ── Master Bill import routes", "// ── Seasonal import routes",
       "// ── Import batch history", "// ── Contract-tasks import routes (unchanged)",
@@ -93,13 +100,16 @@ describe("admin-only route extraction", () => {
       }
       assert.equal(main.split(`${module.register}(app);`).length - 1, 1);
       assert.match(main, new RegExp(`import \\{ ${module.register} \\} from "\\./${module.file}";`));
-      assert.equal((source.match(/route\(async /g) ?? []).length, module.inventory.length);
-      assert.equal((source.match(/^    try \{/gm) ?? []).length, module.inventory.length);
+      const retiredCount = module.retired?.length ?? 0;
+      const activeCount = module.inventory.length - retiredCount;
+      assert.equal((source.match(/route\(async /g) ?? []).length, activeCount);
+      assert.equal((source.match(/^    try \{/gm) ?? []).length, activeCount);
       assert.equal((source.match(/^    \} catch \(error(?:: any)?\) \{/gm) ?? []).length,
-        module.inventory.length);
+        activeCount);
+      assert.equal((source.match(/, requireAdmin, retired\(/g) ?? []).length, retiredCount);
       const lines = source.split("\n").filter(line => /^  app\./.test(line));
       for (const line of lines) {
-        assert.match(line, /", requireAdmin, (?:upload\.single\("file"\), )?route\(async /);
+        assert.match(line, /", requireAdmin, (?:(?:upload\.single\("file"\), )?route\(async |retired\()/);
       }
       assert.doesNotMatch(source,
         /\.role\b|\brole\s*[!=]==?|(?:isUserMemberOfCommunity|userCanAccessCommunity|canUserAccessTask)\s*\(/);
@@ -160,14 +170,19 @@ describe("admin-only route extraction", () => {
     assert.ok(between('app.get("/api/communities/:communityId/offline-pack-data",', "// Task Templates CRUD"));
     assert.ok(between('app.get("/api/service-schedules/:scheduleId/visits",', "// ── Master Bill import routes"));
   });
-  it("keeps the three parse uploads after requireAdmin and before their handlers", () => {
+  it("keeps the master-bill parse upload after requireAdmin and retires seasonal and contract-tasks parse routes", () => {
     const source = readFileSync(new URL("./routes/imports.ts", import.meta.url), "utf8");
     assert.deepEqual([...source.matchAll(/^  app\.post\("([^"]+)", requireAdmin, upload\.single\("file"\), route\(async /gm)]
       .map(([, path]) => path), [
-      "/api/admin/import/master-bill/parse", "/api/admin/import/seasonal/parse",
-      "/api/admin/import/contract-tasks/parse",
+      "/api/admin/import/master-bill/parse",
     ]);
-    assert.equal((source.match(/upload\.single\(/g) ?? []).length, 3);
+    assert.equal((source.match(/upload\.single\(/g) ?? []).length, 1);
+    assert.deepEqual([...source.matchAll(/^  app\.post\("([^"]+)", requireAdmin, retired\(/gm)]
+      .map(([, path]) => path), [
+      "/api/admin/import/seasonal/parse", "/api/admin/import/seasonal/preview",
+      "/api/admin/import/seasonal/commit", "/api/admin/import/contract-tasks/parse",
+      "/api/admin/import/contract-tasks/preview", "/api/admin/import/contract-tasks/commit",
+    ]);
   });
   it("keeps the existing dashboard cache owned only by the overview module", () => {
     const source = readFileSync(new URL("./routes/adminOverview.ts", import.meta.url), "utf8");
@@ -217,11 +232,17 @@ describe("service schedule, notification and push route structure", () => {
       assert.deepEqual(registrations(source), expected);
       for (const path of expected) assert.equal(allRegistrations.filter(found => found === path).length, 1, path);
       assert.equal(main.split(`${module.register}(app);`).length - 1, 1);
-      assert.equal((source.match(/route\(async /g) ?? []).length, expected.length);
-      assert.equal((source.match(/^    try \{/gm) ?? []).length, expected.length);
-      assert.equal((source.match(/^    \} catch \(error\) \{/gm) ?? []).length, expected.length);
+      const retiredCount = (source.match(/, requireAdmin, retired\(/g) ?? []).length;
+      const activeCount = expected.length - retiredCount;
+      assert.equal((source.match(/route\(async /g) ?? []).length, activeCount);
+      assert.equal((source.match(/^    try \{/gm) ?? []).length, activeCount);
+      assert.equal((source.match(/^    \} catch \(error\) \{/gm) ?? []).length, activeCount);
       source.split("\n").filter(line => /^  app\./.test(line)).forEach((line, i) => {
-        assert.ok(line.includes(`", ${module.inventory[i][1]}, route(async `), line);
+        const guard = module.inventory[i][1];
+        assert.ok(
+          line.includes(`", ${guard}, route(async `) || line.includes(`", ${guard}, retired(`),
+          line,
+        );
       });
     });
     it(`keeps caller role and community decisions out of ${module.file}`, () => {

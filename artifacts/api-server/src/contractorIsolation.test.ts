@@ -360,7 +360,7 @@ describe("contractor work isolation (production handlers and rollback-only Postg
     assert.equal(created.status, 201); assert.equal(created.body.contractorCompanyId, x.id);
     assert.equal((await api.storage.getContracts(a))[0].contractorCompanyId, x.id);
     let ids = await api.storage.getActiveContractorUserIdsForCommunity(a);
-    assert.deepEqual(ids, [crew.id]);
+    assert.deepEqual(ids.sort(), [crew.id, colleague.id].sort());
     const updated = await request("PUT", `/api/contracts/${created.body.id}`, { contractorUserId: other.id });
     assert.equal(updated.status, 200); assert.equal(updated.body.contractorCompanyId, y.id);
     assert.equal((await request("PUT", `/api/contracts/${created.body.id}`, {contractorUserId: noCompany.id})).status, 400);
@@ -378,6 +378,52 @@ describe("contractor work isolation (production handlers and rollback-only Postg
     assert.deepEqual(await api.storage.getActiveContractorUserIdsForCommunity(a), []);
     await client.query("UPDATE users SET is_active=true,role='admin' WHERE id=$1", [other.id]);
     assert.deepEqual(await api.storage.getActiveContractorUserIdsForCommunity(a), []);
+  });
+
+  it("notifies active contractor and contractor_manager company members for company-held and legacy user-held contracts", async () => {
+    const manager = await user("contractor_manager", { companyId: x.id });
+    const inactiveManager = await user("contractor_manager", { companyId: x.id, isActive: false });
+    const nonMemberManager = await user("contractor_manager", { companyId: x.id });
+    await api.storage.addCommunityMembers(a, [manager.id, inactiveManager.id]);
+
+    // Pure company-held contract (contractorUserId = null)
+    const companyContract = await api.storage.createContract({
+      communityId: a,
+      contractorCompanyId: x.id,
+      contractorUserId: null,
+      contractType: "maintenance",
+      startDate: "2020-01-01",
+      endDate: "2099-12-31",
+      isActive: true,
+    });
+    const companyIds = await api.storage.getActiveContractorUserIdsForCommunity(a);
+    assert.deepEqual(companyIds.sort(), [crew.id, colleague.id, manager.id].sort());
+    assert.ok(!companyIds.includes(nonMember.id));
+    assert.ok(!companyIds.includes(nonMemberManager.id));
+    assert.ok(!companyIds.includes(inactive.id));
+    assert.ok(!companyIds.includes(inactiveManager.id));
+    assert.ok(!companyIds.includes(other.id));
+
+    // Ended company-held contract excludes all
+    await client.query("UPDATE contracts SET end_date='2000-01-01' WHERE id=$1", [companyContract.id]);
+    assert.deepEqual(await api.storage.getActiveContractorUserIdsForCommunity(a), []);
+
+    // Legacy user-held contract (contractorCompanyId = null) still works for community members
+    const legacyContract = await api.storage.createContract({
+      communityId: a,
+      contractorUserId: other.id,
+      contractorCompanyId: null,
+      contractType: "maintenance",
+      startDate: "2020-01-01",
+      endDate: "2099-12-31",
+      isActive: true,
+    });
+    assert.deepEqual(await api.storage.getActiveContractorUserIdsForCommunity(a), [other.id]);
+
+    // Removing community membership excludes even the legacy holder
+    await client.query("DELETE FROM community_members WHERE community_id=$1 AND user_id=$2", [a, other.id]);
+    assert.deepEqual(await api.storage.getActiveContractorUserIdsForCommunity(a), []);
+    await client.query("DELETE FROM contracts WHERE id=$1", [legacyContract.id]);
   });
 
   it("links normalized invoice names on create, validates updates and preserves free text and existing links", async () => {

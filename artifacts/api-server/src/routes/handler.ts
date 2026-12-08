@@ -16,3 +16,9 @@ export function route(fn: (req: Request, res: Response) => Promise<unknown>): Re
     }
   };
 }
+
+export function retired(message: string): RequestHandler {
+  return (_req, res) => {
+    res.status(410).json({ error: message, retired: true });
+  };
+}

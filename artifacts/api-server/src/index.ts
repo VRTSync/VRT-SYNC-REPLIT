@@ -3,7 +3,6 @@ import app from "./app";
 import { registerRoutes } from "./routes/routes";
 import { logger } from "./lib/logger";
 import { sendDueReminders, processReceiptsForPendingTickets } from "./pushNotifications";
-import { startSchedulerInterval } from "./scheduler";
 import { pool, db } from "./db";
 import { users, invoices, communities, contacts, runMigrations } from "@workspace/db";
 import { eq } from "drizzle-orm";
@@ -207,7 +206,7 @@ process.on("unhandledRejection", (reason) => {
       processReceiptsForPendingTickets().catch((err: unknown) => logger.error({ err }, "Push receipt error"));
     }, 30 * 60 * 1000);
 
-    startSchedulerInterval(3600000);
+    logger.info("[Scheduler] Task Auto-Generate retired; generator not started");
   });
 })().catch((err) => {
   logger.error({ err }, "Fatal startup error — process may not be serving requests");

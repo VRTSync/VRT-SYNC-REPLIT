@@ -20,13 +20,11 @@
       { route: 'dashboard',        label: 'Dashboard',         icon: iconGrid() },
       { route: 'tasks',            label: 'My Tasks',          icon: iconCheckSquare() },
       { route: 'map',              label: 'Map',               icon: iconMap() },
-      { route: 'service-schedule', label: 'Service Schedule',  icon: iconCalendar() },
     ],
     contractor_manager: [
       { route: 'dashboard',        label: 'Dashboard',         icon: iconGrid() },
       { route: 'tasks',            label: 'Tasks',             icon: iconCheckSquare() },
       { route: 'map',              label: 'Map',               icon: iconMap() },
-      { route: 'service-schedule', label: 'Service Schedule',  icon: iconCalendar() },
     ],
     hoa_admin: [
       { route: 'dashboard',  label: 'Dashboard',       icon: iconGrid() },

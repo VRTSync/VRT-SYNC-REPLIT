@@ -29,13 +29,8 @@ function admin(): NavGroup[] {
       { label: "Xeriscape Planner", icon: "leaf", href: b + "/xeriscape-planner" },
     ] },
     { heading: "Data", items: [
-      { label: "Import Tasks", icon: "upload", href: b + "/imports/contract-tasks" },
       { label: "Data Import", icon: "database", href: b + "/imports/seed" },
       { label: "Exports", icon: "download", href: b + "/exports" },
-    ] },
-    { heading: "Scheduling (retiring)", items: [
-      { label: "Task Auto-Generate", icon: "refresh", href: b + "/schedules" },
-      { label: "Mowing & Service Days", icon: "calendar", href: b + "/service-schedules" },
     ] },
   ];
 }

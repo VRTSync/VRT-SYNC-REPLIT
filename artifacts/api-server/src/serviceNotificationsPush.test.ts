@@ -103,31 +103,18 @@ describe("extracted service, notification and push handler compatibility", () =>
     });
   });
 
-  it("retains admin schedule create/edit/delete bodies, defaults, validation and missing-record responses", async () => {
+  it("returns 410 retired for admin service schedule create/edit/delete without calling storage", async () => {
     await withHandlers({}, async (request, calls) => {
+      const expected = {
+        status: 410,
+        body: { error: "Mowing & Service Days setup has been retired. Use the Schedule instead.", retired: true },
+      };
       assert.deepEqual(await request("admin", "/api/communities/member/service-schedules", "POST",
-        { dayOfWeek: 2, communityId: "forged", extra: true }),
-      { status: 201, body: { id: "schedule", communityId: "member", dayOfWeek: 2, serviceType: "mowing_visit", isActive: true } });
+        { dayOfWeek: 2 }), expected);
       assert.deepEqual(await request("admin", "/api/service-schedules/member", "PATCH",
-        { dayOfWeek: 4, communityId: "forged", serviceType: "snow_clearing", extra: true }),
-      { status: 200, body: { id: "member", dayOfWeek: 4 } });
-      assert.deepEqual(calls.filter(([name]) => name === "update"), [["update", "member", { dayOfWeek: 4 }]]);
-      assert.deepEqual(await request("admin", "/api/service-schedules/member", "DELETE"),
-        { status: 200, body: { success: true } });
-      for (const method of ["PATCH", "DELETE"]) {
-        assert.deepEqual(await request("admin", "/api/service-schedules/missing", method, {}),
-          { status: 404, body: { error: "Service schedule not found" } });
-      }
-      for (const [method, path] of [
-        ["POST", "/api/communities/member/service-schedules"], ["PATCH", "/api/service-schedules/missing"],
-      ]) {
-        calls.length = 0;
-        const response = await request("admin", path, method, { dayOfWeek: 9 });
-        assert.equal(response.status, 400);
-        assert.equal(response.body.error, "Invalid data");
-        assert.ok(response.body.details.fieldErrors.dayOfWeek);
-        assert.deepEqual(calls, []);
-      }
+        { dayOfWeek: 4 }), expected);
+      assert.deepEqual(await request("admin", "/api/service-schedules/member", "DELETE"), expected);
+      assert.deepEqual(calls, []);
     });
   });
 
@@ -272,19 +259,16 @@ describe("extracted service, notification and push handler compatibility", () =>
     });
   });
 
-  it("retains every one of the 16 route-specific 500 bodies", async () => {
+  it("retains every one of the 13 active route-specific 500 bodies", async () => {
     const fail = async () => { throw Error("Expected isolated I/O failure"); };
     await withHandlers(Object.fromEntries([
-      "getServiceSchedulesByCommunity", "createServiceSchedule", "updateServiceSchedule", "deleteServiceSchedule",
-      "getServiceScheduleById", "getServiceVisitsByCommunity", "getUserNotificationPreferences",
-      "setUserNotificationPreferences", "getUserById", "markAllNotificationsRead", "markNotificationRead",
-      "registerPushToken", "removePushTokenByDevice", "sendDueReminders",
+      "getServiceSchedulesByCommunity", "getServiceScheduleById", "getServiceVisitsByCommunity",
+      "getUserNotificationPreferences", "setUserNotificationPreferences", "getUserById",
+      "markAllNotificationsRead", "markNotificationRead", "registerPushToken",
+      "removePushTokenByDevice", "sendDueReminders",
     ].map(name => [name, fail])), async request => {
       for (const [method, path, body, error] of [
         ["GET", "/api/communities/member/service-schedules", undefined, "Failed to get service schedules"],
-        ["POST", "/api/communities/member/service-schedules", { dayOfWeek: 1 }, "Failed to create service schedule"],
-        ["PATCH", "/api/service-schedules/member", {}, "Failed to update service schedule"],
-        ["DELETE", "/api/service-schedules/member", undefined, "Failed to delete service schedule"],
         ["GET", "/api/service-schedules/member/visits", undefined, "Failed to get service visits"],
         ["GET", "/api/communities/member/service-visits", undefined, "Failed to get service visits"],
         ["POST", "/api/service-schedules/member/log", visit, "Failed to log service visit"],
