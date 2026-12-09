@@ -751,6 +751,9 @@ importers:
       '@types/express-session':
         specifier: ^1.18.2
         version: 1.19.0
+      '@types/geojson':
+        specifier: 7946.0.16
+        version: 7946.0.16
       '@types/node':
         specifier: 'catalog:'
         version: 25.3.5
