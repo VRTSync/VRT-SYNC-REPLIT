@@ -117,6 +117,10 @@ export function enforceHoaScoping(req: Request, res: Response, next: NextFunctio
   if (!hoaCommunityId) {
     return next();
   }
+  // /api/app/dashboard ignores communityId for HOA roles and locks them to their own property.
+  if (req.path === "/app/dashboard" || req.path === "/api/app/dashboard") {
+    return next();
+  }
   const communityId =
     req.params.id || req.params.communityId ||
     req.query.communityId ||

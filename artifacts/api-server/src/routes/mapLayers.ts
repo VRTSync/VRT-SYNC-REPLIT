@@ -10,6 +10,7 @@ import { validateLayerGeoJSON } from "../layerValidation";
 import { CANONICAL_LAYER_HIERARCHY } from "../layerKeys";
 import { convertKmlToGeojson, normalizeGeojsonFeatureIds } from "../kmlConverter";
 import { getDefaultLayerColor } from "@workspace/layer-colors";
+import { invalidateCommunityBoundsCache } from "../boundsCache";
 import { upload } from "./upload";
 import { isUniqueViolation } from "./errors";
 import { route } from "./handler";
@@ -108,6 +109,7 @@ export function registerMapLayerRoutes(app: Express): void {
         } catch {}
       }
       const layer = await storage.createMapLayer(parsed.data, cachedCount);
+      invalidateCommunityBoundsCache(layer.communityId);
       let syncResult = null;
       if (layer.geojsonData) {
         syncResult = await syncAssetsFromLayer(layer.communityId, layer.id, layer.layerKey, layer.subLayerKey, layer.geojsonData, req.session.userId!);
@@ -214,6 +216,7 @@ export function registerMapLayerRoutes(app: Express): void {
             code: "VERSION_CONFLICT",
           });
         }
+        invalidateCommunityBoundsCache(updated.communityId);
         const syncResult = await syncAssetsFromLayer(updated.communityId, updated.id, updated.layerKey, updated.subLayerKey, updated.geojsonData, req.session.userId!);
         const { geojsonData: _, ...rest } = updated;
         return void res.json({ ...rest, featureCount, syncResult });
@@ -257,6 +260,7 @@ export function registerMapLayerRoutes(app: Express): void {
             code: "VERSION_CONFLICT",
           });
         }
+        invalidateCommunityBoundsCache(updated.communityId);
         const syncResult = await syncAssetsFromLayer(updated.communityId, updated.id, updated.layerKey, updated.subLayerKey, updated.geojsonData, req.session.userId!);
         const { geojsonData: _, ...rest } = updated;
         return void res.json({ ...rest, featureCount, syncResult, mode: "replace" });
@@ -297,6 +301,7 @@ export function registerMapLayerRoutes(app: Express): void {
             code: "VERSION_CONFLICT",
           });
         }
+        invalidateCommunityBoundsCache(updated.communityId);
         const syncResult = await syncAssetsFromLayer(updated.communityId, updated.id, updated.layerKey, updated.subLayerKey, updated.geojsonData, req.session.userId!);
         const { geojsonData: _, ...rest } = updated;
         return void res.json({ ...rest, featureCount: mergedFeatures.length, featuresAdded, featuresSkipped, syncResult, mode: "merge" });
@@ -314,6 +319,7 @@ export function registerMapLayerRoutes(app: Express): void {
         geojsonData,
         color: autoColor,
       }, Array.isArray(uploadedFeatures) ? featureCount : null);
+      invalidateCommunityBoundsCache(layer.communityId);
       const syncResult = await syncAssetsFromLayer(layer.communityId, layer.id, layer.layerKey, layer.subLayerKey, layer.geojsonData, req.session.userId!);
       const { geojsonData: _, ...rest } = layer;
       return void res.status(201).json({ ...rest, featureCount, syncResult });
@@ -516,6 +522,7 @@ export function registerMapLayerRoutes(app: Express): void {
         req.session.userId!,
         resolvedSiblingAssets,
       );
+      invalidateCommunityBoundsCache(communityId);
 
       const mappedZones = parseResult.controllers.reduce((s, c) => s + c.zones.filter(z => z.lat != null).length, 0);
       const unmappedZones = parseResult.controllers.reduce((s, c) => s + c.zones.filter(z => z.lat == null).length, 0);
@@ -560,6 +567,7 @@ export function registerMapLayerRoutes(app: Express): void {
           latestLayer: { ...existing, geojsonData: undefined },
         });
       }
+      invalidateCommunityBoundsCache(updated.communityId);
       let syncResult = null;
       if (parsed.data.geojsonData) {
         syncResult = await syncAssetsFromLayer(updated.communityId, updated.id, updated.layerKey, updated.subLayerKey, updated.geojsonData, req.session.userId!);
@@ -574,8 +582,10 @@ export function registerMapLayerRoutes(app: Express): void {
 
   app.delete("/api/map-layers/:id", requireAdmin, route(async (req: Request, res: Response) => {
     try {
+      const existing = await storage.getMapLayerById(req.params.id as string);
       const deleted = await storage.deleteMapLayer(req.params.id as string);
       if (!deleted) return void res.status(404).json({ error: "Layer not found" });
+      if (existing) invalidateCommunityBoundsCache(existing.communityId);
       res.json({ success: true });
     } catch (error) {
       console.error("Delete map layer error:", error);

@@ -10,6 +10,16 @@ import { pool } from "../db";
 // 60-second in-process cache for GET /api/admin/dashboard
 let adminDashboardCache: { data: Awaited<ReturnType<typeof storage.getAdminDashboard>>; expiresAt: number } | null = null;
 
+export async function getCachedAdminDashboard(): Promise<Awaited<ReturnType<typeof storage.getAdminDashboard>>> {
+  const now = Date.now();
+  if (adminDashboardCache && adminDashboardCache.expiresAt > now) {
+    return adminDashboardCache.data;
+  }
+  const data = await storage.getAdminDashboard();
+  adminDashboardCache = { data, expiresAt: now + 60_000 };
+  return data;
+}
+
 
 export function registerAdminOverviewRoutes(app: Express): void {
   app.get("/api/admin/migrations", requireAdmin, route(async (_req: Request, res: Response) => {

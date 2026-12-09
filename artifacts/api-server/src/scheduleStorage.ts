@@ -8,7 +8,7 @@ import {
 } from "@workspace/db";
 import { db } from "./db";
 import * as policy from "./policy";
-import { todayInDenver, validateScheduleWindows, windowState, scheduleSummary } from "./scheduleDates";
+import { dayNumber, todayInDenver, validateScheduleWindows, windowState, scheduleSummary } from "./scheduleDates";
 import { ObjectStorageService, parseUploadURL } from "./objectStorage";
 import { buildCommunityAclPolicy } from "./objectAcl";
 import { validateContractorCompany } from "./storage";
@@ -337,4 +337,297 @@ export async function listCompletionPhotos(completionId: string, actor: Actor) {
   policy.assertCan(await policy.canReadCommunitySchedule(actor, contract.communityId), "Access denied");
   return (await db.select().from(photos).where(eq(photos.completionId, completionId)).orderBy(asc(photos.createdAt), asc(photos.id)))
     .map(p => ({ id: p.id, url: p.objectPath }));
+}
+
+export type ScheduleCategory = "landscape" | "irrigation" | "tree" | "snow";
+
+export type CategoryScheduleCounts = {
+  overdue: number;
+  pastWindow: number;
+  open: number;
+  doneThisWeek: number;
+  doneThisYear: number;
+  countedTotal: number;
+};
+
+export type ScheduleCounts = CategoryScheduleCounts & {
+  byCategory: Record<ScheduleCategory, CategoryScheduleCounts>;
+};
+
+export function emptyCategoryCounts(): CategoryScheduleCounts {
+  return { overdue: 0, pastWindow: 0, open: 0, doneThisWeek: 0, doneThisYear: 0, countedTotal: 0 };
+}
+
+export function emptyScheduleCounts(): ScheduleCounts {
+  return {
+    ...emptyCategoryCounts(),
+    byCategory: {
+      landscape: emptyCategoryCounts(),
+      irrigation: emptyCategoryCounts(),
+      tree: emptyCategoryCounts(),
+      snow: emptyCategoryCounts(),
+    },
+  };
+}
+
+function isScheduleCategory(value: string): value is ScheduleCategory {
+  return value === "landscape" || value === "irrigation" || value === "tree" || value === "snow";
+}
+
+function weekRangeDays(today: string): { weekStart: number; weekEnd: number } {
+  const todayDay = dayNumber(today);
+  const dow = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // Mon=0..Sun=6
+  const weekStart = todayDay - dow;
+  return { weekStart, weekEnd: weekStart + 6 };
+}
+
+function accumulateCountedWindow(
+  target: ScheduleCounts,
+  category: string,
+  state: ReturnType<typeof windowState>,
+  endDate: string,
+  completedOn: string | null,
+  todayDay: number,
+  weekStart: number,
+  weekEnd: number,
+  delayDays: number,
+  wording: policy.ScheduleLateWording,
+): "done" | "open" | "overdue" | "pastWindow" | "grace" | "upcoming" {
+  const cat = isScheduleCategory(category) ? target.byCategory[category] : null;
+  target.countedTotal++;
+  if (cat) cat.countedTotal++;
+
+  if (state === "done") {
+    target.doneThisYear++;
+    if (cat) cat.doneThisYear++;
+    if (completedOn) {
+      const compDay = dayNumber(completedOn);
+      if (compDay >= weekStart && compDay <= weekEnd) {
+        target.doneThisWeek++;
+        if (cat) cat.doneThisWeek++;
+      }
+    }
+    return "done";
+  }
+  if (state === "open") {
+    target.open++;
+    if (cat) cat.open++;
+    return "open";
+  }
+  if (state === "overdue") {
+    const daysLate = todayDay - dayNumber(endDate);
+    if (daysLate > delayDays) {
+      if (wording === "pastWindow") {
+        target.pastWindow++;
+        if (cat) cat.pastWindow++;
+        return "pastWindow";
+      }
+      target.overdue++;
+      if (cat) cat.overdue++;
+      return "overdue";
+    }
+    return "grace";
+  }
+  return "upcoming";
+}
+
+/** Single-query schedule counts across all requested communities for the actor. */
+export async function scheduleCounts(
+  communityIds: string[],
+  actor: Actor,
+  today = todayInDenver(),
+): Promise<Record<string, ScheduleCounts>> {
+  const result: Record<string, ScheduleCounts> = {};
+  for (const id of communityIds) result[id] = emptyScheduleCounts();
+  if (communityIds.length === 0) return result;
+
+  const company = policy.visibleContractFilter(actor);
+  const rows = await db
+    .select({
+      communityId: contracts.communityId,
+      category: services.category,
+      kind: services.kind,
+      startDate: windows.startDate,
+      endDate: windows.endDate,
+      completedOn: completions.completedOn,
+      undoneAt: completions.undoneAt,
+    })
+    .from(contracts)
+    .innerJoin(services, and(
+      eq(services.contractId, contracts.id),
+      isNull(services.archivedAt),
+      eq(services.kind, "counted"),
+    ))
+    .innerJoin(windows, and(eq(windows.serviceId, services.id), isNull(windows.archivedAt)))
+    .leftJoin(completions, and(eq(completions.windowId, windows.id), isNull(completions.undoneAt)))
+    .where(and(
+      inArray(contracts.communityId, communityIds),
+      eq(contracts.isActive, true),
+      lte(contracts.startDate, today),
+      gte(contracts.endDate, today),
+      company === undefined ? undefined : company ? eq(contracts.contractorCompanyId, company) : sql`false`,
+    ));
+
+  const todayDay = dayNumber(today);
+  const { weekStart, weekEnd } = weekRangeDays(today);
+  const delayDays = policy.seesScheduleLateAfterDays(actor);
+  const wording = policy.scheduleLateWording(actor);
+
+  for (const row of rows) {
+    const bucket = result[row.communityId];
+    if (!bucket) continue;
+    const completion = row.completedOn ? { undoneAt: row.undoneAt } : null;
+    const state = windowState({ startDate: row.startDate, endDate: row.endDate, kind: row.kind }, completion, today);
+    accumulateCountedWindow(
+      bucket, row.category, state, row.endDate, row.completedOn,
+      todayDay, weekStart, weekEnd, delayDays, wording,
+    );
+  }
+
+  return result;
+}
+
+export type DashboardScheduleWindow = {
+  windowId: string;
+  communityId: string;
+  contractId: string;
+  serviceId: string;
+  serviceName: string;
+  category: string;
+  startDate: string;
+  endDate: string;
+  canComplete: boolean;
+};
+
+export type DashboardScheduleData = {
+  counts: Record<string, ScheduleCounts>;
+  overdue: DashboardScheduleWindow[];
+  pastWindow: DashboardScheduleWindow[];
+  open: DashboardScheduleWindow[];
+  upcoming: DashboardScheduleWindow[];
+  hasSnowService: Set<string>;
+  hasSnowRate: Set<string>;
+};
+
+const SNOW_RATE_PATTERN = /snow|plow|ice\s*melt|shovel|de-?ic|salt|sanding|atv/i;
+
+/** Batched schedule loader for /api/app/dashboard (counts + window details + snow metadata). */
+export async function loadDashboardScheduleData(
+  communityIds: string[],
+  actor: Actor,
+  today = todayInDenver(),
+  includeSnowRates = false,
+): Promise<DashboardScheduleData> {
+  const counts: Record<string, ScheduleCounts> = {};
+  for (const id of communityIds) counts[id] = emptyScheduleCounts();
+  const overdue: DashboardScheduleWindow[] = [];
+  const pastWindow: DashboardScheduleWindow[] = [];
+  const open: DashboardScheduleWindow[] = [];
+  const upcoming: DashboardScheduleWindow[] = [];
+  const hasSnowService = new Set<string>();
+  const hasSnowRate = new Set<string>();
+
+  if (communityIds.length === 0) {
+    return { counts, overdue, pastWindow, open, upcoming, hasSnowService, hasSnowRate };
+  }
+
+  const company = policy.visibleContractFilter(actor);
+  const rows = await db
+    .select({
+      contractId: contracts.id,
+      communityId: contracts.communityId,
+      contractorCompanyId: contracts.contractorCompanyId,
+      serviceId: services.id,
+      serviceName: services.name,
+      category: services.category,
+      kind: services.kind,
+      windowId: windows.id,
+      startDate: windows.startDate,
+      endDate: windows.endDate,
+      completedOn: completions.completedOn,
+      undoneAt: completions.undoneAt,
+    })
+    .from(contracts)
+    .innerJoin(services, and(eq(services.contractId, contracts.id), isNull(services.archivedAt)))
+    .leftJoin(windows, and(eq(windows.serviceId, services.id), isNull(windows.archivedAt)))
+    .leftJoin(completions, and(eq(completions.windowId, windows.id), isNull(completions.undoneAt)))
+    .where(and(
+      inArray(contracts.communityId, communityIds),
+      eq(contracts.isActive, true),
+      lte(contracts.startDate, today),
+      gte(contracts.endDate, today),
+      company === undefined ? undefined : company ? eq(contracts.contractorCompanyId, company) : sql`false`,
+    ))
+    .orderBy(asc(services.sortOrder), asc(services.name), asc(windows.startDate), asc(windows.endDate));
+
+  const todayDay = dayNumber(today);
+  const { weekStart, weekEnd } = weekRangeDays(today);
+  const delayDays = policy.seesScheduleLateAfterDays(actor);
+  const wording = policy.scheduleLateWording(actor);
+
+  const canCompleteCache = new Map<string, boolean>();
+  const contractIdsForRates = new Set<string>();
+  const contractCommunity = new Map<string, string>();
+
+  for (const row of rows) {
+    contractIdsForRates.add(row.contractId);
+    contractCommunity.set(row.contractId, row.communityId);
+    if (row.category === "snow") {
+      hasSnowService.add(row.communityId);
+    }
+    if (row.kind !== "counted" || !row.windowId || !row.startDate || !row.endDate) {
+      continue;
+    }
+    const bucket = counts[row.communityId];
+    if (!bucket) continue;
+    const completion = row.completedOn ? { undoneAt: row.undoneAt } : null;
+    const state = windowState({ startDate: row.startDate, endDate: row.endDate, kind: row.kind }, completion, today);
+    const classified = accumulateCountedWindow(
+      bucket, row.category, state, row.endDate, row.completedOn,
+      todayDay, weekStart, weekEnd, delayDays, wording,
+    );
+
+    if (classified === "done" || classified === "grace") continue;
+
+    let canComplete = canCompleteCache.get(row.contractId);
+    if (canComplete === undefined) {
+      canComplete = await policy.canCompleteContractService(actor, {
+        communityId: row.communityId,
+        contractorCompanyId: row.contractorCompanyId,
+      });
+      canCompleteCache.set(row.contractId, canComplete);
+    }
+
+    const item: DashboardScheduleWindow = {
+      windowId: row.windowId,
+      communityId: row.communityId,
+      contractId: row.contractId,
+      serviceId: row.serviceId,
+      serviceName: row.serviceName,
+      category: row.category,
+      startDate: row.startDate,
+      endDate: row.endDate,
+      canComplete,
+    };
+
+    if (classified === "overdue") overdue.push(item);
+    else if (classified === "pastWindow") pastWindow.push(item);
+    else if (classified === "open") open.push(item);
+    else if (classified === "upcoming") upcoming.push(item);
+  }
+
+  if (includeSnowRates && policy.seesContractPrices(actor) && contractIdsForRates.size > 0) {
+    const rateRows = await db
+      .select({ contractId: rates.contractId, label: rates.label, unit: rates.unit })
+      .from(rates)
+      .where(inArray(rates.contractId, [...contractIdsForRates]));
+    for (const r of rateRows) {
+      if (SNOW_RATE_PATTERN.test(r.label)) {
+        const cid = contractCommunity.get(r.contractId);
+        if (cid) hasSnowRate.add(cid);
+      }
+    }
+  }
+
+  return { counts, overdue, pastWindow, open, upcoming, hasSnowService, hasSnowRate };
 }

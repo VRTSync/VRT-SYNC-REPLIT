@@ -16,6 +16,8 @@
  * communities: community lists, dashboards, search and crew.
  * users: user administration and portal-user scope.
  * schedules: service schedule reads and visit logging.
+ * schedule: SC1 contract schedules and completions.
+ * dashboard: /app role-aware dashboard access, scoping and wording.
  */
 export * from "./actor";
 export * from "./community";
@@ -32,3 +34,4 @@ export * from "./communities";
 export * from "./users";
 export * from "./schedules";
 export * from "./schedule";
+export * from "./dashboard";
