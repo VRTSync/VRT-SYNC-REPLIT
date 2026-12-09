@@ -24,6 +24,7 @@
     "express": "^5",
     "express-session": "^1.19.0",
     "helmet": "^8.3.0",
+    "maplibre-gl": "^5",
     "pg": "^8.16.3",
     "pino": "^9",
     "pino-http": "^10"

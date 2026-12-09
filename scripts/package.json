@@ -6,10 +6,12 @@
   "scripts": {
     "hello": "tsx ./src/hello.ts",
     "import-master-bill": "tsx ./src/import-master-bill.ts",
+    "create-review-logins": "tsx ./src/create-review-logins.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@workspace/db": "workspace:*",
+    "bcryptjs": "^3.0.3",
     "pg": "^8.20.0",
     "xlsx": "^0.18.5"
   },

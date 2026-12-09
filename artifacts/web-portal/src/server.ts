@@ -50,8 +50,9 @@ app.use(
         scriptSrc: ["'self'", "'unsafe-inline'", "https://unpkg.com"],
         styleSrc: ["'self'", "'unsafe-inline'", "https://unpkg.com", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com"],
-        imgSrc: ["'self'", "data:", "https:"],
-        connectSrc: ["'self'", "https://storage.googleapis.com"],
+        imgSrc: ["'self'", "data:", "blob:", "https:"],
+        connectSrc: ["'self'", "https://storage.googleapis.com", "https://api.mapbox.com", "https://events.mapbox.com"],
+        workerSrc: ["'self'", "blob:"],
         frameAncestors: ["'self'"],
       },
     },
@@ -254,7 +255,7 @@ footer{position:relative;z-index:10;padding:20px;text-align:center;font-size:12p
 </div>
 <footer>&copy; 2026 VRTSync</footer>
 <script>
-const roleMap={admin:'/web/admin/dashboard',property_manager:'/web/pm/dashboard',contractor:'/web/contractor/dashboard',contractor_manager:'/web/contractor/dashboard',hoa_admin:'/web/hoa/dashboard',hoa_member:'/web/hoa/dashboard',client_admin:'/web/portfolio/dashboard'};
+const roleMap={admin:'/app',property_manager:'/app',contractor:'/app',contractor_manager:'/app',hoa_admin:'/app',hoa_member:'/app',client_admin:'/web/portfolio/dashboard'};
 const fpBackdrop=document.getElementById('fpBackdrop');
 document.getElementById('fpOpen').addEventListener('click',function(e){e.preventDefault();fpBackdrop.classList.add('open');});
 document.getElementById('fpClose').addEventListener('click',function(){fpBackdrop.classList.remove('open');});
@@ -319,13 +320,22 @@ async function getUserRole(req: Request): Promise<string | null> {
   return result.rows[0].role as string;
 }
 
+const APP_ROLES = [
+  "admin",
+  "property_manager",
+  "hoa_admin",
+  "hoa_member",
+  "contractor_manager",
+  "contractor",
+];
+
 const roleDashboard: Record<string, string> = {
-  admin: "/web/admin/dashboard",
-  property_manager: "/web/pm/dashboard",
-  contractor: "/web/contractor/dashboard",
-  contractor_manager: "/web/contractor/dashboard",
-  hoa_admin: "/web/hoa/dashboard",
-  hoa_member: "/web/hoa/dashboard",
+  admin: "/app",
+  property_manager: "/app",
+  contractor: "/app",
+  contractor_manager: "/app",
+  hoa_admin: "/app",
+  hoa_member: "/app",
   client_admin: "/web/portfolio/dashboard",
   map_creator: "/web/login",
 };
@@ -346,7 +356,7 @@ async function requireAppUser(req: Request, res: Response, next: NextFunction) {
 <button type="button" id="mobile-logout">Log out</button><p id="logout-error" role="alert"></p>
 </main></body></html>`));
     }
-    if (!["admin", "property_manager", "hoa_admin", "hoa_member", "contractor_manager", "contractor"].includes(role)) {
+    if (!APP_ROLES.includes(role)) {
       return res.redirect("/web/login");
     }
     return next();
@@ -373,6 +383,15 @@ function requireRole(allowed: string[]) {
 }
 
 // ── Routes ────────────────────────────────────────────────────────────────────
+
+app.get("/app-config/map", async (req: Request, res: Response, next: NextFunction) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const role = await getUserRole(req);
+    if (!role || !APP_ROLES.includes(role)) return res.status(401).json({ error: "Sign in required" });
+    res.json({ mapboxToken: MAPBOX_TOKEN });
+  } catch (err) { next(err); }
+});
 
 // Login
 app.get(/^\/app(?:\/(?!assets(?:\/|$)).*)?$/, requireAppUser, (_req: Request, res: Response) => {

@@ -12,19 +12,20 @@ import { build } from "esbuild";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
 
-// Snapshot of every non-connect-src directive from the previous web-portal CSP.
+// Snapshot of every non-connect-src directive from the web-portal CSP.
 const EXPECTED_OTHER_DIRECTIVES = [
   "default-src 'self'",
   "base-uri 'self'",
   "font-src 'self' https://fonts.gstatic.com",
   "form-action 'self'",
   "frame-ancestors 'self'",
-  "img-src 'self' data: https:",
+  "img-src 'self' data: blob: https:",
   "object-src 'none'",
   "script-src 'self' 'unsafe-inline' https://unpkg.com",
   "script-src-attr 'none'",
   "style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com",
   "upgrade-insecure-requests",
+  "worker-src 'self' blob:",
 ];
 
 let server, base, source;
@@ -116,7 +117,11 @@ test("all portal shells and /app allow exact storage host in connect-src without
 
     const directives = csp.split(";").map(d => d.trim()).filter(Boolean);
     const connectSrc = directives.filter(d => d.startsWith("connect-src "));
-    assert.deepEqual(connectSrc, ["connect-src 'self' https://storage.googleapis.com"], `${route} connect-src mismatch`);
+    assert.deepEqual(
+      connectSrc,
+      ["connect-src 'self' https://storage.googleapis.com https://api.mapbox.com https://events.mapbox.com"],
+      `${route} connect-src mismatch`,
+    );
 
     const rest = directives.filter(d => !d.startsWith("connect-src "));
     assert.deepEqual(rest, EXPECTED_OTHER_DIRECTIVES, `${route} other CSP directives must not change`);

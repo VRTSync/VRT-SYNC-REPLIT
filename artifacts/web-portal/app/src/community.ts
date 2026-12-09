@@ -1,7 +1,7 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
-import { communityKey, storageGet, storageRemove, storageSet } from "./storage";
+import { communityKey, recordRecentProperty, storageGet, storageRemove, storageSet } from "./storage";
 import { isHoa, isStaff, type CommunityRef, type Me } from "./session";
 
 export interface CommunityState {
@@ -64,10 +64,15 @@ export function CommunityProvider({ me, children }: { me: Me; children: ReactNod
   }, [initialized, q.isSuccess, activeId, communities, staff, hoa, me.defaultCommunityId, key]);
 
   const setActive = useCallback((id: string | null) => {
-    if (hoa || (id && !communities.some(c => c.id === id)) || (!id && !staff)) return;
+    if (hoa || (id && !communities.some(c => c.id === id)) || (!id && !staff && communities.length <= 1)) return;
     setActiveId(id);
-    if (id) storageSet(key, id); else storageRemove(key);
-  }, [hoa, staff, key, communities]);
+    if (id) {
+      storageSet(key, id);
+      recordRecentProperty(userId, id);
+    } else {
+      storageRemove(key);
+    }
+  }, [hoa, staff, key, userId, communities]);
 
   const persistFor = useCallback((cid: string | null | undefined) => {
     if (!cid) return false;

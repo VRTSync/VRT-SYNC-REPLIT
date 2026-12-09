@@ -1,0 +1,783 @@
+/* D1c Dashboard page styles. Scoped under .vrt-app and built on D1a tokens. */
+
+.vrt-app .vrt-dash {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding-bottom: 24px;
+}
+
+/* Read-only pill inside PageBand for Board Member */
+.vrt-app .vrt-band-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: var(--white);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Section header action link / button */
+.vrt-app .vrt-sec-action {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--teal-dark);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.vrt-app .vrt-sec-action:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.vrt-app .vrt-sec-action--btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--teal-dark);
+  cursor: pointer;
+}
+
+/* Main hero grid: Desktop (>= 1100px) 2 columns; Tablet/Phone (< 1100px) 1 column: Needs, Map, Coming up */
+.vrt-app .vrt-dash-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    "map needs"
+    "map coming";
+  gap: 16px;
+  align-items: stretch;
+}
+
+.vrt-app .vrt-dash-map-col {
+  grid-area: map;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.vrt-app .vrt-dash-map-sec {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.vrt-app .vrt-dash-map-sec > .vrt-sec-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vrt-app .vrt-dash-needs {
+  grid-area: needs;
+  min-width: 0;
+}
+
+.vrt-app .vrt-dash-coming {
+  grid-area: coming;
+  min-width: 0;
+}
+
+.vrt-app .vrt-dash-props,
+.vrt-app .vrt-dash-activity {
+  margin-top: 16px;
+}
+
+.vrt-app .vrt-dash-error-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vrt-app .vrt-dash-error-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vrt-app .vrt-dash-error-copy {
+  margin: 0;
+  font-size: 14px;
+  color: var(--gray-700);
+}
+
+/* Map subline, layer buttons, container, overlays */
+.vrt-app .vrt-map-subline {
+  font-size: 13px;
+  color: var(--gray-500);
+  margin-top: -4px;
+}
+
+.vrt-app .vrt-vbar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.vrt-app .vrt-vb {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 11px;
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  border-radius: 10px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+  min-width: 0;
+}
+
+.vrt-app .vrt-vb:hover {
+  border-color: var(--layer-color, var(--teal));
+}
+
+.vrt-app .vrt-vb.is-selected {
+  border: 2px solid var(--layer-color, var(--teal));
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--layer-color, var(--teal)) 8%, #fff);
+}
+
+.vrt-app .vrt-vb-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.vrt-app .vrt-vb-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--layer-color, var(--teal));
+  flex-shrink: 0;
+}
+
+.vrt-app .vrt-vb-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vrt-app .vrt-vb-sub {
+  font-size: 11.5px;
+  color: var(--gray-500);
+  padding-left: 17px;
+}
+
+.vrt-app .vrt-map-frame {
+  position: relative;
+  flex: 1;
+  min-height: 520px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--gray-100);
+  border: 1px solid var(--gray-100);
+}
+
+.vrt-app .vrt-map-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+}
+
+.vrt-app .vrt-map-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.vrt-app .vrt-map-style-toggle {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  display: inline-flex;
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.vrt-app .vrt-map-style-btn {
+  border: 0;
+  background: transparent;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray-600);
+  cursor: pointer;
+}
+
+.vrt-app .vrt-map-style-btn + .vrt-map-style-btn {
+  border-left: 1px solid var(--gray-200);
+}
+
+.vrt-app .vrt-map-style-btn.is-active {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.vrt-app .vrt-map-loading-pill {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 5;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(12, 29, 49, 0.85);
+  color: var(--white);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.vrt-app .vrt-map-unmapped-note {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 4;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--gray-200);
+  color: var(--gray-600);
+  font-size: 11.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.vrt-app .vrt-map-empty {
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: var(--gray-50);
+  color: var(--gray-500);
+}
+
+.vrt-app .vrt-map-empty-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gray-600);
+}
+
+.vrt-app .vrt-map-skeleton {
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+  background: linear-gradient(90deg, var(--gray-100) 25%, var(--gray-50) 50%, var(--gray-100) 75%);
+  background-size: 200% 100%;
+  animation: vrt-dash-shimmer 1.4s ease-in-out infinite;
+}
+
+.vrt-app .vrt-map-strip {
+  margin-bottom: 0;
+}
+
+/* MapLibre popup styling */
+.vrt-app .vrt-map-popup {
+  font-family: inherit;
+  min-width: 180px;
+}
+
+.vrt-app .vrt-map-popup-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.3;
+}
+
+.vrt-app .vrt-map-popup-meta {
+  font-size: 12px;
+  color: var(--gray-500);
+  margin-top: 2px;
+}
+
+.vrt-app .vrt-map-popup-sched {
+  font-size: 12.5px;
+  color: var(--gray-700);
+  margin-top: 6px;
+}
+
+.vrt-app .vrt-map-popup-sched.is-muted {
+  color: var(--gray-500);
+}
+
+.vrt-app .vrt-map-popup-overdue {
+  color: var(--vrt-c-overdue-text);
+  font-weight: 700;
+}
+
+.vrt-app .vrt-map-popup-wait {
+  color: var(--vrt-c-wait-text);
+  font-weight: 700;
+}
+
+.vrt-app .vrt-map-popup-btn {
+  margin-top: 10px;
+  width: 100%;
+}
+
+/* Needs empty state */
+.vrt-app .vrt-dash-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 16px 8px;
+  gap: 6px;
+}
+
+.vrt-app .vrt-dash-empty-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+}
+
+.vrt-app .vrt-dash-empty-icon--teal {
+  background: var(--teal-light);
+  color: var(--teal-dark);
+}
+
+.vrt-app .vrt-dash-empty-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.vrt-app .vrt-dash-empty-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--gray-500);
+  max-width: 280px;
+}
+
+.vrt-app .vrt-dash-empty-inline {
+  font-size: 13.5px;
+  color: var(--gray-500);
+}
+
+/* Coming up list */
+.vrt-app .vrt-coming-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vrt-app .vrt-coming-li {
+  border-bottom: 1px solid var(--gray-100);
+}
+
+.vrt-app .vrt-coming-li:last-child {
+  border-bottom: 0;
+}
+
+.vrt-app .vrt-coming-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  border-left: 3px solid var(--vrt-tone, var(--vrt-c-neutral));
+  background: var(--white);
+  text-align: left;
+  font: inherit;
+  transition: background-color 0.15s ease;
+}
+
+.vrt-app .vrt-coming-row.is-clickable {
+  cursor: pointer;
+}
+
+.vrt-app .vrt-coming-row.is-clickable:hover {
+  background: var(--gray-50);
+}
+
+.vrt-app .vrt-coming-when {
+  flex: 0 0 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.vrt-app .vrt-coming-when-main {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--vrt-tone, var(--navy));
+  line-height: 1.3;
+}
+
+.vrt-app .vrt-coming-when-sub {
+  font-size: 11px;
+  color: var(--gray-500);
+}
+
+.vrt-app .vrt-coming-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vrt-app .vrt-coming-text {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--navy);
+  line-height: 1.35;
+}
+
+.vrt-app .vrt-coming-source {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gray-400);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+/* Your properties card */
+.vrt-app .vrt-props-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius);
+  background: var(--gray-50);
+  color: var(--gray-400);
+}
+
+.vrt-app .vrt-props-search:focus-within {
+  border-color: var(--teal);
+  background: var(--white);
+  box-shadow: var(--vrt-ring);
+}
+
+.vrt-app .vrt-props-search input {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--navy);
+  flex: 1;
+  min-width: 0;
+  box-shadow: none;
+}
+
+.vrt-app .vrt-props-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 440px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.vrt-app .vrt-prop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--gray-100);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.vrt-app .vrt-prop-row:hover {
+  border-color: var(--gray-200);
+  background: var(--gray-50);
+}
+
+.vrt-app .vrt-prop-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.vrt-app .vrt-prop-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.3;
+}
+
+.vrt-app .vrt-prop-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--vrt-c-overdue);
+  flex-shrink: 0;
+}
+
+.vrt-app .vrt-prop-meta {
+  font-size: 12.5px;
+  color: var(--gray-600);
+  margin-top: 2px;
+}
+
+.vrt-app .vrt-prop-overdue {
+  color: var(--vrt-c-overdue-text);
+}
+
+.vrt-app .vrt-prop-wait {
+  color: var(--vrt-c-wait-text);
+}
+
+.vrt-app .vrt-prop-muted {
+  color: var(--gray-400);
+}
+
+/* Recent activity */
+.vrt-app .vrt-activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vrt-app .vrt-activity-li {
+  border-bottom: 1px solid var(--gray-100);
+}
+
+.vrt-app .vrt-activity-li:last-child {
+  border-bottom: 0;
+}
+
+.vrt-app .vrt-activity-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 11px 16px;
+  text-decoration: none;
+  color: var(--navy);
+  font-size: 13.5px;
+}
+
+.vrt-app .vrt-activity-row.is-clickable:hover {
+  background: var(--gray-50);
+}
+
+.vrt-app .vrt-activity-time {
+  flex: 0 0 78px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray-400);
+  white-space: nowrap;
+}
+
+.vrt-app .vrt-activity-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+/* Tile grid: hidden on desktop (>= 1100px), 3 cols on tablet, 2 cols on phone */
+.vrt-app .vrt-tile-section {
+  display: none;
+}
+
+.vrt-app .vrt-tile-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vrt-app .vrt-tile-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 12px;
+  background: var(--white);
+  border: 1px solid var(--gray-100);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  text-decoration: none;
+  color: var(--navy);
+  text-align: center;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vrt-app .vrt-tile-card:hover {
+  border-color: var(--teal);
+  box-shadow: var(--shadow-md);
+}
+
+.vrt-app .vrt-tile-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--teal-light);
+  color: var(--teal-dark);
+  display: grid;
+  place-items: center;
+}
+
+.vrt-app .vrt-tile-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.25;
+}
+
+/* Footer link to classic /web dashboard */
+.vrt-app .vrt-dash-footer {
+  margin-top: 24px;
+  padding-top: 14px;
+  border-top: 1px solid var(--gray-200);
+  font-size: 12.5px;
+  color: var(--gray-500);
+  text-align: center;
+}
+
+.vrt-app .vrt-dash-footer a {
+  color: var(--navy);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Loading skeleton */
+.vrt-app .vrt-dash-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vrt-app .vrt-dash-skel-band {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--vrt-band-a), var(--vrt-band-b));
+  opacity: 0.7;
+}
+
+.vrt-app .vrt-dash-skel-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+
+.vrt-app .vrt-dash-skel-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.vrt-app .vrt-dash-skel-card {
+  background: var(--white);
+  border: 1px solid var(--gray-100);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vrt-app .vrt-dash-skel-map {
+  min-height: 520px;
+}
+
+@keyframes vrt-dash-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Tablet (600px - 1099px) */
+@media (max-width: 1099.98px) {
+  .vrt-app .vrt-dash-hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      "needs"
+      "map"
+      "coming";
+  }
+
+  .vrt-app .vrt-map-frame {
+    min-height: 360px;
+    height: 360px;
+    flex: 0 0 360px;
+  }
+
+  .vrt-app .vrt-dash-skel-map {
+    min-height: 360px;
+  }
+
+  .vrt-app .vrt-props-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vrt-app .vrt-tile-section {
+    display: block;
+  }
+}
+
+/* Phone (< 600px) */
+@media (max-width: 599.98px) {
+  .vrt-app .vrt-map-frame {
+    min-height: 300px;
+    height: 300px;
+    flex: 0 0 300px;
+  }
+
+  .vrt-app .vrt-dash-skel-map {
+    min-height: 300px;
+  }
+
+  .vrt-app .vrt-vbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vrt-app .vrt-tile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vrt-app .vrt-map-skeleton {
+    animation: none;
+  }
+}

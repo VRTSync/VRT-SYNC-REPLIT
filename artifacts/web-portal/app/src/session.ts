@@ -31,8 +31,8 @@ export const WEB_BASE: Record<string, string> = {
   contractor: "/web/contractor",
 };
 
-/** Mirrors roleDashboard in src/server.ts. */
-export const ROLE_DASHBOARD: Record<string, string> = {
+/** The previous /web dashboards, kept during the move to /app. */
+export const CLASSIC_DASHBOARD: Record<string, string> = {
   admin: "/web/admin/dashboard",
   property_manager: "/web/pm/dashboard",
   contractor: "/web/contractor/dashboard",

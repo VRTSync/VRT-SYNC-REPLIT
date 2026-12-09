@@ -65,7 +65,7 @@ export function CommunitySwitcher({ staff }: { staff: boolean }) {
                 </div>
               )}
               <div className="vrt-menu-list">
-                {staff && !filter && (
+                {(staff || c.communities.length > 1) && !filter && (
                   <button
                     type="button"
                     role="menuitemradio"

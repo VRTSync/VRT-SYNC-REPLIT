@@ -1,6 +1,6 @@
 import { Route, Switch } from "wouter";
 import Shell from "./shell/Shell";
-import Home from "./pages/Home";
+import Dashboard from "./pages/Dashboard";
 import SchedulePage from "./pages/Schedule";
 import ContractEditorPage from "./pages/ContractEditor";
 import NotFound from "./pages/NotFound";
@@ -9,7 +9,7 @@ function App() {
   return (
     <Shell>
       <Switch>
-        <Route path="/" component={Home} />
+        <Route path="/" component={Dashboard} />
         <Route path="/schedule" component={SchedulePage} />
         <Route path="/schedule/contract/:contractId/edit" component={ContractEditorPage} />
         <Route component={NotFound} />

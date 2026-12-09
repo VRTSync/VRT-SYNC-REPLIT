@@ -6,6 +6,7 @@ import "../../public/admin/admin.css";
 import "../../public/portal/portal-ext.css";
 import "./styles/shell.css";
 import "./styles/theme.css";
+import "./styles/dashboard.css";
 import "./styles/schedule.css";
 import "./styles/contract-editor.css";
 import App from "./App";
