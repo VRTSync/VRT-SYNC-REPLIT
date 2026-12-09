@@ -53,12 +53,36 @@ test("only working approved plus actions exist", async () => {
 });
 
 test("shared community storage survives browser storage denial", async () => {
-  const { communityKey, storageGet, storageSet, storageRemove } = await load("storage.ts");
+  const { communityKey, recentPropertiesKey, storageGet, storageSet, storageRemove, getRecentPropertyIds, recordRecentProperty } = await load("storage.ts");
   assert.equal(communityKey("fixture-user"), "vrtsync_community_fixture-user");
+  assert.equal(recentPropertiesKey("fixture-user"), "vrtsync_recent_properties_fixture-user");
   globalThis.window = { get localStorage() { throw new Error("Storage blocked"); } };
   try {
     assert.equal(storageGet("k"), null);
     assert.equal(storageSet("k", "v"), false);
     assert.doesNotThrow(() => storageRemove("k"));
+    assert.deepEqual(getRecentPropertyIds("fixture-user", new Set(["a"])), []);
+    assert.deepEqual(recordRecentProperty("fixture-user", "a"), ["a"]);
+  } finally { delete globalThis.window; }
+});
+
+test("recent properties keep newest first, cap at 5, and prune inaccessible ids", async () => {
+  const { recentPropertiesKey, getRecentPropertyIds, recordRecentProperty } = await load("storage.ts");
+  const store = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+    },
+  };
+  try {
+    for (const id of ["p1", "p2", "p3", "p4", "p5", "p6"]) recordRecentProperty("u1", id);
+    assert.deepEqual(JSON.parse(store.get(recentPropertiesKey("u1"))), ["p6", "p5", "p4", "p3", "p2"]);
+    recordRecentProperty("u1", "p4");
+    assert.deepEqual(JSON.parse(store.get(recentPropertiesKey("u1"))), ["p4", "p6", "p5", "p3", "p2"]);
+    const pruned = getRecentPropertyIds("u1", new Set(["p4", "p5", "p2"]));
+    assert.deepEqual(pruned, ["p4", "p5", "p2"]);
+    assert.deepEqual(JSON.parse(store.get(recentPropertiesKey("u1"))), ["p4", "p5", "p2"]);
   } finally { delete globalThis.window; }
 });

@@ -2,10 +2,14 @@ import { useMemo, useState } from "react";
 import { Menu } from "./Menu";
 import { Icon } from "./icons";
 import { useCommunity } from "../community";
+import { useMe } from "../session";
+import { recordRecentProperty } from "../storage";
 import { errorMessage } from "../api";
 
 export function CommunitySwitcher({ staff }: { staff: boolean }) {
   const c = useCommunity();
+  const me = useMe();
+  const userId = me.data?.user.id ?? null;
   const [filter, setFilter] = useState("");
   const showSearch = c.communities.length > 6;
   const visible = useMemo(() => {
@@ -13,7 +17,7 @@ export function CommunitySwitcher({ staff }: { staff: boolean }) {
     return f ? c.communities.filter((x) => x.name.toLowerCase().includes(f)) : c.communities;
   }, [c.communities, filter]);
 
-  const name = !c.ready ? (c.error ? "Communities unavailable" : "Loading communities") : c.active ? c.active.name : staff ? "All communities" : "Select a community";
+  const name = !c.ready ? (c.error ? "Communities unavailable" : "Loading communities") : c.active ? c.active.name : "All properties";
 
   return (
     <Menu
@@ -70,7 +74,7 @@ export function CommunitySwitcher({ staff }: { staff: boolean }) {
                     onClick={() => { c.setActive(null); close(true); }}
                     data-testid="button-community-all"
                   >
-                    <span className="tb-menu-item-label">All communities</span>
+                    <span className="tb-menu-item-label">All properties</span>
                     {c.activeId === null && <Icon name="tick" size={16} />}
                   </button>
                 )}
@@ -83,7 +87,11 @@ export function CommunitySwitcher({ staff }: { staff: boolean }) {
                       role="menuitemradio"
                       aria-checked={active}
                       className={"tb-menu-item vrt-community-item" + (active ? " tb-menu-item--active" : "")}
-                      onClick={() => { c.setActive(x.id); close(true); }}
+                      onClick={() => {
+                        if (userId) recordRecentProperty(userId, x.id);
+                        c.setActive(x.id);
+                        close(true);
+                      }}
                       data-testid={"button-community-" + x.id}
                     >
                       <span className="tb-menu-item-label">{x.name}</span>

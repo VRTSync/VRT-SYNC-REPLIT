@@ -7,7 +7,6 @@
 .vrt-app .vrt-sched .sc-muted { color: var(--sc-muted); font-size: 13px; margin: 0; }
 .vrt-app .vrt-sched .sc-error { color: var(--red); font-size: 13px; margin: 8px 0 0; }
 .vrt-app .vrt-sched .sc-mt { margin-top: 8px; }
-.vrt-app .vrt-sched .sc-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
 .vrt-app .vrt-sched .sc-link { background: none; border: 0; padding: 0; color: var(--teal-dark); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .vrt-app .vrt-sched .sc-link:disabled { opacity: .5; cursor: default; }
 .vrt-app .vrt-sched .sc-x { background: none; border: 0; cursor: pointer; color: var(--sc-muted); font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
@@ -24,20 +23,10 @@
 .vrt-app .vrt-sched .sc-pill:hover { border-color: var(--teal); }
 .vrt-app .vrt-sched .sc-pill.is-on { background: var(--navy); border-color: var(--navy); color: var(--white); }
 
-/* Summary tiles */
-.vrt-app .vrt-sched .sc-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px; }
-.vrt-app .vrt-sched .sc-tile { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--white); border: 1px solid var(--sc-line); border-radius: var(--radius); box-shadow: var(--shadow); cursor: pointer; font: inherit; min-width: 0; transition: border-color .15s, transform .15s; }
-.vrt-app .vrt-sched .sc-tile:hover:not(:disabled) { border-color: var(--teal); transform: translateY(-1px); }
-.vrt-app .vrt-sched .sc-tile:disabled { cursor: default; }
-.vrt-app .vrt-sched .sc-tile.is-on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); background: var(--teal-light); }
-.vrt-app .vrt-sched .sc-tile-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sc-muted); }
-.vrt-app .vrt-sched .sc-tile-value { font-size: 22px; font-weight: 700; color: var(--navy); font-variant-numeric: tabular-nums; }
-.vrt-app .vrt-sched .sc-tile-value--sm { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
-.vrt-app .vrt-sched .sc-tile-value.is-danger { color: var(--red); }
+/* Filter line & controls */
 .vrt-app .vrt-sched .sc-filter-line { font-size: 13px; color: var(--gray-700, #334155); margin: 0 0 10px; }
-
-/* Controls */
-.vrt-app .vrt-sched .sc-controls { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin: 14px 0 10px; }
+.vrt-app .vrt-sched .sc-views-sec .sc-card { box-shadow: none; }
+.vrt-app .vrt-sched .sc-controls { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin: 0 0 10px; }
 .vrt-app .vrt-sched .sc-tabs { display: inline-flex; background: var(--gray-100, #f1f5f9); border-radius: 10px; padding: 3px; }
 .vrt-app .vrt-sched .sc-tab { border: 0; background: none; padding: 7px 14px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 600; color: var(--sc-muted); cursor: pointer; }
 .vrt-app .vrt-sched .sc-tab.is-on { background: var(--white); color: var(--navy); box-shadow: var(--shadow); }
@@ -156,15 +145,9 @@
 .vrt-app .vrt-sched .sc-toast .sc-x { color: rgba(255,255,255,.75); }
 .vrt-app .vrt-sched .sc-toast .sc-x:hover { background: rgba(255,255,255,.12); color: var(--white); }
 
-@media (prefers-reduced-motion: reduce) { .vrt-app .vrt-sched .sc-tile { transition: none; } }
-
-@media (max-width: 899px) {
-  .vrt-app .vrt-sched .sc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 599px) {
   .vrt-app .vrt-sched { min-width: 0; overflow-wrap: anywhere; }
   .vrt-app .vrt-sched .sc-drawer { width: 100%; }
-  .vrt-app .vrt-sched .sc-tile-value { font-size: 18px; }
   .vrt-app .vrt-sched .sc-sheet-card { background: none; border: 0; box-shadow: none; }
   .vrt-app .vrt-sched .sc-sheet thead { display: none; }
   .vrt-app .vrt-sched .sc-sheet, .vrt-app .vrt-sched .sc-sheet tbody, .vrt-app .vrt-sched .sc-sheet tr, .vrt-app .vrt-sched .sc-sheet td { display: block; width: 100%; }

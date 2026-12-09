@@ -13,6 +13,9 @@ import ServiceDrawer from "../schedule/ServiceDrawer";
 import MarkDoneDialog from "../schedule/MarkDoneDialog";
 import { ContractsCard, NewContractLauncher } from "../contractEditor/ContractsCard";
 import { openContractPdf } from "../contractEditor/data";
+import { PropertyPicker } from "../ui/PropertyPicker";
+import { Section } from "../ui/Section";
+import { StatStrip } from "../ui/StatStrip";
 
 function useMedia(q: string) {
   const [m, setM] = useState(() => typeof window !== "undefined" && window.matchMedia(q).matches);
@@ -29,7 +32,7 @@ function useMedia(q: string) {
 interface Notice { id: number; text: string }
 
 export default function SchedulePage() {
-  const { ready, activeId, active, communities, setActive, error: communityError, retry } = useCommunity();
+  const { ready, activeId, active, error: communityError, retry } = useCommunity();
   // Failed photo attachments, kept for the life of this page across drawer/contract/community switches.
   const retryStore = useRef<RetryStore>(new Map()).current;
   const me = useMe();
@@ -49,20 +52,8 @@ export default function SchedulePage() {
     <button type="button" className="btn btn-primary" onClick={retry} data-testid="button-retry-communities">Retry</button>
   </div></>;
   else if (!ready) body = <>{title}<div className="vrt-state-card" data-testid="state-loading">Loading schedule…</div></>;
-  else if (!activeId) {
-    const list = [...communities].sort((a, b) => a.name.localeCompare(b.name));
-    body = (<>{title}
-      <div className="vrt-state-card vrt-state-card--left" data-testid="state-pick-community">
-        <p className="vrt-state-copy">Choose a community to see its schedule.</p>
-        <div className="sc-pick">
-          {list.slice(0, 12).map((c) => (
-            <button key={c.id} type="button" className="btn btn-secondary btn-sm" onClick={() => setActive(c.id)} data-testid={"button-pick-community-" + c.id}>{c.name}</button>
-          ))}
-        </div>
-        {list.length > 12 && <p className="sc-muted">Or use the community switcher at the top.</p>}
-      </div></>
-    );
-  } else body = <CommunitySchedule key={activeId} communityId={activeId} communityName={active?.name ?? ""} role={role} notify={notify} retryStore={retryStore} />;
+  else if (!activeId) body = <PropertyPicker pageTitle="Schedule" headingId="sched-title" />;
+  else body = <CommunitySchedule key={activeId} communityId={activeId} communityName={active?.name ?? ""} role={role} notify={notify} retryStore={retryStore} />;
 
   return (
     <section className="vrt-page vrt-sched" aria-labelledby="sched-title">
@@ -173,13 +164,10 @@ function ContractSchedule({ communityId, contract, today, readOnly, notify, retr
     { id: "sheet", label: "Contract sheet" },
   ];
 
-  const tile = (key: StateFilter, label: string, value: string, danger = false) => (
-    <button type="button" className={"sc-tile" + (stateFilter === key ? " is-on" : "")} aria-pressed={stateFilter === key}
-      onClick={() => { if (stateFilter === key) setStateFilter(null); else { setStateFilter(key); setView("sheet"); } }} data-testid={"tile-" + key}>
-      <span className="sc-tile-label">{label}</span>
-      <span className={"sc-tile-value" + (danger ? " is-danger" : "")} data-testid={"text-summary-" + key}>{value}</span>
-    </button>
-  );
+  const toggleFilter = (key: StateFilter) => {
+    if (stateFilter === key) setStateFilter(null);
+    else { setStateFilter(key); setView("sheet"); }
+  };
   const nextService = s.nextWindow ? contract.services.find((x) => x.kind === "counted" && x.name === s.nextWindow!.serviceName && x.windows.some((w) => w.state === "upcoming" && w.startDate === s.nextWindow!.startDate)) : undefined;
 
   const onTabKey = (e: KeyboardEvent, i: number) => {
@@ -191,50 +179,51 @@ function ContractSchedule({ communityId, contract, today, readOnly, notify, retr
 
   return (
     <>
-      <div className="sc-tiles">
-        {tile("done", "Done", `${s.done} of ${s.countedTotal}`)}
-        {tile("open", "Open now", String(s.open))}
-        {tile("overdue", "Overdue", String(s.overdue), s.overdue > 0)}
-        <button type="button" className="sc-tile" disabled={!nextService} onClick={() => nextService && setDrawer(nextService.id)} data-testid="tile-next">
-          <span className="sc-tile-label">Next window</span>
-          <span className="sc-tile-value sc-tile-value--sm" data-testid="text-summary-next">{s.nextWindow ? `${s.nextWindow.serviceName} · opens ${fmt(s.nextWindow.startDate)}` : "None this year"}</span>
-        </button>
-      </div>
+      <StatStrip
+        items={[
+          { value: `${s.done} of ${s.countedTotal}`, label: "Done", tone: "done", selected: stateFilter === "done", onClick: () => toggleFilter("done"), testId: "tile-done", valueTestId: "text-summary-done" },
+          { value: String(s.open), label: "Open now", tone: "open", selected: stateFilter === "open", onClick: () => toggleFilter("open"), testId: "tile-open", valueTestId: "text-summary-open" },
+          { value: String(s.overdue), label: "Overdue", tone: s.overdue > 0 ? "overdue" : "neutral", selected: stateFilter === "overdue", onClick: () => toggleFilter("overdue"), testId: "tile-overdue", valueTestId: "text-summary-overdue" },
+          { value: s.nextWindow ? `${s.nextWindow.serviceName} · opens ${fmt(s.nextWindow.startDate)}` : "None this year", label: "Next window", tone: "neutral", compact: true, onClick: nextService ? () => setDrawer(nextService.id) : undefined, testId: "tile-next", valueTestId: "text-summary-next" },
+        ]}
+      />
       {stateFilter && (
         <p className="sc-filter-line">Showing services with {stateFilter === "open" ? "an open" : stateFilter === "done" ? "a done" : "an overdue"} window. <button type="button" className="sc-link" onClick={() => setStateFilter(null)} data-testid="button-clear-filter">Clear filter</button></p>
       )}
 
-      <div className="sc-controls">
-        <div className="sc-tabs" role="tablist" aria-label="Schedule view">
-          {tabs.map((t, i) => (
-            <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} type="button" role="tab" id={"sc-tab-" + t.id} aria-selected={view === t.id} aria-controls="sc-panel"
-              tabIndex={view === t.id ? 0 : -1} className={"sc-tab" + (view === t.id ? " is-on" : "")} onClick={() => setView(t.id)} onKeyDown={(e) => onTabKey(e, i)} data-testid={"tab-" + t.id}>{t.label}</button>
-          ))}
+      <Section title="Contract schedule" icon="calendar" tone="teal" className="sc-views-sec" data-testid="card-contract-schedule">
+        <div className="sc-controls">
+          <div className="sc-tabs" role="tablist" aria-label="Schedule view">
+            {tabs.map((t, i) => (
+              <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} type="button" role="tab" id={"sc-tab-" + t.id} aria-selected={view === t.id} aria-controls="sc-panel"
+                tabIndex={view === t.id ? 0 : -1} className={"sc-tab" + (view === t.id ? " is-on" : "")} onClick={() => setView(t.id)} onKeyDown={(e) => onTabKey(e, i)} data-testid={"tab-" + t.id}>{t.label}</button>
+            ))}
+          </div>
+          <div className="sc-cats" role="group" aria-label="Category">
+            <button type="button" className={"sc-pill" + (!cat ? " is-on" : "")} aria-pressed={!cat} onClick={() => setQuery({ cat: null })} data-testid="chip-cat-all">All</button>
+            {cats.map((c) => (
+              <button key={c} type="button" className={"sc-pill" + (cat === c ? " is-on" : "")} aria-pressed={cat === c} onClick={() => setQuery({ cat: c })} data-testid={"chip-cat-" + c}>
+                <span className="sc-dot" style={{ background: catColor(c) }} />{catLabel(c)}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="sc-cats" role="group" aria-label="Category">
-          <button type="button" className={"sc-pill" + (!cat ? " is-on" : "")} aria-pressed={!cat} onClick={() => setQuery({ cat: null })} data-testid="chip-cat-all">All</button>
-          {cats.map((c) => (
-            <button key={c} type="button" className={"sc-pill" + (cat === c ? " is-on" : "")} aria-pressed={cat === c} onClick={() => setQuery({ cat: c })} data-testid={"chip-cat-" + c}>
-              <span className="sc-dot" style={{ background: catColor(c) }} />{catLabel(c)}
-            </button>
-          ))}
-        </div>
-      </div>
-      {view !== "sheet" && (
-        <div className="sc-legend" aria-label="Legend">
-          <span><i className="sc-swatch sc-swatch--upcoming" />Upcoming window</span>
-          <span><i className="sc-swatch sc-swatch--open" />Open now</span>
-          <span><i className="sc-swatch sc-swatch--overdue" />Overdue</span>
-          <span><i className="sc-swatch sc-swatch--done" />Done</span>
-          <span><i className="sc-swatch sc-swatch--band" />In season</span>
-        </div>
-      )}
+        {view !== "sheet" && (
+          <div className="sc-legend" aria-label="Legend">
+            <span><i className="sc-swatch sc-swatch--upcoming" />Upcoming window</span>
+            <span><i className="sc-swatch sc-swatch--open" />Open now</span>
+            <span><i className="sc-swatch sc-swatch--overdue" />Overdue</span>
+            <span><i className="sc-swatch sc-swatch--done" />Done</span>
+            <span><i className="sc-swatch sc-swatch--band" />In season</span>
+          </div>
+        )}
 
-      <div id="sc-panel" role="tabpanel" aria-labelledby={"sc-tab-" + view}>
-        {view === "year" && <YearView contract={contract} services={services} today={today} onOpen={setDrawer} />}
-        {view === "month" && <MonthView contract={contract} services={services} today={today} onOpen={setDrawer} />}
-        {view === "sheet" && <SheetView contract={contract} services={services} onOpen={setDrawer} onMark={(serviceId, windowId) => setDialog({ serviceId, windowId })} />}
-      </div>
+        <div id="sc-panel" role="tabpanel" aria-labelledby={"sc-tab-" + view}>
+          {view === "year" && <YearView contract={contract} services={services} today={today} onOpen={setDrawer} />}
+          {view === "month" && <MonthView contract={contract} services={services} today={today} onOpen={setDrawer} />}
+          {view === "sheet" && <SheetView contract={contract} services={services} onOpen={setDrawer} onMark={(serviceId, windowId) => setDialog({ serviceId, windowId })} />}
+        </div>
+      </Section>
 
       {drawerService && (
         <ServiceDrawer communityId={communityId} contract={contract} service={drawerService} readOnly={readOnly} hidden={!!dialog} retryStore={retryStore}

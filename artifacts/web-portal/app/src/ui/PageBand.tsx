@@ -1,0 +1,51 @@
+import type { ReactNode } from "react";
+import { Icon, type IconName } from "../shell/icons";
+import { Tag } from "./Tag";
+
+export interface PageBandProps {
+  icon: IconName;
+  kicker?: string;
+  title: string;
+  tag?: string;
+  person?: string;
+  sub?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+  "data-testid"?: string;
+}
+
+/**
+ * Navy gradient header band with subtle contour texture for top-of-page context.
+ * Secondary buttons inside `actions` render translucent white; primary buttons keep the teal gradient.
+ */
+export function PageBand({
+  icon,
+  kicker,
+  title,
+  tag,
+  person,
+  sub,
+  actions,
+  className,
+  "data-testid": testId,
+}: PageBandProps) {
+  return (
+    <header className={["vrt-band", className ?? ""].filter(Boolean).join(" ")} data-testid={testId}>
+      <div className="vrt-band-main">
+        <div className="vrt-band-icon" aria-hidden="true">
+          <Icon name={icon} size={22} />
+        </div>
+        <div className="vrt-band-copy">
+          {kicker && <div className="vrt-band-kicker">{kicker}</div>}
+          <div className="vrt-band-title-row">
+            <h1 className="vrt-band-title">{title}</h1>
+            {tag && <Tag caps>{tag}</Tag>}
+          </div>
+          {person && <div className="vrt-band-person">{person}</div>}
+          {sub && <div className="vrt-band-sub">{sub}</div>}
+        </div>
+      </div>
+      {actions && <div className="vrt-band-actions">{actions}</div>}
+    </header>
+  );
+}

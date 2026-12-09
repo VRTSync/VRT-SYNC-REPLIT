@@ -12,8 +12,19 @@
 /* Sidebar */
 .vrt-app #sidebar {
   display: flex;
-  background: linear-gradient(rgba(12, 29, 49, 0.9), rgba(6, 16, 28, 0.95)), url(/portal-static/brand/topo-teal.png) 0 0 / 560px auto repeat;
+  background: linear-gradient(160deg, var(--vrt-band-a) 0%, var(--vrt-band-b) 100%);
   background-color: var(--navy);
+  isolation: isolate;
+  overflow: hidden;
+}
+.vrt-app #sidebar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(/portal-static/brand/topo-teal.png) 0 0 / 560px auto repeat;
+  opacity: var(--vrt-texture-opacity);
+  pointer-events: none;
+  z-index: -1;
 }
 .vrt-app .sidebar-brand { padding: 22px 20px 22px 24px; }
 .vrt-app .vrt-brand-tile {
@@ -42,9 +53,8 @@
 .vrt-app #main-content { height: 100dvh; min-height: 0; min-width: 0; }
 .vrt-app #page-content {
   flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
-  background: linear-gradient(rgba(240, 244, 248, 0.9), rgba(240, 244, 248, 0.9)), url(/portal-static/brand/topo-navy.png) 0 0 / 720px auto repeat;
+  background: rgb(240, 244, 248);
   background-color: var(--bg);
-  background-attachment: local;
 }
 
 /* Top bar */

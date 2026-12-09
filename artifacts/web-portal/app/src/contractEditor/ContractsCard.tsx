@@ -6,6 +6,7 @@ import { addDays, fmt } from "../schedule/model";
 import Modal from "./Modal";
 import { contractScheduleKey, contractsKey, d10, getContractSchedule, statusOf, useCommunityContracts, useContractorCompanies, type ContractRow } from "./data";
 import { shiftYears } from "./state";
+import { Section } from "../ui/Section";
 
 const STATUS_LABEL = { current: "Current", upcoming: "Upcoming", ended: "Ended" } as const;
 
@@ -17,14 +18,20 @@ export function ContractsCard({ communityId, communityName, today }: { community
   const nameOf = (id: string | null) => (id && companies.data?.find((c) => c.id === id)?.name) || "No company";
   return (
     <div className="vrt-cedit">
-      <section className="ce-card ce-ccard" aria-labelledby="ce-ccard-h" data-testid="card-community-contracts">
-        <div className="ce-row-between">
-          <div>
-            <h2 id="ce-ccard-h">Contracts on this community</h2>
-            <p className="ce-sub">Staff only</p>
-          </div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)} data-testid="button-new-contract">+ New contract</button>
-        </div>
+      <Section
+        title="Contracts on this community"
+        icon="file"
+        tone="navy"
+        count={contracts.data ? contracts.data.length : undefined}
+        action={
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)} data-testid="button-new-contract">
+            + New contract
+          </button>
+        }
+        headingId="ce-ccard-h"
+        className="ce-ccard"
+        data-testid="card-community-contracts"
+      >
         {contracts.isPending ? (
           <div className="ce-skel" aria-label="Loading contracts"><span /><span /></div>
         ) : contracts.isError ? (
@@ -49,7 +56,7 @@ export function ContractsCard({ communityId, communityName, today }: { community
             })}
           </ul>
         )}
-      </section>
+      </Section>
       {open && <NewContractDialog communityId={communityId} communityName={communityName} onClose={() => setOpen(false)} />}
     </div>
   );
