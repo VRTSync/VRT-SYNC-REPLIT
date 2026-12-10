@@ -66,7 +66,9 @@
 .vrt-app .vrt-sched .sc-grid-col { border-left: 1px solid var(--gray-100, #f1f5f9); }
 .vrt-app .vrt-sched .sc-grid-col.is-now { background: rgba(37, 193, 172, .04); }
 .vrt-app .vrt-sched .sc-year-track .sc-bar { position: absolute; top: 50%; height: 22px; margin-top: -11px; border-radius: 6px; padding: 0 6px; }
+.vrt-app .vrt-sched .sc-year-track--multi .sc-bar { margin-top: 0; }
 .vrt-app .vrt-sched .sc-pin { position: absolute; top: 50%; transform: translate(-6px, -50%); display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; cursor: pointer; padding: 0; font: inherit; z-index: 1; }
+.vrt-app .vrt-sched .sc-year-track--multi .sc-pin { height: 22px; transform: translateX(-6px); }
 .vrt-app .vrt-sched .sc-pin-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(16,185,129,.2); }
 .vrt-app .vrt-sched .sc-pin-lbl { font-size: 11px; font-weight: 700; color: #047857; background: rgba(255,255,255,.85); padding: 0 3px; border-radius: 4px; }
 .vrt-app .vrt-sched .sc-today-wrap { position: absolute; inset: 0; pointer-events: none; }

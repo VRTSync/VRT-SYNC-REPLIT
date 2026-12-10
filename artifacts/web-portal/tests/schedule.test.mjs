@@ -58,6 +58,44 @@ test("year positions clamp early windows and include the final contract day", as
   ]);
 });
 
+test("assignLanes separates overlapping windows and reuses finished lanes", async () => {
+  const { assignLanes } = await load("model.ts");
+
+  const nonOverlapping = assignLanes([
+    { id: "a", startDate: "2026-11-01", endDate: "2026-11-15" },
+    { id: "b", startDate: "2027-01-01", endDate: "2027-01-31" },
+  ]);
+  assert.equal(nonOverlapping.laneCount, 1);
+  assert.equal(nonOverlapping.lanes.get("a"), 0);
+  assert.equal(nonOverlapping.lanes.get("b"), 0);
+
+  const overlapping = assignLanes([
+    { id: "late", startDate: "2026-11-15", endDate: "2026-12-31" },
+    { id: "early", startDate: "2026-11-01", endDate: "2026-11-30" },
+  ]);
+  assert.equal(overlapping.laneCount, 2);
+  assert.equal(overlapping.lanes.get("early"), 0);
+  assert.equal(overlapping.lanes.get("late"), 1);
+
+  const touching = assignLanes([
+    { id: "nov", startDate: "2026-11-01", endDate: "2026-11-30" },
+    { id: "dec", startDate: "2026-12-01", endDate: "2026-12-31" },
+  ]);
+  assert.equal(touching.laneCount, 1);
+  assert.equal(touching.lanes.get("nov"), 0);
+  assert.equal(touching.lanes.get("dec"), 0);
+
+  const reused = assignLanes([
+    { id: "w1", startDate: "2026-11-01", endDate: "2026-11-30" },
+    { id: "w2", startDate: "2026-11-15", endDate: "2026-12-31" },
+    { id: "w3", startDate: "2026-12-01", endDate: "2026-12-15" },
+  ]);
+  assert.equal(reused.laneCount, 2);
+  assert.equal(reused.lanes.get("w1"), 0);
+  assert.equal(reused.lanes.get("w2"), 1);
+  assert.equal(reused.lanes.get("w3"), 0);
+});
+
 test("schedule query changes retain unrelated router parameters and filter services by API state", async () => {
   const m = await load("model.ts");
   const result = new URLSearchParams(m.buildQuery("?view=year&keep=1", { view: "month", cat: "irrigation" }));

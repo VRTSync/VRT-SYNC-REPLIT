@@ -99,3 +99,25 @@ export function buildQuery(search: string, patch: Record<string, string | null>)
 export function filterServices(services: ScheduleService[], cat: string | null, state: StateFilter | null) {
   return services.filter((s) => (!cat || s.category === cat) && (!state || s.windows.some((w) => w.state === state)));
 }
+
+/** Assign non-overlapping lanes to a service's windows, sorted by startDate. */
+export function assignLanes(
+  windows: ReadonlyArray<Pick<ScheduleWindow, "id" | "startDate" | "endDate">>,
+): { lanes: Map<string, number>; laneCount: number } {
+  const sorted = [...windows].sort(
+    (a, b) => a.startDate.localeCompare(b.startDate) || a.endDate.localeCompare(b.endDate),
+  );
+  const laneEnds: string[] = [];
+  const lanes = new Map<string, number>();
+  for (const w of sorted) {
+    let idx = laneEnds.findIndex((end) => end < w.startDate);
+    if (idx === -1) {
+      idx = laneEnds.length;
+      laneEnds.push(w.endDate);
+    } else {
+      laneEnds[idx] = w.endDate;
+    }
+    lanes.set(w.id, idx);
+  }
+  return { lanes, laneCount: Math.max(1, laneEnds.length) };
+}
