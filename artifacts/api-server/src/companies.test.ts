@@ -216,16 +216,16 @@ describe("company labels (production handlers and transactional PostgreSQL)", ()
   });
 
   it("validates company kind, activity and user roles while legacy admin creation remains optional", async () => {
-    const body = { username: `new-${randomUUID()}`, password: "password", displayName: "New", role: "contractor" };
+    const body = { username: `new-${randomUUID()}@vrtsync.test`, password: "granite-cedar-412", displayName: "New", role: "contractor" };
     assert.equal((await request("POST", "/api/admin/users", { ...body, companyId: managementCompany.id })).status, 400);
     const created = await request("POST", "/api/admin/users", { ...body, companyId: contractorCompany.id, extra: true });
     assert.equal(created.status, 201);
     assert.equal(created.body.companyId, contractorCompany.id);
     const listed = await request("GET", "/api/users");
     assert.equal(listed.body.find((u: any) => u.id === created.body.id).companyName, contractorCompany.name);
-    assert.equal((await request("POST", "/api/admin/users", { ...body, username: `legacy-${randomUUID()}` })).status, 201);
+    assert.equal((await request("POST", "/api/admin/users", { ...body, username: `legacy-${randomUUID()}@vrtsync.test` })).status, 201);
     assert.equal((await request("PATCH", `/api/admin/users/${hoa.id}`, { companyId: contractorCompany.id })).status, 400);
-    assert.equal((await request("POST", "/api/admin/users", { ...body, username: `hoa-${randomUUID()}`, role: "hoa_member", hoaCommunityId: a, companyId: contractorCompany.id })).status, 400);
+    assert.equal((await request("POST", "/api/admin/users", { ...body, username: `hoa-${randomUUID()}@vrtsync.test`, role: "hoa_member", hoaCommunityId: a, companyId: contractorCompany.id })).status, 400);
     assert.equal((await request("PATCH", `/api/admin/users/${crew.id}`, { companyId: "missing" })).status, 400);
     await api.storage.updateCompany(contractorCompany.id, { isActive: false });
     assert.equal((await request("PATCH", `/api/admin/users/${crew.id}`, { companyId: contractorCompany.id })).status, 400);

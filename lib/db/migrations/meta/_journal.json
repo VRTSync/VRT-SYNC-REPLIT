@@ -197,6 +197,13 @@
       "when": 1795800660841,
       "tag": "0027_contract_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797007100000,
+      "tag": "0028_user_must_change_password",
+      "breakpoints": true
     }
   ]
 }

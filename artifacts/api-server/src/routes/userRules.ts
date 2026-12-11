@@ -30,3 +30,53 @@ export async function companySelectionError(role: string, companyId: unknown): P
 export function companyUniqueConflict(error: any): boolean {
   return error?.code === "23505" || error?.cause?.code === "23505";
 }
+
+const COMMON_PASSWORDS = new Set([
+  "password",
+  "password1",
+  "password12",
+  "password123",
+  "password1234",
+  "passwordpassword",
+  "passw0rd",
+  "123456789012",
+  "qwertyuiop12",
+  "qwertyuiop",
+  "letmein12345",
+  "welcome12345",
+  "changeme1234",
+  "admin1234567",
+  "vrtsync",
+  "vrtsync12345",
+  "vrtsync2026",
+  "highplains12",
+]);
+
+export const EMAIL_USERNAME_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const PROPERTY_ASSIGNABLE_ROLES = new Set([
+  "contractor",
+  "contractor_manager",
+  "property_manager",
+]);
+
+export function passwordProblem(password: unknown, username?: string): string | null {
+  if (typeof password !== "string" || password.length < 12 || password.length > 200) {
+    return "Password must be at least 12 characters.";
+  }
+  const lower = password.toLowerCase();
+  if (username && lower === username.trim().toLowerCase()) {
+    return "Password can't be the same as the email or username.";
+  }
+  if (COMMON_PASSWORDS.has(lower) || new Set(Array.from(password)).size === 1) {
+    return "That password is too common. Choose another.";
+  }
+  return null;
+}
+
+export function normalizeEmailUsername(username: unknown): string | null {
+  if (typeof username !== "string") return null;
+  const trimmed = username.trim().toLowerCase();
+  if (!EMAIL_USERNAME_RE.test(trimmed)) return null;
+  return trimmed;
+}

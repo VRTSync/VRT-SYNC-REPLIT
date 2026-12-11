@@ -2,7 +2,7 @@
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import pinoHttp from "pino-http";
 import helmet from "helmet";
-import { setupSession, loadCurrentUser } from "./auth";
+import { setupSession, loadCurrentUser, requirePasswordChosen } from "./auth";
 import { logger } from "./lib/logger";
 import healthRouter from "./routes/health";
 import { responseCompression } from "./middleware/responseCompression";
@@ -84,6 +84,7 @@ app.use(
 
 setupSession(app);
 app.use(loadCurrentUser);
+app.use(requirePasswordChosen);
 
 // Prevent authenticated API responses from being served from bfcache or HTTP cache.
 // Static asset paths (e.g. /objects signed URLs) set their own Cache-Control and are unaffected.

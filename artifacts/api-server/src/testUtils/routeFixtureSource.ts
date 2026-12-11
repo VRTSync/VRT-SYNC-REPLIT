@@ -32,7 +32,7 @@ export function readRouteFixtureSource(): string {
     ["imports", "registerImportRoutes", 11],
     ["organizations", "registerOrganizationRoutes", 20],
     ["companies", "registerCompanyRoutes", 4],
-    ["users", "registerUserRoutes", 11],
+    ["users", "registerUserRoutes", 13],
     ["serviceSchedules", "registerServiceScheduleRoutes", 7],
     ["notifications", "registerNotificationRoutes", 6],
     ["push", "registerPushRoutes", 3],

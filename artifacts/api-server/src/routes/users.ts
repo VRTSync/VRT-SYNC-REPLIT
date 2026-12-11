@@ -5,7 +5,14 @@ import { requireAuth, requireAdmin, isClientRole, isContractorSide } from "../au
 import * as storage from "../storage";
 import * as policy from "../policy";
 import { route } from "./handler";
-import { checkHoaLimits, companySelectionError, targetHasHoaRole } from "./userRules";
+import {
+  checkHoaLimits,
+  companySelectionError,
+  normalizeEmailUsername,
+  passwordProblem,
+  PROPERTY_ASSIGNABLE_ROLES,
+  targetHasHoaRole,
+} from "./userRules";
 
 export function registerUserRoutes(app: Express): void {
   app.get("/api/users", requireAuth, route(async (req: Request, res: Response) => {
@@ -76,21 +83,40 @@ export function registerUserRoutes(app: Express): void {
     }
   }));
 
+  app.get("/api/admin/users/overview", requireAdmin, route(async (_req: Request, res: Response) => {
+    try {
+      const overview = await storage.getAdminUsersOverview();
+      res.json(overview);
+    } catch (error) {
+      console.error("Get admin users overview error:", error);
+      res.status(500).json({ error: "Failed to fetch users overview" });
+    }
+  }));
+
   app.post("/api/admin/users", requireAdmin, route(async (req: Request, res: Response) => {
     try {
-      const { username, password, displayName, role, hoaCommunityId, organizationId, companyId } = req.body;
+      const { username, password, displayName, role, hoaCommunityId, organizationId, companyId, communityIds, mustChangePassword } = req.body;
       if (!username || !password) {
         return void res.status(400).json({ error: "username and password are required" });
+      }
+      const normalizedUsername = normalizeEmailUsername(username);
+      if (!normalizedUsername) {
+        return void res.status(400).json({ error: "Use the person's email address as their sign-in name." });
+      }
+      const pwProblem = passwordProblem(password, normalizedUsername);
+      if (pwProblem) {
+        return void res.status(400).json({ error: pwProblem });
       }
       const validRoles = userRoleEnum.enumValues;
       if (role && !validRoles.includes(role as (typeof validRoles)[number])) {
         return void res.status(400).json({ error: `role must be one of: ${validRoles.join(', ')}` });
       }
-      if (targetHasHoaRole(role) && !hoaCommunityId) {
+      const effectiveRole = (role || "contractor") as (typeof validRoles)[number];
+      if (targetHasHoaRole(effectiveRole) && !hoaCommunityId) {
         return void res.status(400).json({ error: "HOA roles require a community assignment" });
       }
-      if (targetHasHoaRole(role) && hoaCommunityId) {
-        const limitCheck = await checkHoaLimits(hoaCommunityId, role);
+      if (targetHasHoaRole(effectiveRole) && hoaCommunityId) {
+        const limitCheck = await checkHoaLimits(hoaCommunityId, effectiveRole);
         if (limitCheck) {
           return void res.status(400).json({ error: limitCheck });
         }
@@ -101,25 +127,39 @@ export function registerUserRoutes(app: Express): void {
       if (!isClientRole(role) && organizationId) {
         return void res.status(400).json({ error: "organizationId is only valid for client_admin role" });
       }
-      const existing = await storage.getUserByUsername(username);
+      let validatedCommunityIds: string[] | undefined;
+      if (communityIds !== undefined) {
+        if (!PROPERTY_ASSIGNABLE_ROLES.has(effectiveRole)) {
+          return void res.status(400).json({ error: "Properties can only be set for crew supervisors, account managers and property managers." });
+        }
+        if (!Array.isArray(communityIds) || communityIds.length > 200 || !communityIds.every((id) => typeof id === "string" && id.length > 0)) {
+          return void res.status(400).json({ error: "communityIds must be an array of at most 200 ids" });
+        }
+        validatedCommunityIds = communityIds;
+      }
+      const existing = await storage.getUserByUsernameCaseInsensitive(normalizedUsername);
       if (existing) {
         return void res.status(409).json({ error: "Username already taken" });
       }
       const hashedPassword = await bcrypt.hash(password, 10);
-      const companyError = await companySelectionError(role || "contractor", companyId);
+      const companyError = await companySelectionError(effectiveRole, companyId);
       if (companyError) return void res.status(400).json({ error: companyError });
       const user = await storage.createAdminUser({
-        username,
+        username: normalizedUsername,
         password: hashedPassword,
-        displayName: displayName || username,
-        role: role || "contractor",
-        hoaCommunityId: targetHasHoaRole(role) ? hoaCommunityId : undefined,
+        displayName: displayName || normalizedUsername,
+        role: effectiveRole,
+        hoaCommunityId: targetHasHoaRole(effectiveRole) ? hoaCommunityId : undefined,
         organizationId: isClientRole(role) ? organizationId : undefined,
         companyId: companyId ?? null,
-      });
+        mustChangePassword: mustChangePassword === undefined ? true : Boolean(mustChangePassword),
+      }, validatedCommunityIds);
       const { password: _, ...safeUser } = user;
       res.status(201).json(safeUser);
     } catch (error) {
+      if (error && (error as any).name === "PropertyNotFoundError") {
+        return void res.status(400).json({ error: (error as Error).message });
+      }
       console.error("Create user error:", error);
       res.status(500).json({ error: "Failed to create user" });
     }
@@ -128,8 +168,23 @@ export function registerUserRoutes(app: Express): void {
   app.patch("/api/admin/users/:id", requireAdmin, route(async (req: Request, res: Response) => {
     try {
       const userId = req.params.id as string;
-      const { displayName, newPassword, companyId } = req.body ?? {};
-      const updates: { displayName?: string; password?: string; companyId?: string | null } = {};
+      const { username, displayName, newPassword, companyId, mustChangePassword } = req.body ?? {};
+      const existing = await storage.getUserById(userId);
+      if (!existing) {
+        return void res.status(404).json({ error: "User not found" });
+      }
+      const updates: { username?: string; displayName?: string; password?: string; companyId?: string | null; mustChangePassword?: boolean } = {};
+      if (username !== undefined) {
+        const normalizedUsername = normalizeEmailUsername(username);
+        if (!normalizedUsername) {
+          return void res.status(400).json({ error: "Use the person's email address as their sign-in name." });
+        }
+        const conflict = await storage.getUserByUsernameCaseInsensitive(normalizedUsername, userId);
+        if (conflict) {
+          return void res.status(409).json({ error: "That email is already in use" });
+        }
+        updates.username = normalizedUsername;
+      }
       if (displayName !== undefined) {
         if (typeof displayName !== "string" || displayName.trim().length === 0) {
           return void res.status(400).json({ error: "Display name cannot be empty" });
@@ -137,18 +192,18 @@ export function registerUserRoutes(app: Express): void {
         updates.displayName = displayName.trim();
       }
       if (newPassword !== undefined) {
-        if (typeof newPassword !== "string" || newPassword.length < 6) {
-          return void res.status(400).json({ error: "New password must be at least 6 characters" });
+        const pwProblem = passwordProblem(newPassword, updates.username ?? existing.username);
+        if (pwProblem) {
+          return void res.status(400).json({ error: pwProblem });
         }
         updates.password = await bcrypt.hash(newPassword, 10);
+        updates.mustChangePassword = mustChangePassword === undefined ? true : Boolean(mustChangePassword);
+      } else if (typeof mustChangePassword === "boolean") {
+        updates.mustChangePassword = mustChangePassword;
       }
       if (companyId !== undefined) updates.companyId = companyId;
       if (Object.keys(updates).length === 0) {
         return void res.status(400).json({ error: "No changes provided" });
-      }
-      const existing = await storage.getUserById(userId);
-      if (!existing) {
-        return void res.status(404).json({ error: "User not found" });
       }
       const companyError = companyId === undefined ? null : await companySelectionError(existing.role, companyId);
       if (companyError) return void res.status(400).json({ error: companyError });
@@ -162,6 +217,31 @@ export function registerUserRoutes(app: Express): void {
     } catch (error) {
       console.error("Admin update user error:", error);
       res.status(500).json({ error: "Failed to update user" });
+    }
+  }));
+
+  app.put("/api/admin/users/:id/communities", requireAdmin, route(async (req: Request, res: Response) => {
+    try {
+      const userId = req.params.id as string;
+      const { communityIds } = req.body ?? {};
+      if (!Array.isArray(communityIds) || communityIds.length > 200 || !communityIds.every((id) => typeof id === "string" && id.length > 0)) {
+        return void res.status(400).json({ error: "communityIds must be an array of at most 200 ids" });
+      }
+      const existing = await storage.getUserById(userId);
+      if (!existing) {
+        return void res.status(404).json({ error: "User not found" });
+      }
+      if (!PROPERTY_ASSIGNABLE_ROLES.has(existing.role)) {
+        return void res.status(400).json({ error: "Properties can only be set for crew supervisors, account managers and property managers." });
+      }
+      const properties = await storage.replaceUserCommunities(userId, communityIds);
+      res.json({ properties });
+    } catch (error) {
+      if (error && (error as any).name === "PropertyNotFoundError") {
+        return void res.status(400).json({ error: (error as Error).message });
+      }
+      console.error("Replace user communities error:", error);
+      res.status(500).json({ error: "Failed to update user properties" });
     }
   }));
 
@@ -263,12 +343,13 @@ export function registerUserRoutes(app: Express): void {
       if (!policy.canManagePortalUsers(actor)) {
         return void res.status(403).json({ error: "Not authorized" });
       }
-      const { username, password, displayName, role, communityId } = req.body;
+      const { username, password, displayName, role, communityId, mustChangePassword } = req.body;
       if (!username || !password || !communityId) {
         return void res.status(400).json({ error: "username, password, and communityId are required" });
       }
-      if (password.length < 6) {
-        return void res.status(400).json({ error: "Password must be at least 6 characters" });
+      const pwProblem = passwordProblem(password, username);
+      if (pwProblem) {
+        return void res.status(400).json({ error: pwProblem });
       }
       const access = await policy.portalCreateAccess(actor, role, communityId);
       if (access === "hoa_role_only") return void res.status(403).json({ error: "HOA Admins can only create HOA Member users" });
@@ -287,6 +368,7 @@ export function registerUserRoutes(app: Express): void {
         displayName: displayName || username,
         role: typedRole,
         hoaCommunityId: communityId,
+        mustChangePassword: mustChangePassword === undefined ? true : Boolean(mustChangePassword),
       });
       await storage.addCommunityMembers(communityId, [created.id]);
       const { password: _, ...safeUser } = created;

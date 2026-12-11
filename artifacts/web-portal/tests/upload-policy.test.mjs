@@ -66,20 +66,20 @@ before(async () => {
   const module = { exports: {} };
   const pool = {
     async query(sql, [userId]) {
-      assert.equal(sql, "SELECT role, is_active FROM users WHERE id = $1");
+      assert.equal(sql, "SELECT role, is_active, must_change_password FROM users WHERE id = $1");
       if (!userId) return { rows: [] };
-      return { rows: [{ role: userId, is_active: true }] };
+      return { rows: [{ role: userId, is_active: true, must_change_password: false }] };
     },
   };
 
   const stubHtml = "<!doctype html><html><head></head><body>ok</body></html>";
   new Function(
     "module", "exports", "require", "helmet", "pool", "path", "APP_ROOT", "MAPBOX_TOKEN",
-    "stampHtml", "loginHtml", "adminShell", "contractorShell", "hoaShell", "pmShell", "portfolioShell",
+    "stampHtml", "loginHtml", "choosePasswordHtml", "adminShell", "contractorShell", "hoaShell", "pmShell", "portfolioShell",
     outputFiles[0].text
   )(
     module, module.exports, require, helmet, pool, path, path.join(root, "dist/app"), "",
-    x => x, stubHtml, stubHtml, stubHtml, stubHtml, stubHtml, stubHtml
+    x => x, stubHtml, stubHtml, stubHtml, stubHtml, stubHtml, stubHtml, stubHtml
   );
 
   const app = express();

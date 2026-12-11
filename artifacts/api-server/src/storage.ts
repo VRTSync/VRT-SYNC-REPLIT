@@ -37,7 +37,7 @@ import {
 type MapLayer = Omit<StoredMapLayer, "featureCount">;
 const { featureCount: cachedFeatureCount, ...publicLayerColumns } = getTableColumns(mapLayers);
 
-export async function createUser(data: InsertUser): Promise<User> {
+export async function createUser(data: InsertUser & { mustChangePassword?: boolean }): Promise<User> {
   const [user] = await db.insert(users).values(data).returning();
   return user;
 }
@@ -61,6 +61,15 @@ export async function removeAllPushTokens(userId: string): Promise<void> {
 
 export async function getUserByUsername(username: string): Promise<User | undefined> {
   const [user] = await db.select().from(users).where(eq(users.username, username));
+  return user;
+}
+
+export async function getUserByUsernameCaseInsensitive(username: string, excludeUserId?: string): Promise<User | undefined> {
+  const lower = username.trim().toLowerCase();
+  const cond = excludeUserId
+    ? and(sql`lower(${users.username}) = ${lower}`, ne(users.id, excludeUserId))
+    : sql`lower(${users.username}) = ${lower}`;
+  const [user] = await db.select().from(users).where(cond);
   return user;
 }
 
@@ -614,7 +623,7 @@ export async function getActiveContractorUserIdsForCommunity(communityId: string
 
 export async function updateUserProfile(
   userId: string,
-  updates: { displayName?: string; password?: string; companyId?: string | null },
+  updates: { username?: string; displayName?: string; password?: string; companyId?: string | null; mustChangePassword?: boolean },
 ): Promise<User | null> {
   if (Object.keys(updates).length === 0) {
     const [existing] = await db.select().from(users).where(eq(users.id, userId));
@@ -716,15 +725,166 @@ export async function removeCompanyCommunityMembers(communityId: string, company
   return { removed: removed.length };
 }
 
-/** User, company label and initial HOA membership commit or roll back together. */
-export async function createAdminUser(data: typeof users.$inferInsert): Promise<User> {
+export class PropertyNotFoundError extends Error {
+  readonly status = 400;
+  constructor() {
+    super("Property not found");
+    this.name = "PropertyNotFoundError";
+  }
+}
+
+/** User, company label and initial property/HOA memberships commit or roll back together. */
+export async function createAdminUser(
+  data: typeof users.$inferInsert,
+  communityIds?: string[],
+): Promise<User & { communityCount: number }> {
   return db.transaction(async tx => {
+    const uniqueCommunityIds = communityIds ? [...new Set(communityIds)] : [];
+    if (uniqueCommunityIds.length > 0) {
+      const existingComms = await tx.select({ id: communities.id })
+        .from(communities)
+        .where(inArray(communities.id, uniqueCommunityIds));
+      if (existingComms.length !== uniqueCommunityIds.length) {
+        throw new PropertyNotFoundError();
+      }
+    }
     const [user] = await tx.insert(users).values(data).returning();
+    let communityCount = 0;
     if ((user.role === "hoa_admin" || user.role === "hoa_member") && user.hoaCommunityId) {
       await tx.insert(communityMembers).values({ userId: user.id, communityId: user.hoaCommunityId }).onConflictDoNothing();
+      communityCount = 1;
+    } else if (uniqueCommunityIds.length > 0) {
+      await tx.insert(communityMembers)
+        .values(uniqueCommunityIds.map(communityId => ({ userId: user.id, communityId })))
+        .onConflictDoNothing();
+      communityCount = uniqueCommunityIds.length;
     }
-    return user;
+    return { ...user, communityCount };
   });
+}
+
+export async function replaceUserCommunities(
+  userId: string,
+  communityIds: string[],
+): Promise<{ id: string; name: string }[]> {
+  return db.transaction(async tx => {
+    const uniqueIds = [...new Set(communityIds)];
+    let found: { id: string; name: string }[] = [];
+    if (uniqueIds.length > 0) {
+      found = await tx.select({ id: communities.id, name: communities.name })
+        .from(communities)
+        .where(inArray(communities.id, uniqueIds))
+        .orderBy(asc(communities.name));
+      if (found.length !== uniqueIds.length) {
+        throw new PropertyNotFoundError();
+      }
+    }
+    await tx.delete(communityMembers).where(eq(communityMembers.userId, userId));
+    if (uniqueIds.length > 0) {
+      await tx.insert(communityMembers)
+        .values(uniqueIds.map(communityId => ({ userId, communityId })))
+        .onConflictDoNothing();
+    }
+    return found;
+  });
+}
+
+export async function getAdminUsersOverview() {
+  const [allUsers, allMemberships, allCompanies, allOrganizations, allCommunities] = await Promise.all([
+    db.select({
+      id: users.id,
+      username: users.username,
+      displayName: users.displayName,
+      role: users.role,
+      isActive: users.isActive,
+      createdAt: users.createdAt,
+      mustChangePassword: users.mustChangePassword,
+      companyId: users.companyId,
+      hoaCommunityId: users.hoaCommunityId,
+      organizationId: users.organizationId,
+    }).from(users),
+    db.select({
+      userId: communityMembers.userId,
+      communityId: communities.id,
+      communityName: communities.name,
+    })
+      .from(communityMembers)
+      .innerJoin(communities, eq(communityMembers.communityId, communities.id))
+      .orderBy(asc(communities.name)),
+    db.select({
+      id: companies.id,
+      name: companies.name,
+      kind: companies.kind,
+      isActive: companies.isActive,
+    }).from(companies).orderBy(asc(companies.name)),
+    db.select({
+      id: organizations.id,
+      name: organizations.name,
+    }).from(organizations).orderBy(asc(organizations.name)),
+    db.select({
+      id: communities.id,
+      name: communities.name,
+    }).from(communities).orderBy(asc(communities.name)),
+  ]);
+
+  const companyNameById = new Map(allCompanies.map(c => [c.id, c.name]));
+  const orgNameById = new Map(allOrganizations.map(o => [o.id, o.name]));
+  const communityNameById = new Map(allCommunities.map(c => [c.id, c.name]));
+  const userCountByCompany = new Map<string, number>();
+  for (const u of allUsers) {
+    if (u.companyId) {
+      userCountByCompany.set(u.companyId, (userCountByCompany.get(u.companyId) ?? 0) + 1);
+    }
+  }
+
+  const propsByUser = new Map<string, { id: string; name: string }[]>();
+  for (const m of allMemberships) {
+    const list = propsByUser.get(m.userId) ?? [];
+    list.push({ id: m.communityId, name: m.communityName });
+    propsByUser.set(m.userId, list);
+  }
+
+  const propertyRoles = new Set(["contractor", "contractor_manager", "property_manager"]);
+  const roleOrder = new Map<string, number>(userRoleEnum.enumValues.map((r, i) => [r, i]));
+
+  const overviewUsers = allUsers
+    .map(u => {
+      const properties = propertyRoles.has(u.role) ? (propsByUser.get(u.id) ?? []) : [];
+      return {
+        id: u.id,
+        username: u.username,
+        displayName: u.displayName,
+        role: u.role,
+        isActive: u.isActive,
+        createdAt: u.createdAt,
+        mustChangePassword: u.mustChangePassword,
+        hasEmail: u.username.includes("@"),
+        companyId: u.companyId ?? null,
+        companyName: u.companyId ? (companyNameById.get(u.companyId) ?? null) : null,
+        hoaCommunityId: u.hoaCommunityId ?? null,
+        hoaCommunityName: u.hoaCommunityId ? (communityNameById.get(u.hoaCommunityId) ?? null) : null,
+        organizationId: u.organizationId ?? null,
+        organizationName: u.organizationId ? (orgNameById.get(u.organizationId) ?? null) : null,
+        properties,
+        propertyCount: properties.length,
+      };
+    })
+    .sort((a, b) => {
+      const ra = roleOrder.get(a.role) ?? 999;
+      const rb = roleOrder.get(b.role) ?? 999;
+      if (ra !== rb) return ra - rb;
+      return a.displayName.localeCompare(b.displayName, undefined, { sensitivity: "base" });
+    });
+
+  return {
+    users: overviewUsers,
+    companies: allCompanies.map(c => ({
+      ...c,
+      userCount: userCountByCompany.get(c.id) ?? 0,
+    })),
+    organizations: allOrganizations,
+    communities: allCommunities,
+  };
 }
 
 export async function getHoaUserCountByCommunity(communityId: string, role: string, excludeUserId?: string): Promise<number> {

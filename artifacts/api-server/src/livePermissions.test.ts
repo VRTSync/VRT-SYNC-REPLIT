@@ -60,6 +60,7 @@ describe("live permissions and session revocation (isolated HTTP)", () => {
           ${taskFixtureImports}
           import * as auth from "./auth";
           import * as realStorage from "./storage";
+          import { normalizeEmailUsername, passwordProblem, PROPERTY_ASSIGNABLE_ROLES } from "./routes/userRules";
           import bcrypt from "bcryptjs";
           import { userRoleEnum, registerPushTokenSchema, completeTaskSchema, createHoaRequestSchema, insertContactSchema } from "@workspace/db";
           const { requireAuth, requireAdmin, isHoaRole, isContractorSide } = auth;

@@ -76,7 +76,11 @@ type User = {
   displayName: string;
   role: 'contractor' | 'admin' | 'hoa_admin' | 'hoa_member' | 'property_manager' | 'map_creator';
   hoaCommunityId?: string | null;
+  mustChangePassword?: boolean;
 };
+
+const MUST_CHANGE_PASSWORD_MESSAGE =
+  'Choose your own password on the web first: open vrt-sync-mobile.replit.app and sign in there. Then sign in here with your new password.';
 
 type Community = {
   id: string;
@@ -177,9 +181,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const pushTokenRegistered = useRef(false);
 
+  const baseMeQueryFn = getQueryFn<BootstrapPayload | null>({ on401: 'returnNull' });
+
   const { data: bootstrap, isLoading } = useQuery<BootstrapPayload | null>({
     queryKey: ['/api/auth/me'],
-    queryFn: getQueryFn({ on401: 'returnNull' }),
+    queryFn: async (ctx) => {
+      const payload = await baseMeQueryFn(ctx);
+      if (payload?.user?.mustChangePassword) {
+        try {
+          await apiRequest('POST', '/api/auth/logout');
+        } catch {}
+        throw new Error(MUST_CHANGE_PASSWORD_MESSAGE);
+      }
+      return payload;
+    },
     staleTime: Infinity,
   });
 
@@ -211,7 +226,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginMutation = useMutation({
     mutationFn: async ({ username, password }: { username: string; password: string }) => {
       const res = await apiRequest('POST', '/api/auth/login', { username, password });
-      return res.json();
+      const data = await res.json();
+      if (data?.mustChangePassword) {
+        try {
+          await apiRequest('POST', '/api/auth/logout');
+        } catch {}
+        throw new Error(MUST_CHANGE_PASSWORD_MESSAGE);
+      }
+      return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/auth/me'] });

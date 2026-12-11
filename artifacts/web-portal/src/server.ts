@@ -282,6 +282,7 @@ async function doLogin(){
     const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({username:u,password:p})});
     if(!r.ok){const d=await r.json().catch(()=>({}));err.textContent=d.message||'Login failed. Check your credentials.';err.style.display='block';btn.disabled=false;btn.textContent='Log in';return}
     const me=await fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.json());
+    if(me.user?.mustChangePassword){window.location.href='/web/choose-password';return}
     const dest=roleMap[me.user?.role];
     if(!dest){err.textContent='Your account does not have portal access. Contact your administrator.';err.style.display='block';await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});btn.disabled=false;btn.textContent='Log in';return}
     window.location.href=dest;
@@ -309,15 +310,144 @@ async function doLogin(){
 document.addEventListener('keydown',function(e){if(e.key==='Escape')document.getElementById('fpBackdrop').classList.remove('open');});
 </script></body></html>`;
 
+const choosePasswordHtml = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>VRTSync — Choose your password</title>
+<link rel="icon" href="/portal-static/favicon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--fl-base-color:#0a1628;--fl-overlay-opacity:0.92;--fl-topo-opacity:0.18;--fl-topo-size:480px}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:'Inter',sans-serif;background:var(--fl-base-color);display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;color:#e2e8f0;-webkit-font-smoothing:antialiased;position:relative}
+.bg-base{position:fixed;inset:0;z-index:0;background:var(--fl-base-color)}
+.bg-topo{position:fixed;inset:0;z-index:1;background-image:url('/portal-static/topography.png');background-size:var(--fl-topo-size) var(--fl-topo-size);background-repeat:repeat;opacity:var(--fl-topo-opacity);filter:invert(1) sepia(1) saturate(3) hue-rotate(130deg) brightness(1.1);pointer-events:none}
+.bg-overlay{position:fixed;inset:0;z-index:2;background:rgba(10,22,40,var(--fl-overlay-opacity));pointer-events:none}
+.page{position:relative;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;width:100%;padding:40px 20px 20px}
+.brand{text-align:center;margin-bottom:32px}
+.brand img{height:48px}
+.card{background:rgba(15,25,45,0.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(37,193,172,0.15);border-radius:16px;padding:36px 40px;width:100%;max-width:440px;box-shadow:0 4px 30px rgba(0,0,0,0.4),0 0 60px rgba(37,193,172,0.06)}
+.card h2{font-family:'Outfit',sans-serif;font-size:26px;font-weight:700;color:#e2e8f0;margin-bottom:8px;text-align:center}
+.sub{text-align:center;font-size:14px;color:#94a3b8;line-height:1.5;margin-bottom:24px}
+.fg{margin-bottom:16px}
+.fg label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:#94a3b8}
+.input-wrap{position:relative}
+.input-wrap input{width:100%;padding:12px 42px 12px 14px;border:1px solid rgba(100,116,139,0.3);border-radius:10px;font-size:14px;font-family:'Inter',sans-serif;background:rgba(15,23,42,0.6);transition:border-color .2s,box-shadow .2s;color:#e2e8f0}
+.input-wrap input:focus{outline:none;border-color:#25C1AC;box-shadow:0 0 0 3px rgba(37,193,172,0.18)}
+.toggle-pw{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:#64748b;display:flex;align-items:center;padding:0}
+.toggle-pw:hover{color:#94a3b8}
+.toggle-pw svg{width:20px;height:20px}
+.checklist{list-style:none;margin:8px 0 0;padding:0;font-size:12.5px;color:#94a3b8;display:flex;flex-direction:column;gap:4px}
+.checklist li{display:flex;align-items:center;gap:6px}
+.checklist li .dot{width:7px;height:7px;border-radius:50%;background:#475569;flex-shrink:0}
+.checklist li.ok{color:#5eead4}
+.checklist li.ok .dot{background:#25C1AC}
+.err{color:#fca5a5;font-size:13px;margin:14px 0;display:none;background:rgba(220,38,38,0.12);padding:10px 14px;border-radius:10px;border:1px solid rgba(220,38,38,0.25);line-height:1.4}
+.btn{width:100%;padding:13px;background:#25C1AC;color:#fff;border:none;border-radius:9999px;font-size:15px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;transition:background .2s,box-shadow .2s;box-shadow:0 4px 14px rgba(37,193,172,0.3);margin-top:6px}
+.btn:hover{background:#1fb89e}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.signout-wrap{text-align:center;margin-top:16px;font-size:14px}
+.signout-link{background:none;border:none;color:#94a3b8;font:inherit;cursor:pointer;text-decoration:none;font-weight:500}
+.signout-link:hover{color:#e2e8f0;text-decoration:underline}
+footer{position:relative;z-index:10;padding:20px;text-align:center;font-size:12px;color:#475569}
+@media(max-width:520px){.card{padding:28px 22px;margin:0 8px}}
+</style></head><body>
+<div class="bg-base"></div><div class="bg-topo"></div><div class="bg-overlay"></div>
+<div class="page">
+  <div class="brand"><img src="/portal-static/brand/logo-white.png" alt="VRTSync"></div>
+  <div class="card">
+    <h2>Choose your password</h2>
+    <p class="sub">You signed in with a temporary password. Choose your own to continue.</p>
+    <div class="fg">
+      <label for="curPw">Temporary password</label>
+      <div class="input-wrap"><input id="curPw" type="password" autocomplete="current-password"></div>
+    </div>
+    <div class="fg">
+      <label for="newPw">New password</label>
+      <div class="input-wrap">
+        <input id="newPw" type="password" autocomplete="new-password">
+        <button id="toggleNewPw" class="toggle-pw" type="button" aria-label="Show password">
+          <svg id="eyeOpen2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg id="eyeClosed2" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+        </button>
+      </div>
+      <ul class="checklist" aria-live="polite">
+        <li id="chkLen"><span class="dot"></span>At least 12 characters</li>
+        <li id="chkCommon"><span class="dot"></span>Not a common password</li>
+        <li id="chkUser"><span class="dot"></span>Not the same as your email or username</li>
+      </ul>
+    </div>
+    <div class="fg">
+      <label for="confirmPw">Confirm new password</label>
+      <div class="input-wrap"><input id="confirmPw" type="password" autocomplete="new-password"></div>
+    </div>
+    <div id="err" class="err" role="alert"></div>
+    <button id="saveBtn" class="btn" type="button">Save and continue</button>
+    <div class="signout-wrap"><button id="signOutBtn" class="signout-link" type="button">Sign out</button></div>
+  </div>
+</div>
+<footer>&copy; 2026 VRTSync</footer>
+<script>
+const roleMap={admin:'/app',property_manager:'/app',contractor:'/app',contractor_manager:'/app',hoa_admin:'/app',hoa_member:'/app',client_admin:'/web/portfolio/dashboard'};
+let currentUsername='';
+fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.user?.username)currentUsername=d.user.username.toLowerCase();}).catch(()=>{});
+const curPw=document.getElementById('curPw');
+const newPw=document.getElementById('newPw');
+const confirmPw=document.getElementById('confirmPw');
+const err=document.getElementById('err');
+const saveBtn=document.getElementById('saveBtn');
+function updateChecks(){
+  const v=newPw.value;
+  document.getElementById('chkLen').classList.toggle('ok',v.length>=12&&v.length<=200);
+  document.getElementById('chkUser').classList.toggle('ok',v.length>0&&(!currentUsername||v.toLowerCase()!==currentUsername));
+}
+newPw.addEventListener('input',updateChecks);
+document.getElementById('toggleNewPw').addEventListener('click',function(){
+  const isHidden=newPw.type==='password';
+  newPw.type=isHidden?'text':'password';
+  document.getElementById('eyeOpen2').style.display=isHidden?'none':'block';
+  document.getElementById('eyeClosed2').style.display=isHidden?'block':'none';
+});
+async function doSave(){
+  err.style.display='none';
+  const cur=curPw.value,nw=newPw.value,cf=confirmPw.value;
+  if(!cur||!nw||!cf){err.textContent='Please fill in all password fields.';err.style.display='block';return}
+  if(nw!==cf){err.textContent="The two passwords don't match.";err.style.display='block';return}
+  saveBtn.disabled=true;saveBtn.textContent='Saving\u2026';
+  try{
+    const r=await fetch('/api/auth/me',{method:'PATCH',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({currentPassword:cur,newPassword:nw})});
+    if(!r.ok){const d=await r.json().catch(()=>({}));err.textContent=d.message||'Could not update password.';err.style.display='block';saveBtn.disabled=false;saveBtn.textContent='Save and continue';return}
+    const me=await fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.json());
+    window.location.href=roleMap[me.user?.role]||'/web/login';
+  }catch(e){err.textContent='Network error. Please try again.';err.style.display='block';saveBtn.disabled=false;saveBtn.textContent='Save and continue'}
+}
+saveBtn.addEventListener('click',doSave);
+confirmPw.addEventListener('keydown',e=>{if(e.key==='Enter')doSave()});
+document.getElementById('signOutBtn').addEventListener('click',async function(){
+  await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'}).catch(()=>{});
+  window.location.href='/web/login';
+});
+</script></body></html>`;
+
 // ── Auth helpers ──────────────────────────────────────────────────────────────
 
 async function getUserRole(req: Request): Promise<string | null> {
+  const access = await getUserAccess(req);
+  return access ? access.role : null;
+}
+
+async function getUserAccess(req: Request): Promise<{ role: string; mustChangePassword: boolean } | null> {
   const userId = (req.session as any)?.userId;
   if (!userId) return null;
   // May throw — let Express error handler catch it
-  const result = await pool.query("SELECT role, is_active FROM users WHERE id = $1", [userId]);
+  const result = await pool.query("SELECT role, is_active, must_change_password FROM users WHERE id = $1", [userId]);
   if (result.rows.length === 0 || result.rows[0].is_active === false) return null;
-  return result.rows[0].role as string;
+  return {
+    role: result.rows[0].role as string,
+    mustChangePassword: Boolean(result.rows[0].must_change_password),
+  };
 }
 
 const APP_ROLES = [
@@ -343,8 +473,10 @@ const roleDashboard: Record<string, string> = {
 async function requireAppUser(req: Request, res: Response, next: NextFunction) {
   res.setHeader("Cache-Control", "no-store");
   try {
-    const role = await getUserRole(req);
-    if (!role) return res.redirect("/web/login");
+    const access = await getUserAccess(req);
+    if (!access) return res.redirect("/web/login");
+    if (access.mustChangePassword) return res.redirect("/web/choose-password");
+    const role = access.role;
     if (role === "client_admin") return res.redirect("/web/portfolio/dashboard");
     if (role === "map_creator") {
       return res.type("html").send(stampHtml(`<!doctype html>
@@ -365,17 +497,20 @@ async function requireAppUser(req: Request, res: Response, next: NextFunction) {
 
 function requireRole(allowed: string[]) {
   return async (req: Request, res: Response, next: NextFunction) => {
-    let role: string | null;
+    let access: { role: string; mustChangePassword: boolean } | null;
     try {
-      role = await getUserRole(req);
+      access = await getUserAccess(req);
     } catch (err) {
       return next(err);
     }
-    if (!role) {
+    if (!access) {
       return res.redirect("/web/login");
     }
-    if (!allowed.includes(role)) {
-      const dest = roleDashboard[role] ?? "/web/login";
+    if (access.mustChangePassword) {
+      return res.redirect("/web/choose-password");
+    }
+    if (!allowed.includes(access.role)) {
+      const dest = roleDashboard[access.role] ?? "/web/login";
       return res.redirect(dest);
     }
     return next();
@@ -403,6 +538,21 @@ app.get("/web/login", (_req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.send(loginHtml);
+});
+
+app.get("/web/choose-password", async (req: Request, res: Response, next: NextFunction) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const access = await getUserAccess(req);
+    if (!access) return res.redirect("/web/login");
+    if (!access.mustChangePassword) {
+      return res.redirect(roleDashboard[access.role] ?? "/web/login");
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(choosePasswordHtml);
+  } catch (err) {
+    next(err);
+  }
 });
 
 app.get("/web", (_req: Request, res: Response) => res.redirect("/web/login"));

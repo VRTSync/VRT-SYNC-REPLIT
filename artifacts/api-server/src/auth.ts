@@ -8,6 +8,7 @@ import { pool, db } from "./db";
 import * as storage from "./storage";
 import { publicRegisterSchema, loginSchema, users, type User } from "@workspace/db";
 import { ObjectStorageService, ObjectForbiddenError } from "./objectStorage";
+import { passwordProblem } from "./routes/userRules";
 
 const PgSession = connectPgSimple(session);
 
@@ -107,6 +108,24 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
     return void res.status(401).json({ message: "Not authenticated" });
   }
   next();
+}
+
+export function requirePasswordChosen(req: Request, res: Response, next: NextFunction): void {
+  if (!req.currentUser?.mustChangePassword) return void next();
+  if (!req.path.startsWith("/api/")) return void next();
+  const method = req.method.toUpperCase();
+  if (
+    (method === "GET" && req.path === "/api/auth/me") ||
+    (method === "PATCH" && req.path === "/api/auth/me") ||
+    (method === "POST" && req.path === "/api/auth/logout") ||
+    (method === "POST" && req.path === "/api/auth/login")
+  ) {
+    return void next();
+  }
+  res.status(403).json({
+    message: "Choose a new password to continue.",
+    code: "PASSWORD_CHANGE_REQUIRED",
+  });
 }
 
 export function enforceHoaScoping(req: Request, res: Response, next: NextFunction) {
@@ -259,6 +278,11 @@ export function registerAuthRoutes(app: any) {
         return void res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
       }
 
+      const pwProblem = passwordProblem(parsed.data.password, parsed.data.username);
+      if (pwProblem) {
+        return void res.status(400).json({ message: pwProblem });
+      }
+
       const existing = await storage.getUserByUsername(parsed.data.username);
       if (existing) {
         return void res.status(409).json({ message: "Username already taken" });
@@ -384,7 +408,7 @@ export function registerAuthRoutes(app: any) {
         return void res.status(401).json({ message: "User not found" });
       }
 
-      const updates: { displayName?: string; password?: string; avatarUrl?: string | null } = {};
+      const updates: { displayName?: string; password?: string; avatarUrl?: string | null; mustChangePassword?: boolean } = {};
 
       if (displayName !== undefined) {
         if (!currentPassword || typeof currentPassword !== "string") {
@@ -437,12 +461,20 @@ export function registerAuthRoutes(app: any) {
         if (!currentPassword) {
           return void res.status(400).json({ message: "Current password is required to set a new password" });
         }
-        if (typeof newPassword !== "string" || newPassword.length < 6) {
-          return void res.status(400).json({ message: "New password must be at least 6 characters" });
+        const pwProblem = passwordProblem(newPassword, user.username);
+        if (pwProblem) {
+          return void res.status(400).json({ message: pwProblem });
         }
         const valid = await bcrypt.compare(currentPassword, user.password);
         if (!valid) {
           return void res.status(400).json({ message: "Current password is incorrect" });
+        }
+        if (user.mustChangePassword) {
+          const sameAsCurrent = await bcrypt.compare(newPassword, user.password);
+          if (sameAsCurrent) {
+            return void res.status(400).json({ message: "Choose a password different from the temporary one." });
+          }
+          updates.mustChangePassword = false;
         }
         updates.password = await bcrypt.hash(newPassword, 10);
       }

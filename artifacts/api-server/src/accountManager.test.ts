@@ -50,6 +50,7 @@ describe("account managers (real handlers and isolated PostgreSQL fixtures)", ()
         contents: `
           ${taskFixtureImports}
           import * as storage from "./storage";
+          import { normalizeEmailUsername, passwordProblem, PROPERTY_ASSIGNABLE_ROLES } from "./routes/userRules";
           import { requireAuth, requireAdmin, requireAdminOrMapCreator, loadCurrentUser, enforceHoaScoping, enforceOrgScoping,
             isHoaRole, isClientRole, isMapCreatorRole, isContractorSide } from "./auth";
           import { insertTaskSchema, updateTaskManagerSchema, updateTaskFieldSchema, completeTaskSchema,
@@ -204,7 +205,7 @@ describe("account managers (real handlers and isolated PostgreSQL fixtures)", ()
     assert.deepEqual(next.enums, previous.enums);
   });
   it("requires a contractor-kind company when creating an account manager", async () => {
-    const body = { username: `created-${randomUUID()}`, password: "fixture-password", role: "contractor_manager" };
+    const body = { username: `created-${randomUUID()}@vrtsync.test`, password: "fixture-password", role: "contractor_manager" };
     for (const companyId of [undefined, null, ""]) {
       assert.deepEqual(await request("POST", "/api/admin/users", { ...body, companyId }, admin),
         { status: 400, body: { error: "Account managers must have a contractor company" } });

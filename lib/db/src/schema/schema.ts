@@ -61,6 +61,7 @@ export const users = pgTable("users", {
   companyId: varchar("company_id").references(() => companies.id, { onDelete: 'restrict' }),
   avatarUrl: text("avatar_url"),
   isActive: boolean("is_active").notNull().default(true),
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
   notificationPreferences: jsonb("notification_preferences"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [index("users_company_id_idx").on(table.companyId)]);

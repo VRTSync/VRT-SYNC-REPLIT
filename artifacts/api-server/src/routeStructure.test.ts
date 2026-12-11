@@ -310,8 +310,10 @@ describe("user and company route structure", () => {
     { file: "users", register: "registerUserRoutes", inventory: [
       ["get /api/users", "requireAuth"],
       ["put /api/users/:id/role", "requireAdmin"],
+      ["get /api/admin/users/overview", "requireAdmin"],
       ["post /api/admin/users", "requireAdmin"],
       ["patch /api/admin/users/:id", "requireAdmin"],
+      ["put /api/admin/users/:id/communities", "requireAdmin"],
       ["delete /api/admin/users/:id", "requireAdmin"],
       ["get /api/users/:id/communities", "requireAdmin"],
       ["put /api/users/:id/status", "requireAuth"],
@@ -363,7 +365,7 @@ describe("user and company route structure", () => {
     const fixture = readRouteFixtureSource();
     const harness = readFileSync(new URL("./testUtils/routeFixtureSource.ts", import.meta.url), "utf8");
     assert.ok(harness.includes('["companies", "registerCompanyRoutes", 4]'));
-    assert.ok(harness.includes('["users", "registerUserRoutes", 11]'));
+    assert.ok(harness.includes('["users", "registerUserRoutes", 13]'));
     const start = fixture.indexOf('app.get("/api/contractors",');
     const end = fixture.indexOf('app.get("/api/ping",', start);
     assert.ok(start >= 0 && end > start);
@@ -385,7 +387,7 @@ describe("user and company route structure", () => {
   it("retains role expressions only for target validation and response filtering", () => {
     const source = readFileSync(new URL("./routes/users.ts", import.meta.url), "utf8");
     assert.deepEqual(source.match(/\b\w+\.role\b/g), [
-      "query.role", "u.role", "existing.role", "targetUser.role",
+      "query.role", "u.role", "existing.role", "existing.role", "targetUser.role",
     ]);
     assert.match(source, /targetHasHoaRole\(role\)/);
     assert.match(source, /isClientRole\(role\)/);
@@ -530,13 +532,13 @@ describe("user and company handler response compatibility", () => {
   });
   it("retains portal create/assignment errors before username checks or writes", async () => {
     await withHandlers({ getUserByUsername: async () => { throw Error("must not reach username lookup"); } }, async request => {
-      const input = { username: "new", password: "password", communityId: "outside", role: "admin" };
+      const input = { username: "new", password: "granite-cedar-412", communityId: "outside", role: "admin" };
       assert.deepEqual(await request("admin", "/api/portal/users", "POST", {}),
         { status: 403, body: { error: "Not authorized" } });
       assert.deepEqual(await request("hoa_admin", "/api/portal/users", "POST", {}),
         { status: 400, body: { error: "username, password, and communityId are required" } });
       assert.deepEqual(await request("hoa_admin", "/api/portal/users", "POST", { ...input, password: "x" }),
-        { status: 400, body: { error: "Password must be at least 6 characters" } });
+        { status: 400, body: { error: "Password must be at least 12 characters." } });
       for (const [role, message] of [
         ["hoa_admin", "HOA Admins can only create HOA Member users"],
         ["property_manager", "Property Managers can only create HOA Admin or HOA Member users"],
@@ -591,7 +593,7 @@ describe("user and company handler response compatibility", () => {
     const fail = async () => { throw Error("Expected fixture failure"); };
     await withHandlers({
       getUserById: fail, listCompanies: fail, findSimilarCompanies: fail, getUserCommunitiesList: fail,
-      getUserByUsername: fail, getHoaUserCountByCommunity: fail,
+      getUserByUsername: fail, getUserByUsernameCaseInsensitive: fail, getHoaUserCountByCommunity: fail,
     }, async request => {
       for (const [method, path, body, message] of [
         ["GET", "/api/contractors", undefined, "Failed to fetch contractors"],
@@ -600,7 +602,7 @@ describe("user and company handler response compatibility", () => {
         ["PATCH", "/api/admin/companies/id", { name: "Valid" }, "Failed to update company"],
         ["GET", "/api/users", undefined, "Failed to fetch users"],
         ["PUT", "/api/users/id/role", { role: "contractor" }, "Failed to update role"],
-        ["POST", "/api/admin/users", { username: "new", password: "password" }, "Failed to create user"],
+        ["POST", "/api/admin/users", { username: "new@vrtsync.test", password: "granite-cedar-412" }, "Failed to create user"],
         ["PATCH", "/api/admin/users/id", { displayName: "New" }, "Failed to update user"],
         ["DELETE", "/api/admin/users/id", undefined, "Failed to delete user"],
         ["GET", "/api/users/id/communities", undefined, "Failed to fetch user communities"],

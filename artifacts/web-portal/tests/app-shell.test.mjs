@@ -32,9 +32,9 @@ before(async () => {
   const module = { exports: {} };
   const pool = {
     async query(sql, [userId]) {
-      assert.equal(sql, "SELECT role, is_active FROM users WHERE id = $1");
+      assert.equal(sql, "SELECT role, is_active, must_change_password FROM users WHERE id = $1");
       if (userId === "missing") return { rows: [] };
-      return { rows: [{ role: userId === "inactive" ? "admin" : userId, is_active: userId !== "inactive" }] };
+      return { rows: [{ role: userId === "inactive" ? "admin" : userId, is_active: userId !== "inactive", must_change_password: false }] };
     },
   };
   new Function("module", "exports", "require", "pool", "path", "APP_ROOT", "stampHtml",

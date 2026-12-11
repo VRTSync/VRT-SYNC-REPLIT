@@ -172,7 +172,7 @@ describe("public registration and managed-account regressions (transactional Pos
   function registration(extra: Record<string, unknown> = {}): {
     username: string; password: string; displayName: string;
   } & Record<string, unknown> {
-    return { username: `s01-${randomUUID()}`, password: "test-password", displayName: "New contractor", ...extra };
+    return { username: `s01-${randomUUID()}@vrtsync.test`, password: "test-password", displayName: "New contractor", ...extra };
   }
   async function login(user: any) {
     const res = await request("/api/auth/login", { username: user.username, password: "test-password" });
