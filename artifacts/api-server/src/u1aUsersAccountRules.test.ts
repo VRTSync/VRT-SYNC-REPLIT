@@ -447,4 +447,37 @@ describe("U1a account rules, first-sign-in password flow, and Users page API", (
     assert.equal(renamed.status, 200);
     assert.equal(renamed.json.username, `u1a-renamed-new-${tag}@vrtsync.test`);
   });
+
+  it("8. POST /api/auth/login is case-insensitive for email usernames and exact for non-email usernames", async () => {
+    const pwHash = await bcrypt.hash("granite-cedar-412", 10);
+    const [emailUser] = await db.insert(users).values({
+      username: `dana-${tag}@example.com`,
+      password: pwHash,
+      displayName: "Dana Email",
+      role: "contractor",
+      isActive: true,
+      mustChangePassword: false,
+    }).returning();
+    const [legacyUser] = await db.insert(users).values({
+      username: `hoaadmin-${tag}`,
+      password: pwHash,
+      displayName: "Legacy HOA",
+      role: "hoa_admin",
+      hoaCommunityId: commA,
+      isActive: true,
+      mustChangePassword: false,
+    }).returning();
+    createdUserIds.push(emailUser.id, legacyUser.id);
+
+    const mixedEmail = await loginAs(`Dana-${tag.toUpperCase()}@Example.com`, "granite-cedar-412");
+    assert.equal(mixedEmail.status, 200);
+    assert.equal(mixedEmail.json.id, emailUser.id);
+
+    const upperLegacy = await loginAs(`HOAADMIN-${tag.toUpperCase()}`, "granite-cedar-412");
+    assert.equal(upperLegacy.status, 401);
+
+    const exactLegacy = await loginAs(`hoaadmin-${tag}`, "granite-cedar-412");
+    assert.equal(exactLegacy.status, 200);
+    assert.equal(exactLegacy.json.id, legacyUser.id);
+  });
 });

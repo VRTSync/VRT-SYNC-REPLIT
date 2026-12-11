@@ -1,0 +1,283 @@
+import assert from "node:assert/strict";
+import { before, after, test } from "node:test";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { once } from "node:events";
+import express from "express";
+import { build } from "esbuild";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const require = createRequire(import.meta.url);
+
+let model;
+let server, base;
+
+function makeLiveOverview() {
+  const communities = [
+    { id: "c-mira", name: "Miramonte Ranch" },
+    { id: "c-hunt", name: "Huntington Trails" },
+    { id: "c-pnc1", name: "PNC Branch 1" },
+  ];
+  const companies = [
+    { id: "co-hp", name: "High Plains Property Maintenance", kind: "contractor", isActive: true, userCount: 1 },
+    { id: "co-ms", name: "Mountain Summit Management", kind: "management_company", isActive: true, userCount: 1 },
+  ];
+  const organizations = [
+    { id: "org-pnc", name: "PNC Bank" },
+  ];
+  const users = [
+    {
+      id: "u-admin", username: "admin@vrtsync.com", displayName: "Randy Mangel", role: "admin",
+      isActive: true, createdAt: "2026-03-16T00:00:00Z", mustChangePassword: false, hasEmail: true,
+      companyId: null, companyName: null, hoaCommunityId: null, hoaCommunityName: null,
+      organizationId: null, organizationName: null, properties: [], propertyCount: 0,
+    },
+    {
+      id: "u-mc", username: "mapper", displayName: "Map Staff", role: "map_creator",
+      isActive: true, createdAt: "2026-03-16T00:00:00Z", mustChangePassword: false, hasEmail: false,
+      companyId: null, companyName: null, hoaCommunityId: null, hoaCommunityName: null,
+      organizationId: null, organizationName: null, properties: [], propertyCount: 0,
+    },
+    {
+      id: "u-hp", username: "highplains", displayName: "High Plains Crew", role: "contractor",
+      isActive: true, createdAt: "2026-03-16T00:00:00Z", mustChangePassword: false, hasEmail: false,
+      companyId: "co-hp", companyName: "High Plains Property Maintenance", hoaCommunityId: null, hoaCommunityName: null,
+      organizationId: null, organizationName: null,
+      properties: [communities[0], communities[1]], propertyCount: 2,
+    },
+    {
+      id: "u-pm", username: "pm@summit.com", displayName: "Review Property Manager", role: "property_manager",
+      isActive: true, createdAt: "2026-03-17T00:00:00Z", mustChangePassword: false, hasEmail: true,
+      companyId: "co-ms", companyName: "Mountain Summit Management", hoaCommunityId: null, hoaCommunityName: null,
+      organizationId: null, organizationName: null, properties: [], propertyCount: 0,
+    },
+    {
+      id: "u-hoa", username: "hoaadmin", displayName: "Miramonte HOA Admin", role: "hoa_admin",
+      isActive: true, createdAt: "2026-03-18T00:00:00Z", mustChangePassword: false, hasEmail: false,
+      companyId: null, companyName: null, hoaCommunityId: "c-mira", hoaCommunityName: "Miramonte Ranch",
+      organizationId: null, organizationName: null, properties: [], propertyCount: 0,
+    },
+    {
+      id: "u-bank", username: "bank", displayName: "PNC Portfolio", role: "client_admin",
+      isActive: true, createdAt: "2026-03-19T00:00:00Z", mustChangePassword: false, hasEmail: false,
+      companyId: null, companyName: null, hoaCommunityId: null, hoaCommunityName: null,
+      organizationId: "org-pnc", organizationName: "PNC Bank", properties: [], propertyCount: 0,
+    },
+    {
+      id: "u-test", username: "qa@vrtsync.test", displayName: "QA Tester", role: "admin",
+      isActive: true, createdAt: "2026-03-20T00:00:00Z", mustChangePassword: true, hasEmail: true,
+      companyId: null, companyName: null, hoaCommunityId: null, hoaCommunityName: null,
+      organizationId: null, organizationName: null, properties: [], propertyCount: 0,
+    },
+    {
+      id: "u-crew2", username: "alex@highplains.com", displayName: "Alex Rivera", role: "contractor",
+      isActive: true, createdAt: "2026-03-21T00:00:00Z", mustChangePassword: false, hasEmail: true,
+      companyId: "co-hp", companyName: "High Plains Property Maintenance", hoaCommunityId: null, hoaCommunityName: null,
+      organizationId: null, organizationName: null, properties: [communities[0]], propertyCount: 1,
+    },
+  ];
+  return { users, companies, organizations, communities };
+}
+
+before(async () => {
+  // Bundle users/model.ts via esbuild (same pattern as dashboard.test.mjs)
+  const modelOut = await build({
+    entryPoints: [path.join(root, "app/src/users/model.ts")],
+    bundle: true,
+    write: false,
+    platform: "node",
+    format: "cjs",
+  });
+  const mod = { exports: {} };
+  new Function("module", "exports", "require", modelOut.outputFiles[0].text)(mod, mod.exports, require);
+  model = mod.exports;
+
+  // Mount server routes for redirect tests (items 6 & 7)
+  const source = await readFile(path.join(root, "src/server.ts"), "utf8");
+  const authStart = source.indexOf("async function getUserRole(");
+  const authEnd = source.indexOf("// ── Routes", authStart);
+  const routesStart = source.indexOf("app.get(/^\\/app");
+  const routesEnd = source.indexOf("// Leaflet map", routesStart);
+
+  const serverOut = await build({
+    stdin: {
+      contents: `
+        ${source.slice(authStart, authEnd)}
+        export function setup(app) {
+          ${source.slice(routesStart, routesEnd)}
+        }
+      `,
+      loader: "ts",
+      resolveDir: root,
+    },
+    write: false,
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+  });
+
+  const sMod = { exports: {} };
+  const pool = {
+    async query(_sql, [userId]) {
+      if (!userId) return { rows: [] };
+      return { rows: [{ role: userId, is_active: true, must_change_password: false }] };
+    },
+  };
+  const stubHtml = "<!doctype html><html><head></head><body>admin-shell</body></html>";
+  new Function(
+    "module", "exports", "require", "pool", "path", "APP_ROOT", "MAPBOX_TOKEN",
+    "stampHtml", "loginHtml", "choosePasswordHtml", "adminShell", "contractorShell", "hoaShell", "pmShell", "portfolioShell",
+    serverOut.outputFiles[0].text
+  )(
+    sMod, sMod.exports, require, pool, path, path.join(root, "dist/app"), "",
+    x => x, stubHtml, stubHtml, stubHtml, stubHtml, stubHtml, stubHtml, stubHtml
+  );
+
+  const app = express();
+  app.use((req, _res, next) => {
+    req.session = { userId: req.headers["x-fixture-user"] };
+    next();
+  });
+  sMod.exports.setup(app);
+  server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(() => new Promise((resolve) => server.close(resolve)));
+
+test("1. attentionItems covers live 8 users, missing roles toggle, and ignores deactivated users", () => {
+  const ov = makeLiveOverview();
+  const items = model.attentionItems(ov);
+
+  assert.ok(items.some((i) => i.kind === "no_properties" && i.title === "Review Property Manager has no properties"));
+  const shared = items.filter((i) => i.kind === "shared_login");
+  assert.equal(shared.length, 2);
+  assert.ok(shared.some((i) => i.detail.includes('"highplains"')));
+  assert.ok(shared.some((i) => i.detail.includes('"bank"')));
+
+  const noEmail = items.find((i) => i.kind === "no_email");
+  assert.ok(noEmail);
+  assert.equal(noEmail.title, "4 people sign in with a username, not an email");
+  for (const name of ["mapper", "highplains", "hoaadmin", "bank"]) {
+    assert.ok(noEmail.detail.includes(name));
+  }
+
+  const waiting = items.find((i) => i.kind === "must_change_password");
+  assert.ok(waiting);
+  assert.ok(waiting.detail.includes("QA Tester"));
+
+  const testLogins = items.filter((i) => i.kind === "test_login");
+  assert.equal(testLogins.length, 1);
+  assert.ok(testLogins[0].detail.includes("qa@vrtsync.test"));
+
+  const missing = items.find((i) => i.kind === "missing_roles");
+  assert.ok(missing);
+  assert.match(missing.title, /Account Manager/);
+  assert.match(missing.title, /Board Member/);
+
+  // When all 8 roles are present, missing_roles disappears
+  const allRolesOv = makeLiveOverview();
+  allRolesOv.users.push(
+    {
+      ...allRolesOv.users[0],
+      id: "u-am", username: "am@highplains.com", displayName: "Office AM",
+      role: "contractor_manager", companyId: "co-hp", companyName: "High Plains Property Maintenance",
+      properties: [allRolesOv.communities[0]], propertyCount: 1,
+    },
+    {
+      ...allRolesOv.users[0],
+      id: "u-board", username: "board@mira.com", displayName: "Board Member",
+      role: "hoa_member", hoaCommunityId: "c-mira", hoaCommunityName: "Miramonte Ranch",
+    },
+  );
+  const fullItems = model.attentionItems(allRolesOv);
+  assert.equal(fullItems.find((i) => i.kind === "missing_roles"), undefined);
+
+  // Deactivated users are ignored
+  const deactOv = makeLiveOverview();
+  deactOv.users.find((u) => u.id === "u-test").isActive = false;
+  deactOv.users.find((u) => u.id === "u-pm").isActive = false;
+  const deactItems = model.attentionItems(deactOv);
+  assert.equal(deactItems.filter((i) => i.kind === "test_login").length, 0);
+  assert.equal(deactItems.filter((i) => i.kind === "no_properties").length, 0);
+});
+
+test("2. filterUsers handles role, company, organization, property, status, search, and no-email", () => {
+  const ov = makeLiveOverview();
+  ov.users.push({ ...ov.users[0], id: "u-off", username: "off@vrtsync.com", displayName: "Inactive Staff", isActive: false });
+
+  assert.equal(model.filterUsers(ov.users, { ...model.DEFAULT_FILTERS, role: "contractor" }).length, 2);
+  assert.equal(model.filterUsers(ov.users, { ...model.DEFAULT_FILTERS, orgFilter: "company:co-hp" }).length, 2);
+  assert.equal(model.filterUsers(ov.users, { ...model.DEFAULT_FILTERS, orgFilter: "org:org-pnc" }).length, 1);
+
+  // Property filter: staff + map creators always match, HOA by property, assignable by properties
+  const mira = model.filterUsers(ov.users, { ...model.DEFAULT_FILTERS, propertyId: "c-mira" });
+  const miraIds = new Set(mira.map((u) => u.id));
+  assert.ok(miraIds.has("u-admin"));
+  assert.ok(miraIds.has("u-mc"));
+  assert.ok(miraIds.has("u-hoa"));
+  assert.ok(miraIds.has("u-hp"));
+  assert.ok(!miraIds.has("u-pm"));
+  assert.ok(!miraIds.has("u-bank"));
+
+  assert.equal(model.filterUsers(ov.users, { ...model.DEFAULT_FILTERS, status: "deactivated" }).length, 1);
+  assert.equal(model.filterUsers(ov.users, { ...model.DEFAULT_FILTERS, status: "all" }).length, 9);
+  assert.equal(model.filterUsers(ov.users, { ...model.DEFAULT_FILTERS, search: "rivera" }).length, 1);
+  assert.equal(model.filterUsers(ov.users, { ...model.DEFAULT_FILTERS, noEmailOnly: true }).length, 4);
+});
+
+test("3. allowedRoleTargets excludes current role, client_admin, and returns empty for self", () => {
+  assert.deepEqual(model.allowedRoleTargets({ id: "u1", role: "admin" }, "u1"), []);
+  const targets = model.allowedRoleTargets({ id: "u2", role: "contractor" }, "u1");
+  assert.ok(!targets.includes("contractor"));
+  assert.ok(!targets.includes("client_admin"));
+  assert.equal(targets.length, 6);
+});
+
+test("4. generatePassword produces 100 unique passwords >= 12 chars matching word-word-word-NNN", () => {
+  const seen = new Set();
+  for (let i = 0; i < 100; i++) {
+    const pw = model.generatePassword();
+    assert.ok(pw.length >= 12, `too short: ${pw}`);
+    assert.match(pw, /^[a-z]+-[a-z]+-[a-z]+-\d{3}$/);
+    seen.add(pw);
+  }
+  assert.equal(seen.size, 100);
+});
+
+test("5. propertiesLabel matches every role kind", () => {
+  const ov = makeLiveOverview();
+  assert.deepEqual(model.propertiesLabel(ov.users[0]), { primary: "All properties", secondary: "Automatic for this role" });
+  assert.deepEqual(model.propertiesLabel(ov.users[1]), { primary: "All properties", secondary: "Automatic for this role" });
+  assert.deepEqual(model.propertiesLabel(ov.users[4]), { primary: "Miramonte Ranch" });
+  assert.deepEqual(model.propertiesLabel(ov.users[5]), { primary: "PNC Bank locations" });
+  assert.deepEqual(model.propertiesLabel(ov.users[3]), { primary: "None yet", secondary: "Can't see anything", amber: true });
+  assert.deepEqual(model.propertiesLabel(ov.users[7]), { primary: "Miramonte Ranch" });
+  assert.deepEqual(model.propertiesLabel(ov.users[2]), { primary: "2 properties", secondary: "Miramonte Ranch, Huntington Trails" });
+});
+
+test("6 & 7. /web/admin/users redirects to /app/users (?action=create_user -> ?add=1) and other /web/admin/* pages stay unchanged", async () => {
+  const r1 = await fetch(base + "/web/admin/users", {
+    redirect: "manual",
+    headers: { "x-fixture-user": "admin" },
+  });
+  assert.equal(r1.status, 302);
+  assert.equal(r1.headers.get("location"), "/app/users");
+
+  const r2 = await fetch(base + "/web/admin/users?action=create_user", {
+    redirect: "manual",
+    headers: { "x-fixture-user": "admin" },
+  });
+  assert.equal(r2.status, 302);
+  assert.equal(r2.headers.get("location"), "/app/users?add=1");
+
+  const other = await fetch(base + "/web/admin/communities", {
+    redirect: "manual",
+    headers: { "x-fixture-user": "admin" },
+  });
+  assert.equal(other.status, 200);
+  assert.match(await other.text(), /admin-shell/);
+});

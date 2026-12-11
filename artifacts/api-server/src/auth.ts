@@ -319,7 +319,10 @@ export function registerAuthRoutes(app: any) {
         return void res.status(400).json({ message: "Invalid input" });
       }
 
-      const user = await storage.getUserByUsername(parsed.data.username);
+      let user = await storage.getUserByUsername(parsed.data.username);
+      if (!user && parsed.data.username.includes("@")) {
+        user = await storage.getUserByUsernameCaseInsensitive(parsed.data.username);
+      }
       if (!user) {
         return void res.status(401).json({ message: "Invalid credentials" });
       }

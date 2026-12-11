@@ -1,14 +1,16 @@
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  data?: unknown;
+  constructor(status: number, message: string, data?: unknown) {
     super(message);
     this.status = status;
+    this.data = data;
     this.name = "ApiError";
   }
 }
 
 export interface ApiOptions {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
 }
@@ -39,7 +41,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   }
   if (!res.ok) {
     const msg = (data && typeof data === "object" && ((data as Record<string, unknown>).error || (data as Record<string, unknown>).message)) as string | undefined;
-    throw new ApiError(res.status, msg || "Request failed (" + res.status + ")");
+    throw new ApiError(res.status, msg || "Request failed (" + res.status + ")", data);
   }
   return data as T;
 }

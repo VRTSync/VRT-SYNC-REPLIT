@@ -566,6 +566,12 @@ app.get("/web/admin", (_req: Request, res: Response) => {
   res.redirect("/web/admin/dashboard");
 });
 
+app.get("/web/admin/users", requireRole(["admin"]), (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const dest = req.query.action === "create_user" ? "/app/users?add=1" : "/app/users";
+  res.redirect(302, dest);
+});
+
 app.get(/^\/web\/admin\/(?!login).*$/, requireRole(["admin"]), (_req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Content-Type", "text/html; charset=utf-8");

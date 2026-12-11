@@ -15,7 +15,7 @@ function admin(): NavGroup[] {
       { label: "Client Organizations", icon: "briefcase", href: b + "/organizations" },
     ] },
     { heading: "People", items: [
-      { label: "Users", icon: "users", href: b + "/users" },
+      { label: "Users", icon: "users", href: "/users", app: true },
       { label: "Contacts", icon: "contact", href: b + "/contacts" },
     ] },
     { heading: "Contracts and billing", items: [
@@ -59,11 +59,11 @@ export function navFor(role: string): NavGroup[] {
   }
 }
 
-export interface PlusAction { label: string; href: string; icon: IconName }
+export interface PlusAction { label: string; href: string; icon: IconName; app?: boolean }
 export function plusActionsFor(role: string): PlusAction[] {
   switch (role) {
     case "admin": return [
-      { label: "Create user", href: "/web/admin/users?action=create_user", icon: "user" },
+      { label: "Create user", href: "/users?add=1", icon: "user", app: true },
       { label: "New community", href: "/web/admin/communities?action=new_community", icon: "building" },
     ];
     case "property_manager": return [{ label: "Create task", href: "/web/pm/tasks?action=create_task", icon: "check" }];

@@ -1,0 +1,1115 @@
+/* U1b Users page styles — scoped under .vrt-app, reusing D1a tokens and role colour variables. */
+
+.vrt-app {
+  --role-admin: #0C1D31;
+  --role-map_creator: #64748b;
+  --role-contractor_manager: #25C1AC;
+  --role-contractor: #10b981;
+  --role-property_manager: #3b82f6;
+  --role-hoa_admin: #8b5cf6;
+  --role-hoa_member: #a78bfa;
+  --role-client_admin: #f59e0b;
+}
+
+.vrt-app .usr-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.vrt-app .usr-band-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.vrt-app .usr-attn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Role filter chips */
+.vrt-app .usr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vrt-app .usr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--gray-200);
+  background: var(--white);
+  color: var(--gray-700);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.vrt-app .usr-chip:hover {
+  border-color: var(--teal);
+  background: var(--gray-50);
+}
+
+.vrt-app .usr-chip.is-active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--white);
+}
+
+.vrt-app .usr-chip-count {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  background: var(--gray-100);
+  color: var(--gray-700);
+}
+
+.vrt-app .usr-chip.is-active .usr-chip-count {
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--white);
+}
+
+.vrt-app .usr-chip-count.is-zero {
+  background: var(--vrt-c-wait-bg);
+  color: var(--vrt-c-wait-text);
+}
+
+.vrt-app .usr-role-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--role-color, var(--vrt-c-neutral));
+}
+
+.vrt-app .usr-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--gray-100);
+  color: var(--navy);
+  white-space: nowrap;
+}
+
+/* Filter row */
+.vrt-app .usr-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--gray-200);
+  background: var(--white);
+}
+
+.vrt-app .usr-filter-search {
+  position: relative;
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.vrt-app .usr-filter-search-ico {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--gray-400);
+  pointer-events: none;
+}
+
+.vrt-app .usr-input,
+.vrt-app .usr-select {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid var(--gray-300);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--gray-900);
+  font-size: 13.5px;
+  font-family: inherit;
+}
+
+.vrt-app .usr-input--search {
+  padding-left: 33px;
+}
+
+.vrt-app .usr-input:focus,
+.vrt-app .usr-select:focus {
+  outline: none;
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px rgba(37, 193, 172, 0.16);
+}
+
+.vrt-app .usr-filter-select {
+  flex: 0 1 190px;
+  width: auto;
+  min-width: 150px;
+}
+
+.vrt-app .usr-filter-select--sm {
+  flex: 0 1 135px;
+  min-width: 120px;
+}
+
+.vrt-app .usr-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--vrt-c-wait);
+  background: var(--vrt-c-wait-bg);
+  color: var(--vrt-c-wait-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Table */
+.vrt-app .usr-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.vrt-app .usr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.vrt-app .usr-table thead th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--gray-500);
+  background: var(--gray-50);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--gray-200);
+  white-space: nowrap;
+}
+
+.vrt-app .usr-table tbody td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--gray-100);
+  vertical-align: middle;
+}
+
+.vrt-app .usr-row {
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.vrt-app .usr-row:hover {
+  background: var(--gray-50);
+}
+
+.vrt-app .usr-row.is-inactive,
+.vrt-app .usr-card.is-inactive {
+  opacity: 0.62;
+}
+
+.vrt-app .usr-person-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.vrt-app .usr-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  color: var(--white);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.vrt-app .usr-avatar--lg {
+  width: 46px;
+  height: 46px;
+  flex-basis: 46px;
+  font-size: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+}
+
+.vrt-app .usr-person-copy {
+  min-width: 0;
+}
+
+.vrt-app .usr-person-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.vrt-app .usr-person-user {
+  font-size: 12.5px;
+  color: var(--gray-500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vrt-app .usr-temp-tag,
+.vrt-app .usr-tag--muted {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--gray-100);
+  color: var(--gray-600);
+}
+
+.vrt-app .usr-prop-primary {
+  font-weight: 500;
+  color: var(--gray-900);
+}
+
+.vrt-app .usr-prop-primary.is-amber,
+.vrt-app .usr-card-props.is-amber {
+  color: var(--vrt-c-wait-text);
+  font-weight: 600;
+}
+
+.vrt-app .usr-prop-secondary {
+  font-size: 12px;
+  color: var(--gray-500);
+  margin-top: 2px;
+}
+
+.vrt-app .usr-status {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.vrt-app .usr-status.is-active {
+  color: var(--vrt-c-done);
+}
+
+.vrt-app .usr-status.is-inactive {
+  color: var(--gray-500);
+}
+
+.vrt-app .usr-added-cell {
+  color: var(--gray-500);
+  white-space: nowrap;
+}
+
+.vrt-app .usr-col-open {
+  width: 40px;
+  text-align: right;
+}
+
+.vrt-app .usr-open-btn {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gray-400);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vrt-app .usr-open-btn:hover {
+  background: var(--gray-100);
+  color: var(--navy);
+}
+
+/* Phone cards */
+.vrt-app .usr-cards {
+  display: none;
+  flex-direction: column;
+}
+
+.vrt-app .usr-card {
+  width: 100%;
+  text-align: left;
+  background: var(--white);
+  border: none;
+  border-bottom: 1px solid var(--gray-100);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.vrt-app .usr-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vrt-app .usr-card-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.vrt-app .usr-card-chev {
+  color: var(--gray-400);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.vrt-app .usr-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vrt-app .usr-card-company {
+  font-size: 12.5px;
+  color: var(--gray-600);
+}
+
+.vrt-app .usr-card-props {
+  font-size: 12.5px;
+  color: var(--gray-600);
+}
+
+/* Empty & loading */
+.vrt-app .usr-empty {
+  padding: 40px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.vrt-app .usr-empty-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.vrt-app .usr-empty-sub {
+  font-size: 13.5px;
+  color: var(--gray-500);
+}
+
+.vrt-app .usr-skeleton-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vrt-app .usr-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--gray-100);
+}
+
+.vrt-app .usr-skel-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--gray-200);
+}
+
+.vrt-app .usr-skel-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vrt-app .usr-skel-bar {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--gray-200);
+}
+
+.vrt-app .usr-skel-bar--w40 { width: 40%; }
+.vrt-app .usr-skel-bar--w25 { width: 25%; }
+.vrt-app .usr-skel-bar--w20 { width: 20%; }
+
+/* Right-side drawer (PersonPanel & AddUser) */
+.vrt-app .usr-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  background: rgba(12, 29, 49, 0.45);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.vrt-app .usr-drawer {
+  width: 520px;
+  max-width: 100vw;
+  height: 100%;
+  background: var(--gray-50);
+  display: flex;
+  flex-direction: column;
+  box-shadow: -8px 0 28px rgba(12, 29, 49, 0.22);
+  outline: none;
+}
+
+.vrt-app .usr-drawer-band {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px;
+  background: linear-gradient(135deg, var(--vrt-band-a), var(--vrt-band-b));
+  color: var(--white);
+}
+
+.vrt-app .usr-drawer-band::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(/portal-static/brand/topo-teal.png) 0 0 / 560px auto repeat;
+  opacity: var(--vrt-texture-opacity);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.vrt-app .usr-drawer-band-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vrt-app .usr-drawer-band-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.vrt-app .usr-drawer-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vrt-app .usr-drawer-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--white);
+}
+
+.vrt-app .usr-drawer-sub {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.78);
+  margin-top: 2px;
+  word-break: break-word;
+}
+
+.vrt-app .usr-drawer-badges {
+  margin-top: 8px;
+}
+
+.vrt-app .usr-close-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--white);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.vrt-app .usr-close-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.vrt-app .usr-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vrt-app .usr-drawer-foot {
+  padding: 14px 20px;
+  border-top: 1px solid var(--gray-200);
+  background: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vrt-app .usr-foot-done {
+  margin-left: auto;
+}
+
+/* Key-value rows inside drawer sections */
+.vrt-app .usr-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vrt-app .usr-kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13.5px;
+}
+
+.vrt-app .usr-kv--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.vrt-app .usr-kv-k {
+  color: var(--gray-500);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.vrt-app .usr-kv-v {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  color: var(--gray-900);
+  text-align: right;
+}
+
+.vrt-app .usr-kv-note {
+  font-size: 12px;
+  color: var(--gray-500);
+}
+
+.vrt-app .usr-sees-line {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--gray-100);
+  font-size: 13px;
+  color: var(--gray-600);
+}
+
+.vrt-app .usr-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--teal);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.vrt-app .usr-link-btn:hover {
+  text-decoration: underline;
+}
+
+.vrt-app .usr-inline-link {
+  color: var(--teal);
+  font-weight: 600;
+}
+
+.vrt-app .usr-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--gray-50);
+  border: 1px solid var(--gray-200);
+}
+
+.vrt-app .usr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-700);
+}
+
+.vrt-app .usr-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vrt-app .usr-helper,
+.vrt-app .usr-muted-p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--gray-500);
+  line-height: 1.45;
+}
+
+.vrt-app .usr-kv-line {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--gray-900);
+}
+
+.vrt-app .usr-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vrt-app .usr-stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vrt-app .usr-mt-sm {
+  margin-top: 10px;
+}
+
+/* Notices (amber, red, green) */
+.vrt-app .usr-notice {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vrt-app .usr-notice--amber {
+  background: var(--vrt-c-wait-bg);
+  color: var(--vrt-c-wait-text);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.vrt-app .usr-notice--red {
+  background: var(--vrt-c-overdue-bg);
+  color: var(--vrt-c-overdue-text);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.vrt-app .usr-notice--green {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+/* Properties list & checklist */
+.vrt-app .usr-prop-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vrt-app .usr-prop-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--gray-50);
+  border: 1px solid var(--gray-200);
+  font-size: 13.5px;
+}
+
+.vrt-app .usr-prop-remove {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gray-500);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vrt-app .usr-prop-remove:hover {
+  background: var(--vrt-c-overdue-bg);
+  color: var(--vrt-c-overdue-text);
+}
+
+.vrt-app .usr-checklist-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vrt-app .usr-checklist-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--gray-500);
+}
+
+.vrt-app .usr-checklist-list {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--gray-200);
+  border-radius: 8px;
+  background: var(--white);
+}
+
+.vrt-app .usr-checklist-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--gray-100);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.vrt-app .usr-checklist-row:last-child {
+  border-bottom: none;
+}
+
+.vrt-app .usr-checklist-row:hover {
+  background: var(--gray-50);
+}
+
+.vrt-app .usr-checklist-empty {
+  padding: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--gray-500);
+}
+
+/* Password controls */
+.vrt-app .usr-pw-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.vrt-app .usr-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.vrt-app .usr-pw-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--gray-500);
+}
+
+.vrt-app .usr-pw-checks li::before {
+  content: "• ";
+}
+
+.vrt-app .usr-pw-checks li.is-ok {
+  color: #047857;
+  font-weight: 600;
+}
+
+.vrt-app .usr-pw-checks li.is-ok::before {
+  content: "✓ ";
+}
+
+.vrt-app .usr-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--gray-700);
+  cursor: pointer;
+}
+
+/* Danger & deactivate */
+.vrt-app .usr-btn-danger-outline {
+  min-height: 38px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--vrt-c-overdue);
+  background: var(--white);
+  color: var(--vrt-c-overdue-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.vrt-app .usr-btn-danger-outline:hover {
+  background: var(--vrt-c-overdue-bg);
+}
+
+.vrt-app .usr-btn-danger {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: none;
+  background: var(--vrt-c-overdue);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.vrt-app .usr-confirm-inline {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--gray-800);
+}
+
+.vrt-app .usr-confirm-inline p {
+  margin: 0;
+}
+
+/* Add user step strip & role cards */
+.vrt-app .usr-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 20px;
+  background: var(--white);
+  border-bottom: 1px solid var(--gray-200);
+  font-size: 12.5px;
+}
+
+.vrt-app .usr-step-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vrt-app .usr-step-sep {
+  color: var(--gray-300);
+}
+
+.vrt-app .usr-step {
+  color: var(--gray-500);
+  font-weight: 500;
+}
+
+.vrt-app .usr-step.is-active {
+  color: var(--navy);
+  font-weight: 700;
+}
+
+.vrt-app .usr-step.is-done {
+  color: var(--teal);
+  font-weight: 600;
+}
+
+.vrt-app .usr-step.is-skipped {
+  text-decoration: line-through;
+  color: var(--gray-300);
+}
+
+.vrt-app .usr-step-intro {
+  margin: 0;
+  font-size: 14px;
+  color: var(--gray-700);
+}
+
+.vrt-app .usr-role-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vrt-app .usr-role-group-hd {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--gray-500);
+}
+
+.vrt-app .usr-role-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vrt-app .usr-role-card {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--gray-200);
+  background: var(--white);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.vrt-app .usr-role-card:hover {
+  border-color: var(--teal);
+}
+
+.vrt-app .usr-role-card.is-selected {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 2px rgba(37, 193, 172, 0.22);
+  background: #f0fdfa;
+}
+
+.vrt-app .usr-role-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--navy);
+}
+
+.vrt-app .usr-role-card-desc {
+  font-size: 12.5px;
+  color: var(--gray-600);
+  line-height: 1.4;
+}
+
+.vrt-app .usr-similar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.vrt-app .usr-similar-label {
+  font-weight: 600;
+}
+
+.vrt-app .usr-similar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vrt-app .usr-done-card {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vrt-app .usr-prop-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vrt-app .usr-prop-tag {
+  padding: 2px 9px;
+  border-radius: 9999px;
+  background: var(--gray-100);
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Toast */
+.vrt-app .usr-toast {
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  z-index: 700;
+  padding: 11px 16px;
+  border-radius: 10px;
+  background: var(--navy);
+  color: var(--white);
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(12, 29, 49, 0.28);
+}
+
+/* Responsive */
+@media (max-width: 1099.98px) {
+  .vrt-app .usr-col-desktop {
+    display: none;
+  }
+
+  .vrt-app .usr-drawer {
+    width: 100vw;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .vrt-app .usr-table-wrap {
+    display: none;
+  }
+
+  .vrt-app .usr-cards {
+    display: flex;
+  }
+
+  .vrt-app .usr-chip,
+  .vrt-app .usr-input,
+  .vrt-app .usr-select,
+  .vrt-app .usr-open-btn,
+  .vrt-app .usr-close-btn,
+  .vrt-app .usr-btn-danger-outline {
+    min-height: 40px;
+  }
+
+  .vrt-app .usr-filter-select,
+  .vrt-app .usr-filter-select--sm {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vrt-app .usr-chip,
+  .vrt-app .usr-row,
+  .vrt-app .usr-role-card {
+    transition: none;
+  }
+}

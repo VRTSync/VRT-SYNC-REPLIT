@@ -33,7 +33,11 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     assert.equal(items[0].href, "/");
     assert.equal(items[1].app, true);
     assert.equal(items[1].href, "/schedule");
-    assert.ok(items.slice(2).every(i => !i.app && i.href.startsWith("/web/")));
+    assert.ok(items.slice(2).every(i =>
+      (role === "admin" && i.label === "Users")
+        ? (i.app === true && i.href === "/users")
+        : (!i.app && i.href.startsWith("/web/"))
+    ));
   }
   const admin = navFor("admin");
   assert.deepEqual(admin.map(g => g.heading), ["Overview", "Communities", "People", "Contracts and billing", "Setup", "Data"]);
@@ -43,9 +47,9 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
 
 test("only working approved plus actions exist", async () => {
   const { plusActionsFor } = await load("nav.ts");
-  assert.deepEqual(plusActionsFor("admin").map(a => [a.label, a.href]), [
-    ["Create user", "/web/admin/users?action=create_user"],
-    ["New community", "/web/admin/communities?action=new_community"],
+  assert.deepEqual(plusActionsFor("admin").map(a => [a.label, a.href, Boolean(a.app)]), [
+    ["Create user", "/users?add=1", true],
+    ["New community", "/web/admin/communities?action=new_community", false],
   ]);
   assert.deepEqual(plusActionsFor("property_manager").map(a => a.href), ["/web/pm/tasks?action=create_task"]);
   assert.deepEqual(plusActionsFor("hoa_admin").map(a => a.href), ["/web/hoa/requests?action=create_request"]);

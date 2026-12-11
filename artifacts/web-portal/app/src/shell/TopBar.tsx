@@ -1,5 +1,6 @@
 import { forwardRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { roleLabel } from "@workspace/roles";
 import { api, errorMessage } from "../api";
 import { useCommunity } from "../community";
@@ -114,14 +115,21 @@ export const TopBar = forwardRef<HTMLButtonElement, TopBarProps>(function TopBar
               panelLabel="Create"
               buttonContent={<Icon name="plus" />}
             >
-              {() => (
+              {({ close }) => (
                 <>
                   <div className="tb-menu-header">Create</div>
                   {plus.map((a) => (
-                    <a key={a.href} role="menuitem" className="tb-menu-item" href={a.href} data-testid={"link-plus-" + a.label.toLowerCase().replace(/\s+/g, "-")}>
-                      <Icon name={a.icon} size={16} />
-                      <span className="tb-menu-item-label">{a.label}</span>
-                    </a>
+                    a.app ? (
+                      <Link key={a.href} role="menuitem" className="tb-menu-item" href={a.href} onClick={() => close(false)} data-testid={"link-plus-" + a.label.toLowerCase().replace(/\s+/g, "-")}>
+                        <Icon name={a.icon} size={16} />
+                        <span className="tb-menu-item-label">{a.label}</span>
+                      </Link>
+                    ) : (
+                      <a key={a.href} role="menuitem" className="tb-menu-item" href={a.href} data-testid={"link-plus-" + a.label.toLowerCase().replace(/\s+/g, "-")}>
+                        <Icon name={a.icon} size={16} />
+                        <span className="tb-menu-item-label">{a.label}</span>
+                      </a>
+                    )
                   ))}
                 </>
               )}
