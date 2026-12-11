@@ -561,6 +561,10 @@
   gap: 14px;
 }
 
+.vrt-app .usr-drawer-body > * {
+  flex-shrink: 0;
+}
+
 .vrt-app .usr-drawer-foot {
   padding: 14px 20px;
   border-top: 1px solid var(--gray-200);

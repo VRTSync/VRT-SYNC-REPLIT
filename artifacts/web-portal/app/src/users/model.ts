@@ -180,10 +180,11 @@ export function attentionItems(overview: UsersOverview): UsersAttentionItem[] {
   const heldRoles = new Set<string>(active.map((u) => u.role));
   const missingRoles = ROLE_ORDER.filter((r) => !heldRoles.has(r));
   if (missingRoles.length > 0) {
+    const labels = missingRoles.map((r) => roleLabel(r));
     items.push({
       id: "missing-roles",
       kind: "missing_roles",
-      title: `Nobody is a ${joinListOr(missingRoles.map((r) => roleLabel(r)))} yet`,
+      title: `Nobody is ${article(labels[0])} ${joinListOr(labels)} yet`,
       detail: "Add one when that customer is ready.",
       buttonLabel: "Add user",
       action: { kind: "add_user" },
@@ -191,6 +192,10 @@ export function attentionItems(overview: UsersOverview): UsersAttentionItem[] {
   }
 
   return items;
+}
+
+export function article(label: string): "a" | "an" {
+  return /^(?:[aeiou]|hoa\b)/i.test(label.trim()) ? "an" : "a";
 }
 
 const ROLE_RANK = new Map<string, number>(ROLE_ORDER.map((r, i) => [r, i]));

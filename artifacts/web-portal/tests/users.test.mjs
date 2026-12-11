@@ -175,8 +175,41 @@ test("1. attentionItems covers live 8 users, missing roles toggle, and ignores d
 
   const missing = items.find((i) => i.kind === "missing_roles");
   assert.ok(missing);
-  assert.match(missing.title, /Account Manager/);
-  assert.match(missing.title, /Board Member/);
+  assert.equal(missing.title, "Nobody is an Account Manager or Board Member yet");
+
+  // Single missing consonant role: "a Board Member"
+  const onlyBoardMissing = makeLiveOverview();
+  onlyBoardMissing.users.push({
+    ...onlyBoardMissing.users[0],
+    id: "u-am", username: "am@highplains.com", displayName: "Office AM",
+    role: "contractor_manager", companyId: "co-hp", companyName: "High Plains Property Maintenance",
+    properties: [onlyBoardMissing.communities[0]], propertyCount: 1,
+  });
+  assert.equal(
+    model.attentionItems(onlyBoardMissing).find((i) => i.kind === "missing_roles")?.title,
+    "Nobody is a Board Member yet",
+  );
+
+  // Single missing HOA role: "an HOA Admin"
+  const onlyHoaAdminMissing = makeLiveOverview();
+  onlyHoaAdminMissing.users = onlyHoaAdminMissing.users.filter((u) => u.role !== "hoa_admin");
+  onlyHoaAdminMissing.users.push(
+    {
+      ...onlyHoaAdminMissing.users[0],
+      id: "u-am", username: "am@highplains.com", displayName: "Office AM",
+      role: "contractor_manager", companyId: "co-hp", companyName: "High Plains Property Maintenance",
+      properties: [onlyHoaAdminMissing.communities[0]], propertyCount: 1,
+    },
+    {
+      ...onlyHoaAdminMissing.users[0],
+      id: "u-board", username: "board@mira.com", displayName: "Board Member",
+      role: "hoa_member", hoaCommunityId: "c-mira", hoaCommunityName: "Miramonte Ranch",
+    },
+  );
+  assert.equal(
+    model.attentionItems(onlyHoaAdminMissing).find((i) => i.kind === "missing_roles")?.title,
+    "Nobody is an HOA Admin yet",
+  );
 
   // When all 8 roles are present, missing_roles disappears
   const allRolesOv = makeLiveOverview();
