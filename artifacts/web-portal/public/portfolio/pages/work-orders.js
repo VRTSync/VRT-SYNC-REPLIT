@@ -267,9 +267,10 @@
         var photoBadge = t.photoCount > 0
           ? ' · <span class="sr-photos">📷 ' + esc(t.photoCount) + '</span>'
           : '';
-        // Only show Approve button when there is an estimate and the task is not yet
+        // Only show Approve button when the user can edit, there is an estimate, and the task is not yet
         // approved, cancelled, or declined (both cancelled and declined are terminal).
-        var approveBtn = (t.estimateCents != null && !t.approvedAt && !t.cancelledAt && !t.declinedAt)
+        var canEditPortfolio = !window.PortfolioState || window.PortfolioState.canEdit !== false;
+        var approveBtn = (canEditPortfolio && t.estimateCents != null && !t.approvedAt && !t.cancelledAt && !t.declinedAt)
           ? ' <button class="ghost-btn approve-btn" data-task-id="' + esc(t.id) + '" data-task-ref="' + esc(t.ref) + '" data-branch="' + esc(t.branchName) + '" data-title="' + esc(t.title) + '" data-est="' + esc(t.estimateCents) + '" style="font-size:11.5px;padding:4px 12px;">Approve</button>'
           : '';
 
@@ -772,17 +773,21 @@
             }).join('')
           : '<div class="wo-comment-empty">No comments yet.</div>')
       + '</div>'
-      + '<div class="wo-detail-comment-form">'
-      + '<textarea id="wo-detail-comment-input" class="wo-comment-input" placeholder="Add a comment…" rows="2"></textarea>'
-      + '<div id="wo-detail-comment-err" class="wo-inline-err" style="display:none;"></div>'
-      + '<button id="wo-detail-comment-submit" class="cmp-btn" style="margin-top:6px;" disabled>Post Comment</button>'
-      + '</div></div>';
+      + ((!window.PortfolioState || window.PortfolioState.canEdit !== false)
+        ? '<div class="wo-detail-comment-form">'
+          + '<textarea id="wo-detail-comment-input" class="wo-comment-input" placeholder="Add a comment…" rows="2"></textarea>'
+          + '<div id="wo-detail-comment-err" class="wo-inline-err" style="display:none;"></div>'
+          + '<button id="wo-detail-comment-submit" class="cmp-btn" style="margin-top:6px;" disabled>Post Comment</button>'
+          + '</div>'
+        : '')
+      + '</div>';
 
     // ── Action buttons ──
-    var canEdit    = d.origin === 'client' && !d.acknowledgedAt && !d.cancelledAt;
-    var canCancel  = d.origin === 'client' && !d.acknowledgedAt && !d.cancelledAt;
-    var canApprove = d.estimateCents != null && !d.approvedAt && !d.declinedAt && !d.cancelledAt;
-    var canDecline = d.estimateCents != null && !d.approvedAt && !d.declinedAt && !d.cancelledAt;
+    var editable   = !window.PortfolioState || window.PortfolioState.canEdit !== false;
+    var canEdit    = editable && d.origin === 'client' && !d.acknowledgedAt && !d.cancelledAt;
+    var canCancel  = editable && d.origin === 'client' && !d.acknowledgedAt && !d.cancelledAt;
+    var canApprove = editable && d.estimateCents != null && !d.approvedAt && !d.declinedAt && !d.cancelledAt;
+    var canDecline = editable && d.estimateCents != null && !d.approvedAt && !d.declinedAt && !d.cancelledAt;
 
     var actionsHtml = '';
     if (canEdit || canCancel || canApprove || canDecline) {
@@ -1156,10 +1161,11 @@
     // When showing cancelled filter use the open table renderer (shows status chip)
     var showCancelled = _filter === 'cancelled';
 
+    var canEditPortfolio = !window.PortfolioState || window.PortfolioState.canEdit !== false;
     var html  = '<div class="ctx">'
       + '<h1>Work Orders</h1>'
       + '<span class="sub">Open items across all locations</span>'
-      + '<button class="cmp-btn" id="wo-open-modal" style="margin-left:auto;">+ Submit Request</button>'
+      + (canEditPortfolio ? '<button class="cmp-btn" id="wo-open-modal" style="margin-left:auto;">+ Submit Request</button>' : '')
       + '</div>'
       + renderPipeline(pipeline, open, closed, cancelled)
       + renderKpiRow(pipeline, open)
@@ -1169,14 +1175,14 @@
           ? renderOpenTable(filteredCancelled)
           : renderOpenTable(filteredOpen) + renderClosedTable(filteredClosed))
       + renderCallout()
-      + renderSubmitModal();
+      + (canEditPortfolio ? renderSubmitModal() : '');
 
     container.innerHTML = html;
 
     wireFilters(container);
     wireGroupFilter(container);
     wireTableRows(container);
-    wireModal(container);
+    if (canEditPortfolio) wireModal(container);
 
     // Expose refresh function for approve/cancel/decline callbacks
     window._woRefreshPage = function () {

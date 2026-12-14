@@ -13,6 +13,7 @@ import {
   type UsersOverview,
 } from "./model";
 import {
+  COMMERCIAL_ROLES,
   PROPERTY_ASSIGNABLE_ROLES,
   ROLE_META,
   ROLE_ORDER,
@@ -152,7 +153,7 @@ export default function AddUser({
     if (step === "works_for") {
       if (role === "hoa_admin") return Boolean(hoaCommunityId) && !hoaUsage.admin;
       if (role === "hoa_member") return Boolean(hoaCommunityId) && hoaUsage.memberCount < 4;
-      if (role === "client_admin") return Boolean(organizationId);
+      if (role && COMMERCIAL_ROLES.has(role)) return Boolean(organizationId);
       if (role === "contractor_manager") return Boolean(companyId);
       return true;
     }
@@ -192,7 +193,7 @@ export default function AddUser({
         displayName: displayName.trim(),
         role,
         ...(role === "hoa_admin" || role === "hoa_member" ? { hoaCommunityId } : {}),
-        ...(role === "client_admin" ? { organizationId } : {}),
+        ...(COMMERCIAL_ROLES.has(role) ? { organizationId } : {}),
         ...(PROPERTY_ASSIGNABLE_ROLES.has(role) ? { companyId: companyId || null, communityIds } : {}),
         mustChangePassword,
       });
@@ -208,7 +209,7 @@ export default function AddUser({
       const lower = msg.toLowerCase();
       if (lower.includes("email") || lower.includes("username") || lower.includes("password")) {
         setSubmitError({ message: msg, fixStep: "signin", fixLabel: "Back to Sign-in" });
-      } else if (lower.includes("hoa") || lower.includes("company") || lower.includes("organization")) {
+      } else if (lower.includes("hoa") || lower.includes("company") || lower.includes("organization") || lower.includes("commercial")) {
         setSubmitError({ message: msg, fixStep: "works_for", fixLabel: "Back to Works for" });
       } else {
         setSubmitError({ message: msg });
@@ -392,7 +393,7 @@ export default function AddUser({
                                   setCompanyId("");
                                 }
                               }
-                              if (r !== "client_admin") {
+                              if (!COMMERCIAL_ROLES.has(r)) {
                                 setOrganizationId("");
                               }
                             }}
@@ -455,16 +456,16 @@ export default function AddUser({
                 </>
               )}
 
-              {role === "client_admin" && (
+              {COMMERCIAL_ROLES.has(role) && (
                 <label className="usr-field">
-                  <span>Client organization</span>
+                  <span>Commercial client</span>
                   <select
                     className="usr-select"
                     value={organizationId}
                     onChange={(e) => setOrganizationId(e.target.value)}
                     data-testid="select-client-org"
                   >
-                    <option value="">Choose an organization…</option>
+                    <option value="">Choose a commercial client…</option>
                     {overview.organizations.map((o) => (
                       <option key={o.id} value={o.id}>{o.name}</option>
                     ))}
@@ -735,7 +736,7 @@ export default function AddUser({
                 )}
                 {selectedOrg && (
                   <div className="usr-kv">
-                    <span className="usr-kv-k">Organization</span>
+                    <span className="usr-kv-k">Commercial client</span>
                     <span className="usr-kv-v">{selectedOrg.name}</span>
                   </div>
                 )}

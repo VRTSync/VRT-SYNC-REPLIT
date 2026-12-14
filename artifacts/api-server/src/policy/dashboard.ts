@@ -1,5 +1,6 @@
 import type { Actor } from "./actor";
 import { isUnassignedHoa } from "./actor";
+import { isClientRole } from "../auth";
 import { hasFixedInvoiceCompany } from "./billing";
 import { canReadCommunitySchedule } from "./schedule";
 
@@ -20,7 +21,7 @@ export type AppDashboardScope =
 
 /** Map creators and portfolio clients do not have access to the /app dashboard. */
 export function canUseAppDashboard(actor: Actor): boolean {
-  return actor.role !== "map_creator" && actor.role !== "client_admin";
+  return actor.role !== "map_creator" && !isClientRole(actor.role);
 }
 
 /** HOA roles see a late counted service only after a 7-day grace period; all others see it immediately. */

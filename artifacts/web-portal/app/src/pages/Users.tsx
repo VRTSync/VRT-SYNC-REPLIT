@@ -214,7 +214,7 @@ export default function UsersPage() {
             <div className="usr-band-tags">
               <Tag>{plural(headerStats.people, "person", "people")}</Tag>
               <Tag>{plural(headerStats.companies, "company", "companies")}</Tag>
-              <Tag>{plural(headerStats.orgs, "client organization", "client organizations")}</Tag>
+              <Tag>{plural(headerStats.orgs, "commercial client", "commercial clients")}</Tag>
             </div>
           )
         }
@@ -418,7 +418,7 @@ export default function UsersPage() {
                   </optgroup>
                 )}
                 {overview.organizations.length > 0 && (
-                  <optgroup label="Client organizations">
+                  <optgroup label="Commercial clients">
                     {overview.organizations.map((o) => (
                       <option key={o.id} value={`org:${o.id}`}>{o.name}</option>
                     ))}

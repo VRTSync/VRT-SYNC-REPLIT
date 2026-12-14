@@ -1,5 +1,6 @@
 import type { Actor } from "./actor";
 import { isCommunityMember, isUnassignedHoa } from "./actor";
+import { isClientRole } from "../auth";
 import * as storage from "../storage";
 
 type InvoiceScope = { communityId: string; contractorCompanyId: string | null };
@@ -27,7 +28,7 @@ export async function invoiceListPlan(actor: Actor, {
   if ((actor.role === "hoa_admin" || actor.role === "hoa_member") && actor.hoaCommunityId) {
     return { kind: "community", communityId: actor.hoaCommunityId };
   }
-  if (actor.role === "client_admin") {
+  if (isClientRole(actor.role)) {
     const orgId = actor.organizationId;
     if (!orgId) return { kind: "no_organization" };
     // The original route relies on enforceOrgScoping for a selected branch.
@@ -42,7 +43,7 @@ export async function invoiceReadAccess(actor: Actor, invoice: InvoiceScope): Pr
   if (isUnassignedHoa(actor)) return "denied";
   if (!canRequestInvoice(actor)) return "denied";
   if (hasFixedInvoiceCompany(actor)) return await managerCanWriteInvoice(actor, invoice) ? "ok" : "denied";
-  if (actor.role === "client_admin") {
+  if (isClientRole(actor.role)) {
     const orgId = actor.organizationId;
     if (!orgId) return "no_organization";
     const community = await storage.getCommunityById(invoice.communityId);

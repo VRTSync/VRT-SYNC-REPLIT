@@ -185,12 +185,12 @@ describe("service schedule permission compatibility", () => {
 
 describe("user and company permission compatibility", () => {
   const roles = ["admin", "property_manager", "contractor", "contractor_manager",
-    "map_creator", "hoa_admin", "hoa_member", "client_admin"] as const;
+    "map_creator", "hoa_admin", "hoa_member", "client_admin", "commercial_viewer"] as const;
   const unrestricted = roles.map(() => "ok");
   const pmAssignments = ["pm_role_only", "pm_role_only", "pm_role_only", "pm_role_only",
-    "pm_role_only", "ok", "ok", "pm_role_only"];
+    "pm_role_only", "ok", "ok", "pm_role_only", "pm_role_only"];
   const hoaAssignments = ["hoa_role_only", "hoa_role_only", "hoa_role_only", "hoa_role_only",
-    "hoa_role_only", "hoa_role_only", "ok", "hoa_role_only"];
+    "hoa_role_only", "hoa_role_only", "ok", "hoa_role_only", "hoa_role_only"];
   // Community columns: member, outside, null, empty string.
   // Missing/empty list queries are tested separately from portal list policy.
   const table: {
@@ -232,14 +232,14 @@ describe("user and company permission compatibility", () => {
       users: Array(4).fill("other_community"),
       portalList: Array(4).fill("other_community"),
       targets: Array(4).fill("not_in_community"), memberTargetsOnly: true,
-      assign: Array(8).fill("hoa_role_only"), createScope: Array(4).fill("other_community") },
+      assign: Array(9).fill("hoa_role_only"), createScope: Array(4).fill("other_community") },
     { name: "HOA admin unassigned empty", person: actor("hoa_admin", { hoaCommunityId: "" }),
       status: true, portal: true, contractors: Array(4).fill("denied"),
       users: Array(4).fill("other_community"),
       portalList: Array(4).fill("other_community"),
       targets: Array(4).fill("not_in_community"), memberTargetsOnly: true,
-      assign: Array(8).fill("hoa_role_only"), createScope: Array(4).fill("other_community") },
-    ...(["hoa_member", "contractor", "contractor_manager", "map_creator", "client_admin"] as const).map(role => ({
+      assign: Array(9).fill("hoa_role_only"), createScope: Array(4).fill("other_community") },
+    ...(["hoa_member", "contractor", "contractor_manager", "map_creator", "client_admin", "commercial_viewer"] as const).map(role => ({
       name: role, person: actor(role, { hoaCommunityId: "member-community" }), member: true,
       status: false, portal: false, contractors: Array(4).fill("denied"),
       users: Array(4).fill("not_authorized"), portalList: Array(4).fill("not_authorized"),

@@ -1,4 +1,20 @@
 import { isCommunityMember, isUnassignedHoa, type Actor } from "./actor";
+import { isClientRole } from "../auth";
+
+export function commercialRoleChangeError(
+  target: { role: string } | null | undefined,
+  nextRole: string,
+): string | null {
+  const fromCommercial = isClientRole(target?.role || "");
+  const toCommercial = isClientRole(nextRole);
+  if (toCommercial && !fromCommercial) {
+    return "Add commercial people from Add user so they get a commercial client.";
+  }
+  if (fromCommercial && !toCommercial) {
+    return "Commercial people can only switch between Commercial Manager and Commercial Viewer.";
+  }
+  return null;
+}
 
 export async function contractorListAccess(
   actor: Actor, communityId?: string,

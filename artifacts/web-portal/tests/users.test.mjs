@@ -186,16 +186,23 @@ test("1. attentionItems covers live 8 users, missing roles toggle, and ignores d
 
   const missing = items.find((i) => i.kind === "missing_roles");
   assert.ok(missing);
-  assert.equal(missing.title, "Nobody is an Account Manager or Board Member yet");
+  assert.equal(missing.title, "Nobody is an Account Manager, Board Member or Commercial Viewer yet");
 
   // Single missing consonant role: "a Board Member"
   const onlyBoardMissing = makeLiveOverview();
-  onlyBoardMissing.users.push({
-    ...onlyBoardMissing.users[0],
-    id: "u-am", username: "am@highplains.com", displayName: "Office AM",
-    role: "contractor_manager", companyId: "co-hp", companyName: "High Plains Property Maintenance",
-    properties: [onlyBoardMissing.communities[0]], propertyCount: 1,
-  });
+  onlyBoardMissing.users.push(
+    {
+      ...onlyBoardMissing.users[0],
+      id: "u-am", username: "am@highplains.com", displayName: "Office AM",
+      role: "contractor_manager", companyId: "co-hp", companyName: "High Plains Property Maintenance",
+      properties: [onlyBoardMissing.communities[0]], propertyCount: 1,
+    },
+    {
+      ...onlyBoardMissing.users[0],
+      id: "u-cv", username: "viewer@pnc.com", displayName: "PNC Viewer",
+      role: "commercial_viewer", organizationId: "org-pnc", organizationName: "PNC Bank",
+    },
+  );
   assert.equal(
     model.attentionItems(onlyBoardMissing).find((i) => i.kind === "missing_roles")?.title,
     "Nobody is a Board Member yet",
@@ -216,13 +223,18 @@ test("1. attentionItems covers live 8 users, missing roles toggle, and ignores d
       id: "u-board", username: "board@mira.com", displayName: "Board Member",
       role: "hoa_member", hoaCommunityId: "c-mira", hoaCommunityName: "Miramonte Ranch",
     },
+    {
+      ...onlyHoaAdminMissing.users[0],
+      id: "u-cv", username: "viewer@pnc.com", displayName: "PNC Viewer",
+      role: "commercial_viewer", organizationId: "org-pnc", organizationName: "PNC Bank",
+    },
   );
   assert.equal(
     model.attentionItems(onlyHoaAdminMissing).find((i) => i.kind === "missing_roles")?.title,
     "Nobody is an HOA Admin yet",
   );
 
-  // When all 8 roles are present, missing_roles disappears
+  // When all 9 roles are present, missing_roles disappears
   const allRolesOv = makeLiveOverview();
   allRolesOv.users.push(
     {
@@ -236,9 +248,15 @@ test("1. attentionItems covers live 8 users, missing roles toggle, and ignores d
       id: "u-board", username: "board@mira.com", displayName: "Board Member",
       role: "hoa_member", hoaCommunityId: "c-mira", hoaCommunityName: "Miramonte Ranch",
     },
+    {
+      ...allRolesOv.users[0],
+      id: "u-cv", username: "pncviewer", displayName: "PNC Viewer", hasEmail: false,
+      role: "commercial_viewer", organizationId: "org-pnc", organizationName: "PNC Bank",
+    },
   );
   const fullItems = model.attentionItems(allRolesOv);
   assert.equal(fullItems.find((i) => i.kind === "missing_roles"), undefined);
+  assert.ok(fullItems.some((i) => i.kind === "shared_login" && i.detail.includes('"pncviewer"')));
 
   // Deactivated users are ignored
   const deactOv = makeLiveOverview();
@@ -273,12 +291,15 @@ test("2. filterUsers handles role, company, organization, property, status, sear
   assert.equal(model.filterUsers(ov.users, { ...model.DEFAULT_FILTERS, noEmailOnly: true }).length, 4);
 });
 
-test("3. allowedRoleTargets excludes current role, client_admin, and returns empty for self", () => {
+test("3. allowedRoleTargets restricts commercial roles to each other, excludes commercial for others, and returns empty for self", () => {
   assert.deepEqual(model.allowedRoleTargets({ id: "u1", role: "admin" }, "u1"), []);
   const targets = model.allowedRoleTargets({ id: "u2", role: "contractor" }, "u1");
   assert.ok(!targets.includes("contractor"));
   assert.ok(!targets.includes("client_admin"));
+  assert.ok(!targets.includes("commercial_viewer"));
   assert.equal(targets.length, 6);
+  assert.deepEqual(model.allowedRoleTargets({ id: "u3", role: "client_admin" }, "u1"), ["commercial_viewer"]);
+  assert.deepEqual(model.allowedRoleTargets({ id: "u4", role: "commercial_viewer" }, "u1"), ["client_admin"]);
 });
 
 test("4. generatePassword produces 100 unique passwords >= 12 chars matching word-word-word-NNN", () => {
@@ -298,6 +319,7 @@ test("5. propertiesLabel matches every role kind", () => {
   assert.deepEqual(model.propertiesLabel(ov.users[1]), { primary: "All properties", secondary: "Automatic for this role" });
   assert.deepEqual(model.propertiesLabel(ov.users[4]), { primary: "Miramonte Ranch" });
   assert.deepEqual(model.propertiesLabel(ov.users[5]), { primary: "PNC Bank locations" });
+  assert.deepEqual(model.propertiesLabel({ ...ov.users[5], role: "commercial_viewer" }), { primary: "PNC Bank locations" });
   assert.deepEqual(model.propertiesLabel(ov.users[3]), { primary: "None yet", secondary: "Can't see anything", amber: true });
   assert.deepEqual(model.propertiesLabel(ov.users[7]), { primary: "Miramonte Ranch" });
   assert.deepEqual(model.propertiesLabel(ov.users[2]), { primary: "2 properties", secondary: "Miramonte Ranch, Huntington Trails" });
@@ -324,6 +346,19 @@ test("6 & 7. /web/admin/users redirects to /app/users (?action=create_user -> ?a
   });
   assert.equal(other.status, 200);
   assert.match(await other.text(), /admin-shell/);
+
+  const viewerApp = await fetch(base + "/app", {
+    redirect: "manual",
+    headers: { "x-fixture-user": "commercial_viewer" },
+  });
+  assert.equal(viewerApp.status, 302);
+  assert.equal(viewerApp.headers.get("location"), "/web/portfolio/dashboard");
+
+  const viewerPortfolio = await fetch(base + "/web/portfolio/dashboard", {
+    redirect: "manual",
+    headers: { "x-fixture-user": "commercial_viewer" },
+  });
+  assert.equal(viewerPortfolio.status, 200);
 });
 
 test("8. companyStats covers High Plains (1 person, 14 properties), PNC Bank (1 person, null), and deactivated-only company (0 people)", () => {
@@ -405,9 +440,13 @@ test("9. listCompaniesAndOrgs sorts contractors -> management companies -> clien
   assert.deepEqual(orgsOnly.map((x) => x.id), ["o1", "o2"]);
 });
 
-test("10. CAPABILITIES matches the 4b capability table snapshot", () => {
+test("10. CAPABILITIES matches the U2 capability table snapshot", () => {
   assert.deepEqual(roles.CAPABILITIES, [
     { label: "Sees every property", values: { admin: true, map_creator: true } },
+    {
+      label: "Sees commercial locations",
+      values: { admin: true, client_admin: "Their own", commercial_viewer: "Their own" },
+    },
     {
       label: "Sees contract prices",
       values: {
@@ -439,7 +478,7 @@ test("10. CAPABILITIES matches the 4b capability table snapshot", () => {
       values: { admin: "Everyone", property_manager: "HOA people", hoa_admin: "Their board" },
     },
     { label: "Draws maps and assets", values: { admin: true, map_creator: true } },
-    { label: "Read-only", values: { hoa_member: true } },
+    { label: "Read-only", values: { hoa_member: true, commercial_viewer: true } },
   ]);
 });
 

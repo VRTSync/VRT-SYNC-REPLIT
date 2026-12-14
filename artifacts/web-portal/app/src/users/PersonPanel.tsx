@@ -16,7 +16,7 @@ import {
   type OverviewUser,
   type UsersOverview,
 } from "./model";
-import { PROPERTY_ASSIGNABLE_ROLES, ROLE_META, roleColorVar, type UserRoleKey } from "./roles";
+import { COMMERCIAL_ROLES, PROPERTY_ASSIGNABLE_ROLES, ROLE_META, roleColorVar, type UserRoleKey } from "./roles";
 import {
   usePatchUser,
   useReplaceUserCommunities,
@@ -506,9 +506,9 @@ export default function PersonPanel({
                 </div>
               )}
 
-              {user.role === "client_admin" && (
+              {COMMERCIAL_ROLES.has(user.role) && (
                 <div className="usr-kv">
-                  <span className="usr-kv-k">Organization</span>
+                  <span className="usr-kv-k">Commercial client</span>
                   <span className="usr-kv-v">{user.organizationName ?? "—"}</span>
                 </div>
               )}
@@ -546,11 +546,11 @@ export default function PersonPanel({
               </div>
             )}
 
-            {user.role === "client_admin" && (
+            {COMMERCIAL_ROLES.has(user.role) && (
               <p className="usr-muted-p">
-                Clients see their organization's locations. Locations are managed on the{" "}
+                Commercial Managers and Viewers see all of their commercial client's locations. Locations are managed on the{" "}
                 <a href="/web/admin/organizations" className="usr-inline-link">
-                  Client Organizations
+                  Commercial Clients
                 </a>{" "}
                 page.
               </p>

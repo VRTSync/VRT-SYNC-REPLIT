@@ -204,6 +204,13 @@
       "when": 1797007100000,
       "tag": "0028_user_must_change_password",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797287000000,
+      "tag": "0029_commercial_viewer_role",
+      "breakpoints": true
     }
   ]
 }

@@ -96,6 +96,10 @@ export function isMapCreatorRole(role: string): boolean {
 }
 
 export function isClientRole(role: string): boolean {
+  return role === 'client_admin' || role === 'commercial_viewer';
+}
+
+export function isClientEditor(role: string): boolean {
   return role === 'client_admin';
 }
 
@@ -237,7 +241,7 @@ export function requireAdminOrMapCreator(req: Request, res: Response, next: Next
 }
 
 /**
- * requireClientOrAdmin — passes for admin OR client_admin roles.
+ * requireClientOrAdmin — passes for admin OR any commercial client role (manager or viewer).
  * Uses the current user loaded before routing.
  */
 export async function requireClientOrAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -247,6 +251,34 @@ export async function requireClientOrAdmin(req: Request, res: Response, next: Ne
   }
   if (req.currentUser.role !== "admin" && !isClientRole(req.currentUser.role)) {
     res.status(403).json({ message: "Client admin or admin access required" });
+    return;
+  }
+  next();
+}
+
+/**
+ * requireClientEditorOrAdmin — passes for admin OR Commercial Manager (client_admin),
+ * refusing Commercial Viewers and any other role with 403.
+ */
+export async function requireClientEditorOrAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
+  if (!req.currentUser) {
+    res.status(401).json({ message: "Not authenticated" });
+    return;
+  }
+  if (req.currentUser.role !== "admin" && !isClientEditor(req.currentUser.role)) {
+    res.status(403).json({ message: "Commercial Viewers can view only." });
+    return;
+  }
+  next();
+}
+
+/**
+ * refuseCommercialViewer — blocks Commercial Viewers from shared non-portfolio write routes
+ * (such as object upload/delete/confirm) while leaving other roles untouched.
+ */
+export function refuseCommercialViewer(req: Request, res: Response, next: NextFunction): void {
+  if (req.currentUser?.role === "commercial_viewer") {
+    res.status(403).json({ message: "Commercial Viewers can view only." });
     return;
   }
   next();

@@ -66,6 +66,13 @@ export function registerUserRoutes(app: Express): void {
         }
       }
       const targetUser = await storage.getUserById(req.params.id as string);
+      if (!targetUser) {
+        return void res.status(404).json({ error: "User not found" });
+      }
+      const commercialError = policy.commercialRoleChangeError(targetUser, role);
+      if (commercialError) {
+        return void res.status(400).json({ error: commercialError });
+      }
       const effectiveCompanyId = companyId === undefined && isContractorSide(targetUser?.role || "") && isContractorSide(role)
         ? targetUser?.companyId : companyId;
       const companyError = companyId === undefined && role !== "contractor_manager" ? null : await companySelectionError(role, effectiveCompanyId);
@@ -122,10 +129,10 @@ export function registerUserRoutes(app: Express): void {
         }
       }
       if (isClientRole(role) && !organizationId) {
-        return void res.status(400).json({ error: "client_admin role requires an organizationId" });
+        return void res.status(400).json({ error: "Commercial roles require a commercial client" });
       }
       if (!isClientRole(role) && organizationId) {
-        return void res.status(400).json({ error: "organizationId is only valid for client_admin role" });
+        return void res.status(400).json({ error: "Commercial client is only valid for commercial roles" });
       }
       let validatedCommunityIds: string[] | undefined;
       if (communityIds !== undefined) {

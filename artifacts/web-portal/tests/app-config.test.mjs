@@ -23,7 +23,7 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     hoa_member: ["Dashboard", "Schedule", "Requests", "Map", "Invoices", "Documents", "Reports", "Contacts"],
     contractor_manager: ["Dashboard", "Schedule", "Tasks", "Map"],
     contractor: ["Dashboard", "Schedule", "My Tasks", "Map"],
-    admin: ["Dashboard", "Schedule", "Communities", "Client Organizations", "Users", "Contacts", "Contracts", "Invoices", "Reports",
+    admin: ["Dashboard", "Schedule", "Communities", "Commercial Clients", "Users", "Contacts", "Contracts", "Invoices", "Reports",
       "Templates", "Asset Types", "Xeriscape Planner", "Data Import", "Exports"],
   };
   for (const [role, labels] of Object.entries(expected)) {

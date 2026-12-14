@@ -47,7 +47,7 @@ export async function policyFixture(overrides: Record<string, any> = {}) {
               export const requireAdmin = requireAuth;
               export const requireAdminOrMapCreator = requireAuth;
               export const isHoaRole = role => role === "hoa_admin" || role === "hoa_member";
-              export const isClientRole = role => role === "client_admin";
+              export const isClientRole = role => role === "client_admin" || role === "commercial_viewer";
               export const isContractorSide = role => role === "contractor" || role === "contractor_manager";
             ` : path === "objectStorage" ? `
               export class ObjectStorageService {

@@ -922,10 +922,11 @@
         // Approved items are still "open" (not yet completed) so they appear here,
         // but without action buttons — matching the Locations open-WO definition.
         // Decline is only available when an estimate is present (endpoint enforces this).
-        var actionsHtml;
+        var canEditPortfolio = !window.PortfolioState || window.PortfolioState.canEdit !== false;
+        var actionsHtml = '';
         if (isApproved) {
           actionsHtml = '<span class="summ-wo-approved-badge">Approved</span>';
-        } else {
+        } else if (canEditPortfolio) {
           actionsHtml = '<div class="summ-wo-actions">'
             + '<button class="summ-wo-btn summ-wo-approve" data-wo-id="' + esc(wo.id) + '">Approve</button>'
             + (hasEstimate
@@ -1077,8 +1078,9 @@
     });
     var openItemsHtml = '';
     if (tabWOs.length > 0) {
+      var canEditPortfolio = !window.PortfolioState || window.PortfolioState.canEdit !== false;
       var cards = tabWOs.map(function (wo) {
-        var canApprove = wo.estimateCents != null && !wo.approvedAt;
+        var canApprove = canEditPortfolio && wo.estimateCents != null && !wo.approvedAt;
         var approveBtn = canApprove
           ? '<button class="oi-btn oi-btn--approve" data-task-id="' + esc(wo.id) + '"'
             + ' data-task-title="' + esc(wo.title) + '"'

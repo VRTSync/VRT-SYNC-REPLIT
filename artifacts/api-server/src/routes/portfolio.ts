@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
-import { requireClient, requireClientOrAdmin } from "../auth";
+import { requireClient, requireClientOrAdmin, requireClientEditorOrAdmin } from "../auth";
 import * as storage from "../storage";
 import {
   resolvePortfolioOrg, clientPortfolioOrg, orgOwnsCommunity,
@@ -234,7 +234,7 @@ export function registerPortfolioRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/portfolio/water-savings/scenarios", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.post("/api/portfolio/water-savings/scenarios", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     try {
       const resolved = resolvePortfolioOrg(req);
       if (!resolved.orgId) return void res.status((resolved as any).status).json({ error: (resolved as any).error });
@@ -265,7 +265,7 @@ export function registerPortfolioRoutes(app: Express): void {
     }
   }));
 
-  app.patch("/api/portfolio/water-savings/scenarios/:scenarioId", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.patch("/api/portfolio/water-savings/scenarios/:scenarioId", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     try {
       const resolved = resolvePortfolioOrg(req);
       if (!resolved.orgId) return void res.status((resolved as any).status).json({ error: (resolved as any).error });
@@ -297,7 +297,7 @@ export function registerPortfolioRoutes(app: Express): void {
     }
   }));
 
-  app.delete("/api/portfolio/water-savings/scenarios/:scenarioId", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.delete("/api/portfolio/water-savings/scenarios/:scenarioId", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     try {
       const resolved = resolvePortfolioOrg(req);
       if (!resolved.orgId) return void res.status((resolved as any).status).json({ error: (resolved as any).error });
@@ -481,7 +481,7 @@ export function registerPortfolioRoutes(app: Express): void {
   // caller's org (via resolvePortfolioOrg) and verify group/set ownership
   // before acting.  The admin routes at 6936-7119 are untouched.
 
-  app.post("/api/portfolio/groups", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.post("/api/portfolio/groups", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     try {
       const resolved = resolvePortfolioOrg(req);
       if (!resolved.orgId) return void res.status((resolved as any).status).json({ error: (resolved as any).error });
@@ -511,7 +511,7 @@ export function registerPortfolioRoutes(app: Express): void {
     }
   }));
 
-  app.patch("/api/portfolio/groups/:groupId", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.patch("/api/portfolio/groups/:groupId", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const groupId = req.params.groupId as string;
     try {
       const resolved = resolvePortfolioOrg(req);
@@ -544,7 +544,7 @@ export function registerPortfolioRoutes(app: Express): void {
     }
   }));
 
-  app.delete("/api/portfolio/groups/:groupId", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.delete("/api/portfolio/groups/:groupId", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const groupId = req.params.groupId as string;
     try {
       const resolved = resolvePortfolioOrg(req);
@@ -562,7 +562,7 @@ export function registerPortfolioRoutes(app: Express): void {
     }
   }));
 
-  app.put("/api/portfolio/groups/:groupId/members", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.put("/api/portfolio/groups/:groupId/members", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const groupId = req.params.groupId as string;
     try {
       const resolved = resolvePortfolioOrg(req);
@@ -594,7 +594,7 @@ export function registerPortfolioRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/portfolio/group-sets", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.post("/api/portfolio/group-sets", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     try {
       const resolved = resolvePortfolioOrg(req);
       if (!resolved.orgId) return void res.status((resolved as any).status).json({ error: (resolved as any).error });
@@ -614,7 +614,7 @@ export function registerPortfolioRoutes(app: Express): void {
     }
   }));
 
-  app.patch("/api/portfolio/group-sets/:setId", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.patch("/api/portfolio/group-sets/:setId", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const setId = req.params.setId as string;
     try {
       const resolved = resolvePortfolioOrg(req);
@@ -644,7 +644,7 @@ export function registerPortfolioRoutes(app: Express): void {
     }
   }));
 
-  app.delete("/api/portfolio/group-sets/:setId", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.delete("/api/portfolio/group-sets/:setId", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const setId = req.params.setId as string;
     try {
       const resolved = resolvePortfolioOrg(req);

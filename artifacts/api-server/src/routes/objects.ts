@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from "express";
-import { requireAuth } from "../auth";
+import { requireAuth, refuseCommercialViewer } from "../auth";
 import { ObjectStorageService, ObjectNotFoundError, ObjectForbiddenError } from "../objectStorage";
 import { ObjectPermission, buildCommunityAclPolicy, getObjectAclPolicy } from "../objectAcl";
 import * as storage from "../storage";
@@ -48,7 +48,7 @@ export function registerObjectRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/objects/upload", requireAuth, route(async (_req: Request, res: Response) => {
+  app.post("/api/objects/upload", requireAuth, refuseCommercialViewer, route(async (_req: Request, res: Response) => {
     const objectStorageService = new ObjectStorageService();
     try {
       const uploadURL = await objectStorageService.getObjectEntityUploadURL();
@@ -64,7 +64,7 @@ export function registerObjectRoutes(app: Express): void {
   // (i.e. have not yet been transferred to a community) are eligible.
   // Intended for client-side cleanup of confirmed-but-unattached upload objects
   // when a subsequent PATCH or attach call fails.
-  app.delete("/api/objects", requireAuth, route(async (req: Request, res: Response) => {
+  app.delete("/api/objects", requireAuth, refuseCommercialViewer, route(async (req: Request, res: Response) => {
     try {
       const { objectPaths } = req.body as { objectPaths?: unknown };
       if (!Array.isArray(objectPaths) || objectPaths.length === 0) {
@@ -110,7 +110,7 @@ export function registerObjectRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/objects/confirm", requireAuth, route(async (req: Request, res: Response) => {
+  app.post("/api/objects/confirm", requireAuth, refuseCommercialViewer, route(async (req: Request, res: Response) => {
     const { uploadURL, communityId } = req.body;
     if (!uploadURL) {
       return void res.status(400).json({ error: "uploadURL is required" });

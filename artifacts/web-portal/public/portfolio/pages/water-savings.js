@@ -518,9 +518,15 @@
       + '<div class="ws-summary-grid">'
         + '<section class="panel ws-scenario-panel"><div class="panel-head"><h2>Scenario controls</h2></div><div class="ws-panel-body">'
           + '<label>Saved scenario<select id="ws-scenario-select">' + scenarioOptions + '</select></label>'
-          + '<label>Scenario name<input id="ws-name" value="' + esc(state.name) + '" maxlength="120"></label>'
+          + ((!window.PortfolioState || window.PortfolioState.canEdit !== false)
+            ? '<label>Scenario name<input id="ws-name" value="' + esc(state.name) + '" maxlength="120"></label>'
+            : '')
           + '<label>Annual budget<input id="ws-budget" type="number" min="0" step="1000" placeholder="No budget limit" value="' + esc(state.annualBudget == null ? '' : state.annualBudget) + '"></label>'
-          + '<div class="ws-button-row"><button class="ws-primary" id="ws-save">Save scenario</button><button id="ws-new">New scenario</button><button id="ws-clear">Clear overrides</button></div>'
+          + '<div class="ws-button-row">'
+            + ((!window.PortfolioState || window.PortfolioState.canEdit !== false)
+              ? '<button class="ws-primary" id="ws-save">Save scenario</button><button id="ws-new">New scenario</button>'
+              : '')
+            + '<button id="ws-clear">Clear overrides</button></div>'
         + '</div></section>'
         + '<section class="panel ws-assumptions"><div class="panel-head"><h2>Shared savings assumptions</h2></div><div class="ws-panel-body ws-assumption-grid">'
           + '<label>Conversion cost / ft²<input data-assumption="costPerSf" type="number" min="0" step=".01" value="' + esc(a.costPerSf) + '"></label>'
@@ -553,7 +559,8 @@
       card.addEventListener('click', function () { store.setTier(card.getAttribute('data-tier')); });
     });
     container.querySelector('#ws-budget').addEventListener('change', function (event) { store.setBudget(event.target.value); });
-    container.querySelector('#ws-name').addEventListener('change', function (event) { store.setName(event.target.value); });
+    var nameInput = container.querySelector('#ws-name');
+    if (nameInput) nameInput.addEventListener('change', function (event) { store.setName(event.target.value); });
     container.querySelectorAll('[data-assumption]').forEach(function (input) {
       input.addEventListener('change', function () {
         var assumptions = Object.assign({}, state.assumptions);
@@ -565,9 +572,11 @@
       var selected = scenarios.find(function (scenario) { return scenario.id === event.target.value; });
       if (selected) store.hydrate(selected);
     });
-    container.querySelector('#ws-new').addEventListener('click', function () { store.reset(); });
+    var newBtn = container.querySelector('#ws-new');
+    if (newBtn) newBtn.addEventListener('click', function () { store.reset(); });
     container.querySelector('#ws-clear').addEventListener('click', function () { store.clearPins(); });
-    container.querySelector('#ws-save').addEventListener('click', function () {
+    var saveBtn = container.querySelector('#ws-save');
+    if (saveBtn) saveBtn.addEventListener('click', function () {
       store.save(orgSuffix()).then(function () {
         return apiFetch('/api/portfolio/water-savings/scenarios' + orgSuffix());
       }).then(function (items) {

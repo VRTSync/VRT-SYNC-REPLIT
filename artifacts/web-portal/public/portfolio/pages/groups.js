@@ -139,10 +139,15 @@
       + '</div>';
   }
 
+  function _canEdit() {
+    return !window.PortfolioState || window.PortfolioState.canEdit !== false;
+  }
+
   // ── Group cards row (per set) ─────────────────────────────────────────────
   function renderGroupCards(set) {
     var groups = (set && set.groups) || [];
     var setId = set ? set.id : null;
+    var editable = _canEdit();
 
     var cards = groups.map(function (g, idx) {
       var c = groupColor(g, idx);
@@ -151,10 +156,12 @@
       var photoPct = g.photoProofPct != null ? Number(g.photoProofPct) : null;
 
       return '<div class="gcard" style="border-top-color:' + esc(c) + ';" data-group-id="' + esc(g.id) + '">'
-        + '<div class="gc-actions">'
-          + '<button class="gc-icon-btn" data-action="edit-group" data-group-id="' + esc(g.id) + '" title="Edit group">✏</button>'
-          + '<button class="gc-icon-btn gc-icon-del" data-action="delete-group" data-group-id="' + esc(g.id) + '" title="Delete group">✕</button>'
-        + '</div>'
+        + (editable
+          ? '<div class="gc-actions">'
+            + '<button class="gc-icon-btn" data-action="edit-group" data-group-id="' + esc(g.id) + '" title="Edit group">✏</button>'
+            + '<button class="gc-icon-btn gc-icon-del" data-action="delete-group" data-group-id="' + esc(g.id) + '" title="Delete group">✕</button>'
+            + '</div>'
+          : '')
         + '<div class="gc-name">' + esc(g.name) + '</div>'
         + '<div class="gc-sub">' + esc(branches) + ' ' + (branches === 1 ? 'location' : 'locations') + '</div>'
         + '<div class="gc-stats">'
@@ -166,7 +173,7 @@
     }).join('');
 
     // "+ New group" card — only for named sets (not the synthetic Unassigned bucket)
-    if (setId !== null) {
+    if (editable && setId !== null) {
       cards += '<div class="gcard add" data-action="new-group" data-set-id="' + esc(setId) + '" style="cursor:pointer;">+ New group</div>';
     }
 
@@ -179,9 +186,10 @@
     var accent = PANEL_ACCENTS[idx % PANEL_ACCENTS.length];
     var isUnassigned = set.id === null;
 
+    var editable = _canEdit();
     var rows;
     if (groups.length === 0) {
-      rows = '<tr class="pf-empty-row"><td colspan="9">No groups in this set yet.</td></tr>';
+      rows = '<tr class="pf-empty-row"><td colspan="' + (editable ? 9 : 8) + '">No groups in this set yet.</td></tr>';
     } else {
       rows = groups.map(function (g, gIdx) {
         var codes = (Array.isArray(g.branchIds) ? g.branchIds : [])
@@ -197,17 +205,19 @@
           + '<td class="num">' + esc(svcs) + '</td>'
           + '<td class="num">' + esc(Number(g.openItems || 0)) + '</td>'
           + '<td class="num">' + (g.photoProofPct != null ? esc(Number(g.photoProofPct)) + '%' : '—') + '</td>'
-          + '<td class="num gs-row-actions">'
-            + '<button class="gc-icon-btn" data-action="edit-group" data-group-id="' + esc(g.id) + '" title="Edit">✏</button>'
-            + ' <button class="gc-icon-btn gc-icon-del" data-action="delete-group" data-group-id="' + esc(g.id) + '" title="Delete">✕</button>'
-            + ' <button class="gc-icon-btn gc-icon-assign" data-action="assign-members" data-group-id="' + esc(g.id) + '" title="Assign locations">⊕</button>'
-          + '</td>'
+          + (editable
+            ? '<td class="num gs-row-actions">'
+              + '<button class="gc-icon-btn" data-action="edit-group" data-group-id="' + esc(g.id) + '" title="Edit">✏</button>'
+              + ' <button class="gc-icon-btn gc-icon-del" data-action="delete-group" data-group-id="' + esc(g.id) + '" title="Delete">✕</button>'
+              + ' <button class="gc-icon-btn gc-icon-assign" data-action="assign-members" data-group-id="' + esc(g.id) + '" title="Assign locations">⊕</button>'
+              + '</td>'
+            : '')
           + '</tr>';
       }).join('');
     }
 
     var headActions = '';
-    if (!isUnassigned) {
+    if (editable && !isUnassigned) {
       headActions = '<div class="gs-head-actions">'
         + '<button class="gs-action-btn" data-action="new-group" data-set-id="' + esc(set.id) + '">+ Group</button>'
         + '<button class="gs-action-btn" data-action="edit-set" data-set-id="' + esc(set.id) + '" title="Rename set">✏</button>'
@@ -225,7 +235,7 @@
         + '<th>Group</th><th>Locations</th>'
         + '<th class="num">Assets</th><th class="num">Zones</th><th class="num">Trees</th>'
         + '<th class="num">Services</th><th class="num">Open</th><th class="num">Photo Rate</th>'
-        + '<th class="num">Actions</th>'
+        + (editable ? '<th class="num">Actions</th>' : '')
       + '</tr></thead><tbody>' + rows + '</tbody></table>'
       + '</div>';
   }
@@ -255,18 +265,21 @@
     var namedSets = sets.filter(function (s) { return s.id !== null; });
     var unassignedSet = sets.find(function (s) { return s.id === null; });
 
+    var editable = _canEdit();
     var html = '<div class="ctx">'
       + '<h1>Groups</h1>'
       + '<span class="sub">organize locations the way your business is structured</span>'
-      + '<button class="pf-refresh-btn gs-new-set-btn" data-action="new-set" style="margin-left:auto;">+ New group set</button>'
+      + (editable ? '<button class="pf-refresh-btn gs-new-set-btn" data-action="new-set" style="margin-left:auto;">+ New group set</button>' : '')
       + '</div>'
       + renderAnchorBand(sets);
 
     // Card grids: one per named set
     if (namedSets.length === 0) {
-      html += '<div class="group-grid">'
-        + '<div class="gcard add" data-action="new-set" style="cursor:pointer;min-height:80px;">+ New group set</div>'
-        + '</div>';
+      if (editable) {
+        html += '<div class="group-grid">'
+          + '<div class="gcard add" data-action="new-set" style="cursor:pointer;min-height:80px;">+ New group set</div>'
+          + '</div>';
+      }
     } else {
       namedSets.forEach(function (set) {
         html += '<div class="gs-cards-section">'
@@ -282,7 +295,7 @@
     });
 
     if (sets.length === 0) {
-      html += '<div class="pf-empty">No group sets configured yet. Use "New group set" to get started.</div>';
+      html += '<div class="pf-empty">' + (editable ? 'No group sets configured yet. Use "New group set" to get started.' : 'No group sets configured yet.') + '</div>';
     }
 
     _container.innerHTML = html;

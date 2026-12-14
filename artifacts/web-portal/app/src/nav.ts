@@ -12,7 +12,7 @@ function admin(): NavGroup[] {
     { heading: "Overview", items: [dash, schedule] },
     { heading: "Communities", items: [
       { label: "Communities", icon: "building", href: b + "/communities" },
-      { label: "Client Organizations", icon: "briefcase", href: b + "/organizations" },
+      { label: "Commercial Clients", icon: "briefcase", href: b + "/organizations" },
     ] },
     { heading: "People", items: [
       { label: "Users", icon: "users", href: "/users", app: true },

@@ -230,11 +230,11 @@ export default function CompanyPanel({
             </div>
           </Section>
 
-          {/* Properties or Client Organization link */}
+          {/* Properties or Commercial Client link */}
           {isOrg ? (
             <Section title="Locations" icon="building" tone="navy" data-testid="company-panel-org-note">
               <p className="usr-muted-p">
-                Locations, groups and work orders for {item.name} stay on the Client Organizations page.
+                Locations, groups and work orders for {item.name} stay on the Commercial Clients page.
               </p>
               <div className="usr-mt-sm">
                 <a
@@ -242,7 +242,7 @@ export default function CompanyPanel({
                   className="btn btn-secondary btn-sm"
                   data-testid="link-open-client-org"
                 >
-                  Open Client Organizations
+                  Open Commercial Clients
                 </a>
               </div>
             </Section>

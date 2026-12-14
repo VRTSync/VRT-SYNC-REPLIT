@@ -1,6 +1,6 @@
 export const ROLES = [
   "admin", "property_manager", "hoa_admin", "hoa_member",
-  "contractor_manager", "contractor", "client_admin", "map_creator",
+  "contractor_manager", "contractor", "client_admin", "commercial_viewer", "map_creator",
 ] as const;
 export type Role = typeof ROLES[number];
 
@@ -11,7 +11,8 @@ export const ROLE_LABELS: Record<Role, string> = {
   hoa_member: "Board Member",
   contractor_manager: "Account Manager",
   contractor: "Crew Supervisor",
-  client_admin: "Client",
+  client_admin: "Commercial Manager",
+  commercial_viewer: "Commercial Viewer",
   map_creator: "Map Creator",
 };
 

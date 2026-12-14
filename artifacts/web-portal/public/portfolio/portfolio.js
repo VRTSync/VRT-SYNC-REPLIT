@@ -88,11 +88,18 @@
       orgNameEl.textContent = window.PortfolioState.organization.name || '';
     }
 
-    // Admin preview badge
+    // Admin preview or Commercial Viewer "View only" badge
     var sideNoteEl = document.getElementById('side-note-area');
     if (window.PortfolioState && window.PortfolioState.role === 'admin') {
       if (sideNoteEl) {
         sideNoteEl.innerHTML = '<span class="admin-preview-badge">Admin Preview</span>';
+      }
+    } else if (window.PortfolioState && window.PortfolioState.canEdit === false) {
+      if (sideNoteEl) {
+        sideNoteEl.innerHTML = '<span class="view-only-pill" title="You can view all data here, but cannot make changes">'
+          + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">'
+          + '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'
+          + ' View only</span>';
       }
     } else if (sideNoteEl) {
       sideNoteEl.innerHTML = '';
@@ -131,7 +138,11 @@
       var name = user.displayName || user.username || '';
       if (userDisplay) userDisplay.textContent = name;
       if (userAvatar)  userAvatar.textContent  = name ? name.charAt(0).toUpperCase() : '?';
-      if (userRole)    userRole.textContent     = user.role === 'admin' ? 'Admin (preview)' : 'Client Admin';
+      if (userRole) {
+        userRole.textContent = user.role === 'admin'
+          ? 'Admin (preview)'
+          : ((window.VRT_ROLE_LABELS && window.VRT_ROLE_LABELS[user.role]) || 'Commercial Manager');
+      }
     }
 
     // Make the user block interactive (popup menu)
@@ -377,7 +388,7 @@
         var user = data && data.user;
         var role = user && user.role;
 
-        if (!role || (role !== 'client_admin' && role !== 'admin')) {
+        if (!role || (role !== 'client_admin' && role !== 'commercial_viewer' && role !== 'admin')) {
           window.location.href = '/web/login';
           return;
         }
@@ -401,6 +412,7 @@
                 groupSets:      portfolioData.groupSets    || [],
                 organizationId: orgId,
                 role:           'admin',
+                canEdit:        true,
               };
               renderSidebar(user);
               PortfolioRouter.init();
@@ -417,7 +429,7 @@
               }
             });
         } else {
-          // client_admin → use /api/portfolio/me
+          // client_admin or commercial_viewer → use /api/portfolio/me
           apiFetch('/api/portfolio/me')
             .then(function (portfolioData) {
               window.PortfolioState = {
@@ -425,8 +437,9 @@
                 branches:       portfolioData.branches     || [],
                 groups:         portfolioData.groups       || [],
                 groupSets:      portfolioData.groupSets    || [],
-                organizationId: null, // client_admin: server uses session
-                role:           'client_admin',
+                organizationId: null, // commercial user: server uses session
+                role:           role,
+                canEdit:        role !== 'commercial_viewer',
               };
               renderSidebar(user);
               PortfolioRouter.init();

@@ -7,8 +7,8 @@ AdminRouter.register('organizations', async function(container, params) {
 
   container.innerHTML = `
     <div class="page-header">
-      <h1>Organizations</h1>
-      <button class="btn btn-primary" id="add-org-btn">+ New Organization</button>
+      <h1>Commercial Clients</h1>
+      <button class="btn btn-primary" id="add-org-btn">+ New Commercial Client</button>
     </div>
     <div class="table-container">
       <table>
@@ -45,8 +45,8 @@ AdminRouter.register('organizations', async function(container, params) {
         } catch { /* ignore individual failures */ }
       });
     } catch (err) {
-      showToast('Failed to load organizations', 'error');
-      document.getElementById('orgs-tbody').innerHTML = '<tr><td colspan="5" class="empty-state">Failed to load organizations</td></tr>';
+      showToast('Failed to load commercial clients', 'error');
+      document.getElementById('orgs-tbody').innerHTML = '<tr><td colspan="5" class="empty-state">Failed to load commercial clients</td></tr>';
     }
   }
 
@@ -54,7 +54,7 @@ AdminRouter.register('organizations', async function(container, params) {
     const tbody = document.getElementById('orgs-tbody');
     if (!tbody) return;
     if (allOrgs.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No organizations yet.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No commercial clients yet.</td></tr>';
       return;
     }
     tbody.innerHTML = allOrgs.map(org => `
@@ -84,13 +84,13 @@ AdminRouter.register('organizations', async function(container, params) {
     overlay.innerHTML = `
       <div class="modal">
         <div class="modal-header">
-          <h2>New Organization</h2>
+          <h2>New Commercial Client</h2>
           <button class="modal-close">&times;</button>
         </div>
         <div class="modal-body">
           <div class="form-group">
             <label>Name <span style="color:var(--red)">*</span></label>
-            <input type="text" class="form-input" id="new-org-name" placeholder="Organization name" />
+            <input type="text" class="form-input" id="new-org-name" placeholder="Commercial client name" />
           </div>
           <div class="form-group">
             <label>Kind</label>
@@ -133,7 +133,7 @@ AdminRouter.register('organizations', async function(container, params) {
           method: 'POST',
           body: { name, kind, contactName: contactName || undefined, contactEmail: contactEmail || undefined },
         });
-        showToast('Organization created', 'success');
+        showToast('Commercial client created', 'success');
         close();
         await loadOrgs();
       } catch (err) {

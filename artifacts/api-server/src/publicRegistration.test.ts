@@ -300,7 +300,7 @@ describe("public registration and managed-account regressions (transactional Pos
     for (const role of schema.userRoleEnum.enumValues) {
       const body = registration({
         role, ...(role.startsWith("hoa_") ? { hoaCommunityId: communityId } : {}),
-        ...(role === "client_admin" ? { organizationId } : {}),
+        ...(role === "client_admin" || role === "commercial_viewer" ? { organizationId } : {}),
         ...(role === "contractor_manager" ? { companyId: company.id } : {}),
       });
       const res = await request("/api/admin/users", body, cookie);

@@ -52,9 +52,9 @@ export default function CompaniesTab({ overview, onOpenCompany, onAddCompany }: 
   return (
     <div className="usr-tab-body" data-testid="tab-panel-companies">
       <p className="usr-tab-intro">
-        Contractor companies do the work. Management companies manage HOAs for the board. Client
-        organizations are commercial customers with many locations; their locations stay on the
-        Client Organizations page.
+        Contractor companies do the work. Management companies manage HOAs for the board. Commercial
+        clients are businesses with many locations, like PNC Bank; their locations stay on the
+        Commercial Clients page.
       </p>
 
       <div className="usr-chips-row">
@@ -106,7 +106,7 @@ export default function CompaniesTab({ overview, onOpenCompany, onAddCompany }: 
             data-testid="chip-kind-organization"
           >
             <span className="usr-role-dot" style={{ background: "var(--kind-organization)" }} aria-hidden="true" />
-            <span>Client organizations</span>
+            <span>Commercial clients</span>
             <span className={"usr-chip-count" + (counts.organization === 0 ? " is-zero" : "")}>
               {counts.organization}
             </span>
@@ -127,12 +127,12 @@ export default function CompaniesTab({ overview, onOpenCompany, onAddCompany }: 
         <div className="usr-empty usr-empty--card" data-testid="companies-empty-state">
           {kindFilter === "organization" ? (
             <>
-              <div className="usr-empty-title">No client organizations yet</div>
+              <div className="usr-empty-title">No commercial clients yet</div>
               <div className="usr-empty-sub">
-                Add client organizations on the Client Organizations page.
+                Add commercial clients on the Commercial Clients page.
               </div>
               <a href="/web/admin/organizations" className="btn btn-secondary btn-sm">
-                Open Client Organizations
+                Open Commercial Clients
               </a>
             </>
           ) : (

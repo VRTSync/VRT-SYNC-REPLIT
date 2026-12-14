@@ -40,6 +40,7 @@ export const CLASSIC_DASHBOARD: Record<string, string> = {
   hoa_admin: "/web/hoa/dashboard",
   hoa_member: "/web/hoa/dashboard",
   client_admin: "/web/portfolio/dashboard",
+  commercial_viewer: "/web/portfolio/dashboard",
   map_creator: "/web/login",
 };
 

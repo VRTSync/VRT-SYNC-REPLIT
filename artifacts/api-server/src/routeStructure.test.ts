@@ -1046,6 +1046,8 @@ describe("object, drive and contact route structure", () => {
         if (module.file === "objects" && i === 0) {
           assert.match(line, /", route\(async /);
           assert.doesNotMatch(line, /requireAuth/);
+        } else if (module.file === "objects" && !/^  app\.get\(/.test(line)) {
+          assert.match(line, /", requireAuth, refuseCommercialViewer, route\(async /);
         } else {
           assert.match(line, /", requireAuth, route\(async /);
         }
@@ -1485,7 +1487,7 @@ describe("HOA and portfolio work-order route structure", () => {
       assert.deepEqual([...source.matchAll(/app\.(get|post|patch|put|delete)\("([^"]+)"/g)]
         .map(([, method, path]) => `${method} ${path}`), module.inventory);
       assert.equal((source.match(/route\(async /g) ?? []).length, module.inventory.length);
-      const middleware = module.file === "hoa" ? "requireAuth" : "requireClientOrAdmin";
+      const middleware = module.file === "hoa" ? "requireAuth" : "requireClientOrAdmin(?:, requireClientEditorOrAdmin)?";
       assert.equal((source.match(new RegExp(`app\\.\\w+\\("[^"]+", ${middleware}, route\\(async`, "g")) ?? []).length, module.inventory.length);
       assert.equal(main.split(`${module.register}(app);`).length - 1, 1);
     });
@@ -1542,7 +1544,11 @@ describe("commercial portfolio route structure", () => {
     const declarations = portfolio.split("\n").filter(line => /^  app\./.test(line));
     assert.match(declarations[0], /requireClient, route\(async /);
     for (const declaration of declarations.slice(1)) {
-      assert.match(declaration, /requireClientOrAdmin, route\(async /);
+      if (/^  app\.get\(/.test(declaration)) {
+        assert.match(declaration, /requireClientOrAdmin, route\(async /);
+      } else {
+        assert.match(declaration, /requireClientOrAdmin, requireClientEditorOrAdmin, route\(async /);
+      }
     }
   });
 

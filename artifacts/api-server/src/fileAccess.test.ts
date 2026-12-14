@@ -49,8 +49,8 @@ describe("file ownership and safe serving (isolated HTTP regressions)", () => {
       stdin: {
         contents: `
           ${taskFixtureImports}
-          import { registerAuthRoutes, loadCurrentUser, requireAuth, requireAdminOrMapCreator,
-            requireClientOrAdmin, isHoaRole } from "./auth";
+          import { registerAuthRoutes, loadCurrentUser, requireAuth, refuseCommercialViewer, requireAdminOrMapCreator,
+            requireClientOrAdmin, requireClientEditorOrAdmin, isHoaRole } from "./auth";
           import { ObjectStorageService, ObjectForbiddenError, ObjectNotFoundError,
             objectStorageClient, parseUploadURL } from "./objectStorage";
           import { ObjectPermission, buildCommunityAclPolicy, getObjectAclPolicy } from "./objectAcl";

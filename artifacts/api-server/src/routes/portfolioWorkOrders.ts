@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from "express";
-import { requireClientOrAdmin } from "../auth";
+import { requireClientOrAdmin, requireClientEditorOrAdmin } from "../auth";
 import * as storage from "../storage";
 import * as policy from "../policy";
 import { db, pool } from "../db";
@@ -191,7 +191,7 @@ export function registerPortfolioWorkOrderRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/portfolio/work-orders", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.post("/api/portfolio/work-orders", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const t0 = Date.now();
     try {
       const resolved = policy.resolvePortfolioOrg(req);
@@ -282,7 +282,7 @@ export function registerPortfolioWorkOrderRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/portfolio/work-orders/:taskId/approve", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.post("/api/portfolio/work-orders/:taskId/approve", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const t0 = Date.now();
     try {
       const resolved = policy.resolvePortfolioOrg(req);
@@ -513,7 +513,7 @@ export function registerPortfolioWorkOrderRoutes(app: Express): void {
     }
   }));
 
-  app.patch("/api/portfolio/work-orders/:taskId", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.patch("/api/portfolio/work-orders/:taskId", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const t0 = Date.now();
     try {
       const resolved = policy.resolvePortfolioOrg(req);
@@ -579,7 +579,7 @@ export function registerPortfolioWorkOrderRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/portfolio/work-orders/:taskId/cancel", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.post("/api/portfolio/work-orders/:taskId/cancel", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const t0 = Date.now();
     try {
       const resolved = policy.resolvePortfolioOrg(req);
@@ -650,7 +650,7 @@ export function registerPortfolioWorkOrderRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/portfolio/work-orders/:taskId/decline", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.post("/api/portfolio/work-orders/:taskId/decline", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const t0 = Date.now();
     try {
       const resolved = policy.resolvePortfolioOrg(req);
@@ -725,7 +725,7 @@ export function registerPortfolioWorkOrderRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/portfolio/work-orders/:taskId/comments", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.post("/api/portfolio/work-orders/:taskId/comments", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const t0 = Date.now();
     try {
       const resolved = policy.resolvePortfolioOrg(req);
@@ -767,7 +767,7 @@ export function registerPortfolioWorkOrderRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/portfolio/work-orders/:taskId/photos", requireClientOrAdmin, route(async (req: Request, res: Response) => {
+  app.post("/api/portfolio/work-orders/:taskId/photos", requireClientOrAdmin, requireClientEditorOrAdmin, route(async (req: Request, res: Response) => {
     const t0 = Date.now();
     try {
       const resolved = policy.resolvePortfolioOrg(req);

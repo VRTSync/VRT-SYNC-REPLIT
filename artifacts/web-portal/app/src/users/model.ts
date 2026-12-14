@@ -1,5 +1,5 @@
 import { roleLabel } from "@workspace/roles";
-import { PROPERTY_ASSIGNABLE_ROLES, ROLE_ORDER, type UserRoleKey } from "./roles";
+import { COMMERCIAL_ROLES, PROPERTY_ASSIGNABLE_ROLES, ROLE_ORDER, type UserRoleKey } from "./roles";
 
 export interface PropertyRef {
   id: string;
@@ -88,6 +88,7 @@ export const SHARED_LOGIN_ROLES: ReadonlySet<string> = new Set([
   "contractor",
   "contractor_manager",
   "client_admin",
+  "commercial_viewer",
 ]);
 
 export function isSharedLogin(user: OverviewUser): boolean {
@@ -243,7 +244,10 @@ export function filterUsers(list: OverviewUser[], f: UserFilters): OverviewUser[
 
 export function allowedRoleTargets(user: Pick<OverviewUser, "id" | "role">, meId: string): UserRoleKey[] {
   if (user.id === meId) return [];
-  return ROLE_ORDER.filter((r) => r !== user.role && r !== "client_admin");
+  if (COMMERCIAL_ROLES.has(user.role)) {
+    return user.role === "client_admin" ? ["commercial_viewer"] : ["client_admin"];
+  }
+  return ROLE_ORDER.filter((r) => r !== user.role && !COMMERCIAL_ROLES.has(r));
 }
 
 export interface PropertiesDisplay {
@@ -259,8 +263,8 @@ export function propertiesLabel(user: OverviewUser): PropertiesDisplay {
   if (user.role === "hoa_admin" || user.role === "hoa_member") {
     return { primary: user.hoaCommunityName ?? "—" };
   }
-  if (user.role === "client_admin") {
-    return { primary: user.organizationName ? `${user.organizationName} locations` : "Organization locations" };
+  if (COMMERCIAL_ROLES.has(user.role)) {
+    return { primary: user.organizationName ? `${user.organizationName} locations` : "Commercial client locations" };
   }
   if (user.propertyCount === 0) {
     return { primary: "None yet", secondary: "Can't see anything", amber: true };
@@ -446,7 +450,7 @@ const KIND_RANK: Record<CompanyListKind, number> = {
 export function companyKindLabel(kind: CompanyListKind): string {
   if (kind === "contractor") return "Contractor company";
   if (kind === "management_company") return "Management company";
-  return "Client organization";
+  return "Commercial client";
 }
 
 export function listCompaniesAndOrgs(

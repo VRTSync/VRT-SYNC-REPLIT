@@ -255,7 +255,7 @@ footer{position:relative;z-index:10;padding:20px;text-align:center;font-size:12p
 </div>
 <footer>&copy; 2026 VRTSync</footer>
 <script>
-const roleMap={admin:'/app',property_manager:'/app',contractor:'/app',contractor_manager:'/app',hoa_admin:'/app',hoa_member:'/app',client_admin:'/web/portfolio/dashboard'};
+const roleMap={admin:'/app',property_manager:'/app',contractor:'/app',contractor_manager:'/app',hoa_admin:'/app',hoa_member:'/app',client_admin:'/web/portfolio/dashboard',commercial_viewer:'/web/portfolio/dashboard'};
 const fpBackdrop=document.getElementById('fpBackdrop');
 document.getElementById('fpOpen').addEventListener('click',function(e){e.preventDefault();fpBackdrop.classList.add('open');});
 document.getElementById('fpClose').addEventListener('click',function(){fpBackdrop.classList.remove('open');});
@@ -390,7 +390,7 @@ footer{position:relative;z-index:10;padding:20px;text-align:center;font-size:12p
 </div>
 <footer>&copy; 2026 VRTSync</footer>
 <script>
-const roleMap={admin:'/app',property_manager:'/app',contractor:'/app',contractor_manager:'/app',hoa_admin:'/app',hoa_member:'/app',client_admin:'/web/portfolio/dashboard'};
+const roleMap={admin:'/app',property_manager:'/app',contractor:'/app',contractor_manager:'/app',hoa_admin:'/app',hoa_member:'/app',client_admin:'/web/portfolio/dashboard',commercial_viewer:'/web/portfolio/dashboard'};
 let currentUsername='';
 fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.user?.username)currentUsername=d.user.username.toLowerCase();}).catch(()=>{});
 const curPw=document.getElementById('curPw');
@@ -467,6 +467,7 @@ const roleDashboard: Record<string, string> = {
   hoa_admin: "/app",
   hoa_member: "/app",
   client_admin: "/web/portfolio/dashboard",
+  commercial_viewer: "/web/portfolio/dashboard",
   map_creator: "/web/login",
 };
 
@@ -477,7 +478,7 @@ async function requireAppUser(req: Request, res: Response, next: NextFunction) {
     if (!access) return res.redirect("/web/login");
     if (access.mustChangePassword) return res.redirect("/web/choose-password");
     const role = access.role;
-    if (role === "client_admin") return res.redirect("/web/portfolio/dashboard");
+    if (role === "client_admin" || role === "commercial_viewer") return res.redirect("/web/portfolio/dashboard");
     if (role === "map_creator") {
       return res.type("html").send(stampHtml(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -619,7 +620,7 @@ app.get("/web/portfolio", (_req: Request, res: Response) =>
   res.redirect("/web/portfolio/dashboard")
 );
 
-app.get(/^\/web\/portfolio\/.*$/, requireRole(["client_admin", "admin"]), (_req: Request, res: Response) => {
+app.get(/^\/web\/portfolio\/.*$/, requireRole(["client_admin", "commercial_viewer", "admin"]), (_req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.send(portfolioShell);

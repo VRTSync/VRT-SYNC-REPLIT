@@ -13,6 +13,8 @@ test("requested role values match the database enum without reordering either li
 
 test("role labels have a safe unknown fallback", () => {
   assert.equal(roleLabel("contractor_manager"), "Account Manager");
+  assert.equal(roleLabel("client_admin"), "Commercial Manager");
+  assert.equal(roleLabel("commercial_viewer"), "Commercial Viewer");
   for (const value of [null, undefined, "", "unknown", "toString", "__proto__"]) {
     assert.equal(roleLabel(value), "User");
   }

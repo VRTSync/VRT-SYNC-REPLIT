@@ -6,7 +6,8 @@ export type UserRoleKey =
   | "property_manager"
   | "hoa_admin"
   | "hoa_member"
-  | "client_admin";
+  | "client_admin"
+  | "commercial_viewer";
 
 export interface RoleMeta {
   key: UserRoleKey;
@@ -29,7 +30,13 @@ export const ROLE_ORDER: readonly UserRoleKey[] = [
   "hoa_admin",
   "hoa_member",
   "client_admin",
+  "commercial_viewer",
 ] as const;
+
+export const COMMERCIAL_ROLES: ReadonlySet<string> = new Set([
+  "client_admin",
+  "commercial_viewer",
+]);
 
 export const ROLE_SIDE_ORDER = [
   "VRTSync team",
@@ -118,13 +125,24 @@ export const ROLE_META: Record<UserRoleKey, RoleMeta> = {
   client_admin: {
     key: "client_admin",
     side: "Commercial client",
-    who: "A commercial client with many locations.",
-    belongsTo: "Client organization (required)",
-    properties: "Their organization's locations",
-    sees: "Their locations and work orders",
+    who: "Runs facilities for a commercial client with many locations.",
+    belongsTo: "Commercial client (required)",
+    properties: "All of their commercial client's locations",
+    sees: "Their locations, maps, water savings and work orders",
     does: "Sends, approves and declines work orders; manages location groups",
     signsIn: "Web portfolio",
-    worksForHelp: "They will automatically see every location belonging to this organization.",
+    worksForHelp: "Commercial Managers see all of the client's locations and handle its work orders.",
+  },
+  commercial_viewer: {
+    key: "commercial_viewer",
+    side: "Commercial client",
+    who: "Someone at a commercial client who only needs to look.",
+    belongsTo: "Commercial client (required)",
+    properties: "All of their commercial client's locations",
+    sees: "Everything a Commercial Manager sees",
+    does: "Views only: no work orders, comments, photos or edits",
+    signsIn: "Web portfolio",
+    worksForHelp: "Viewers see everything a Commercial Manager sees, but can't send, approve or change anything.",
   },
 };
 
@@ -139,6 +157,14 @@ export const CAPABILITIES: readonly CapabilityRow[] = [
   {
     label: "Sees every property",
     values: { admin: true, map_creator: true },
+  },
+  {
+    label: "Sees commercial locations",
+    values: {
+      admin: true,
+      client_admin: "Their own",
+      commercial_viewer: "Their own",
+    },
   },
   {
     label: "Sees contract prices",
@@ -187,7 +213,7 @@ export const CAPABILITIES: readonly CapabilityRow[] = [
   },
   {
     label: "Read-only",
-    values: { hoa_member: true },
+    values: { hoa_member: true, commercial_viewer: true },
   },
 ] as const;
 

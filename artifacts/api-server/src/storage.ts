@@ -580,7 +580,7 @@ export async function getClientUsersByOrg(organizationId: string): Promise<{
     createdAt: users.createdAt,
     organizationId: users.organizationId,
   }).from(users)
-    .where(and(eq(users.role, "client_admin"), eq(users.organizationId, organizationId)))
+    .where(and(inArray(users.role, ["client_admin", "commercial_viewer"]), eq(users.organizationId, organizationId)))
     .orderBy(users.username);
 }
 
