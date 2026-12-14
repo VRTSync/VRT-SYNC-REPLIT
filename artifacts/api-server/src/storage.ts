@@ -1,5 +1,6 @@
 import { eq, and, desc, asc, ne, inArray, gte, lte, lt, gt, isNotNull, isNull, ilike, or, sql, count, getTableColumns } from "drizzle-orm";
 export * from "./scheduleStorage";
+import { todayInDenver } from "./scheduleDates";
 import { db, pool } from "./db";
 import { actorFromUser, canReadTask, canHoldContract } from "./policy";
 import { isContractorSide } from "./auth";
@@ -717,6 +718,22 @@ export async function getCompanyUserIds(companyId: string): Promise<string[]> {
   return rows.map(r => r.id);
 }
 
+export async function countActiveCompanyUsers(companyId: string): Promise<number> {
+  const [row] = await db.select({ total: count() }).from(users)
+    .where(and(eq(users.companyId, companyId), eq(users.isActive, true)));
+  return Number(row?.total ?? 0);
+}
+
+export async function countCurrentCompanyContracts(companyId: string, today = todayInDenver()): Promise<number> {
+  const [row] = await db.select({ total: count() }).from(contracts)
+    .where(and(
+      eq(contracts.contractorCompanyId, companyId),
+      eq(contracts.isActive, true),
+      gte(contracts.endDate, today),
+    ));
+  return Number(row?.total ?? 0);
+}
+
 export async function removeCompanyCommunityMembers(communityId: string, companyId: string): Promise<{ removed: number }> {
   const removed = await db.delete(communityMembers).where(and(
     eq(communityMembers.communityId, communityId),
@@ -790,7 +807,8 @@ export async function replaceUserCommunities(
 }
 
 export async function getAdminUsersOverview() {
-  const [allUsers, allMemberships, allCompanies, allOrganizations, allCommunities] = await Promise.all([
+  const today = todayInDenver();
+  const [allUsers, allMemberships, allCompanies, allOrganizations, allCommunities, activeCurrentContracts] = await Promise.all([
     db.select({
       id: users.id,
       username: users.username,
@@ -825,15 +843,37 @@ export async function getAdminUsersOverview() {
       id: communities.id,
       name: communities.name,
     }).from(communities).orderBy(asc(communities.name)),
+    db.select({
+      contractorCompanyId: contracts.contractorCompanyId,
+    })
+      .from(contracts)
+      .where(and(
+        isNotNull(contracts.contractorCompanyId),
+        eq(contracts.isActive, true),
+        gte(contracts.endDate, today),
+      )),
   ]);
 
   const companyNameById = new Map(allCompanies.map(c => [c.id, c.name]));
   const orgNameById = new Map(allOrganizations.map(o => [o.id, o.name]));
   const communityNameById = new Map(allCommunities.map(c => [c.id, c.name]));
   const userCountByCompany = new Map<string, number>();
+  const activeUserCountByCompany = new Map<string, number>();
   for (const u of allUsers) {
     if (u.companyId) {
       userCountByCompany.set(u.companyId, (userCountByCompany.get(u.companyId) ?? 0) + 1);
+      if (u.isActive) {
+        activeUserCountByCompany.set(u.companyId, (activeUserCountByCompany.get(u.companyId) ?? 0) + 1);
+      }
+    }
+  }
+  const currentContractCountByCompany = new Map<string, number>();
+  for (const row of activeCurrentContracts) {
+    if (row.contractorCompanyId) {
+      currentContractCountByCompany.set(
+        row.contractorCompanyId,
+        (currentContractCountByCompany.get(row.contractorCompanyId) ?? 0) + 1,
+      );
     }
   }
 
@@ -881,6 +921,8 @@ export async function getAdminUsersOverview() {
     companies: allCompanies.map(c => ({
       ...c,
       userCount: userCountByCompany.get(c.id) ?? 0,
+      activeUserCount: activeUserCountByCompany.get(c.id) ?? 0,
+      currentContractCount: currentContractCountByCompany.get(c.id) ?? 0,
     })),
     organizations: allOrganizations,
     communities: allCommunities,

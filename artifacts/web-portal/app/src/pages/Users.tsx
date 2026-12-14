@@ -9,15 +9,23 @@ import { AttentionItem } from "../ui/AttentionItem";
 import { Icon } from "../shell/icons";
 import PersonPanel from "../users/PersonPanel";
 import AddUser from "../users/AddUser";
+import CompaniesTab from "../users/CompaniesTab";
+import CompanyPanel from "../users/CompanyPanel";
+import AddCompany from "../users/AddCompany";
+import RolesTab from "../users/RolesTab";
 import {
   attentionItems,
   avatarColor,
   DEFAULT_FILTERS,
   filterUsers,
   formatAddedDate,
+  listCompaniesAndOrgs,
   propertiesLabel,
+  tabFromSearch,
   type AttentionAction,
+  type CompanyListItem,
   type UserFilters,
+  type UsersTab,
 } from "../users/model";
 import { ROLE_ORDER, roleColorVar, type UserRoleKey } from "../users/roles";
 import { useUsersOverview } from "../users/useUsers";
@@ -34,13 +42,43 @@ export default function UsersPage() {
   const overviewQuery = useUsersOverview(staff);
   const overview = overviewQuery.data;
 
+  const [tab, setTab] = useState<UsersTab>(() =>
+    typeof window === "undefined" ? "users" : tabFromSearch(window.location.search),
+  );
   const [filters, setFilters] = useState<UserFilters>(DEFAULT_FILTERS);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [openChecklistOnPanel, setOpenChecklistOnPanel] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [addInitialRole, setAddInitialRole] = useState<UserRoleKey | "">("");
+  const [addInitialCompanyId, setAddInitialCompanyId] = useState("");
+  const [addInitialOrgId, setAddInitialOrgId] = useState("");
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
+  const [addCompanyOpen, setAddCompanyOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
+
+  const selectTab = useCallback((next: UsersTab, pushHistory = true) => {
+    setTab(next);
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (next === "users") params.delete("tab");
+    else params.set("tab", next);
+    const nextSearch = params.toString();
+    const nextUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : "") + window.location.hash;
+    if (nextUrl !== window.location.pathname + window.location.search + window.location.hash) {
+      if (pushHistory) window.history.pushState({ tab: next }, "", nextUrl);
+      else window.history.replaceState({ tab: next }, "", nextUrl);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPop = () => {
+      setTab(tabFromSearch(window.location.search));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -54,19 +92,28 @@ export default function UsersPage() {
     };
   }, []);
 
+  const openAddUser = useCallback(
+    (opts?: { role?: UserRoleKey | ""; companyId?: string; organizationId?: string }) => {
+      setAddInitialRole(opts?.role ?? "");
+      setAddInitialCompanyId(opts?.companyId ?? "");
+      setAddInitialOrgId(opts?.organizationId ?? "");
+      setAddOpen(true);
+    },
+    [],
+  );
+
   // ?add=1 opens Add user on load, then removes the parameter from the URL
   useEffect(() => {
     if (!staff || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("add") === "1") {
-      setAddInitialRole("");
-      setAddOpen(true);
+      openAddUser();
       params.delete("add");
       const nextSearch = params.toString();
       const nextUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : "") + window.location.hash;
       window.history.replaceState(null, "", nextUrl);
     }
-  }, [staff]);
+  }, [staff, openAddUser]);
 
   const activeUsers = useMemo(
     () => (overview ? overview.users.filter((u) => u.isActive) : []),
@@ -106,6 +153,15 @@ export default function UsersPage() {
     [overview, selectedUserId],
   );
 
+  const selectedCompany = useMemo<CompanyListItem | null>(() => {
+    if (!overview || !selectedCompanyId) return null;
+    return listCompaniesAndOrgs(overview, "", true).find((c) => c.id === selectedCompanyId) ?? null;
+  }, [overview, selectedCompanyId]);
+
+  const companiesTabCount = overview
+    ? overview.companies.filter((c) => c.isActive).length + overview.organizations.length
+    : 0;
+
   const handleAttentionAction = (action: AttentionAction) => {
     if (action.kind === "give_properties") {
       setSelectedUserId(action.userId);
@@ -118,8 +174,18 @@ export default function UsersPage() {
     } else if (action.kind === "filter_must_change_password") {
       setFilters((f) => ({ ...f, status: "active", mustChangePasswordOnly: true }));
     } else if (action.kind === "add_user") {
-      setAddInitialRole("");
-      setAddOpen(true);
+      openAddUser();
+    }
+  };
+
+  const handleAddPersonFromCompany = (item: CompanyListItem) => {
+    setSelectedCompanyId(null);
+    if (item.kind === "contractor") {
+      openAddUser({ role: "contractor", companyId: item.id });
+    } else if (item.kind === "management_company") {
+      openAddUser({ role: "property_manager", companyId: item.id });
+    } else {
+      openAddUser({ role: "client_admin", organizationId: item.id });
     }
   };
 
@@ -142,7 +208,7 @@ export default function UsersPage() {
       <PageBand
         icon="users"
         kicker="PEOPLE"
-        title="Users"
+        title="Users and companies"
         sub={
           headerStats && (
             <div className="usr-band-tags">
@@ -153,20 +219,65 @@ export default function UsersPage() {
           )
         }
         actions={
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setAddInitialRole("");
-              setAddOpen(true);
-            }}
-            data-testid="button-add-user"
-          >
-            + Add user
-          </button>
+          tab === "users" ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => openAddUser()}
+              data-testid="button-add-user"
+            >
+              + Add user
+            </button>
+          ) : tab === "companies" ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setAddCompanyOpen(true)}
+              data-testid="button-add-company-band"
+            >
+              + Add company
+            </button>
+          ) : undefined
         }
         data-testid="band-users"
       />
+
+      {/* Tab strip */}
+      <div className="usr-tabs" role="tablist" aria-label="Users and companies sections" data-testid="users-tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "users"}
+          className={"usr-tab" + (tab === "users" ? " is-active" : "")}
+          onClick={() => selectTab("users")}
+          data-testid="tab-users"
+        >
+          <span>Users</span>
+          {overview && <span className="usr-tab-pill">{activeUsers.length}</span>}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "companies"}
+          className={"usr-tab" + (tab === "companies" ? " is-active" : "")}
+          onClick={() => selectTab("companies")}
+          data-testid="tab-companies"
+        >
+          <span>Companies</span>
+          {overview && <span className="usr-tab-pill">{companiesTabCount}</span>}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "roles"}
+          className={"usr-tab" + (tab === "roles" ? " is-active" : "")}
+          onClick={() => selectTab("roles")}
+          data-testid="tab-roles"
+        >
+          <span>Roles and access</span>
+          <span className="usr-tab-pill">{ROLE_ORDER.length}</span>
+        </button>
+      </div>
 
       {overviewQuery.isError && (
         <Section title="Users" icon="alert" tone="red" data-testid="users-error">
@@ -201,7 +312,7 @@ export default function UsersPage() {
         </Section>
       )}
 
-      {overview && (
+      {overview && tab === "users" && (
         <>
           {attn.length > 0 && (
             <Section
@@ -376,8 +487,7 @@ export default function UsersPage() {
                       type="button"
                       className="btn btn-primary btn-sm"
                       onClick={() => {
-                        setAddInitialRole(filters.role);
-                        setAddOpen(true);
+                        openAddUser({ role: filters.role });
                       }}
                       data-testid="button-empty-add-role"
                     >
@@ -548,6 +658,28 @@ export default function UsersPage() {
         </>
       )}
 
+      {overview && tab === "companies" && (
+        <CompaniesTab
+          overview={overview}
+          onOpenCompany={(id) => setSelectedCompanyId(id)}
+          onAddCompany={() => setAddCompanyOpen(true)}
+        />
+      )}
+
+      {overview && tab === "roles" && (
+        <RolesTab
+          overview={overview}
+          onAddRole={(r) => {
+            selectTab("users");
+            openAddUser({ role: r });
+          }}
+          onSeeRole={(r) => {
+            setFilters((f) => ({ ...f, role: r, status: "active" }));
+            selectTab("users");
+          }}
+        />
+      )}
+
       {overview && selectedUser && me && (
         <PersonPanel
           user={selectedUser}
@@ -562,10 +694,45 @@ export default function UsersPage() {
         />
       )}
 
+      {overview && selectedCompany && (
+        <CompanyPanel
+          item={selectedCompany}
+          overview={overview}
+          onClose={() => setSelectedCompanyId(null)}
+          onOpenUser={(userId) => {
+            setSelectedCompanyId(null);
+            selectTab("users");
+            setSelectedUserId(userId);
+            setOpenChecklistOnPanel(false);
+          }}
+          onAddPerson={handleAddPersonFromCompany}
+          notify={notify}
+        />
+      )}
+
+      {overview && addCompanyOpen && (
+        <AddCompany
+          onClose={() => setAddCompanyOpen(false)}
+          onCreated={(created) => {
+            setAddCompanyOpen(false);
+            selectTab("companies");
+            setSelectedCompanyId(created.id);
+          }}
+          onOpenCompany={(id) => {
+            setAddCompanyOpen(false);
+            selectTab("companies");
+            setSelectedCompanyId(id);
+          }}
+          notify={notify}
+        />
+      )}
+
       {overview && addOpen && (
         <AddUser
           overview={overview}
           initialRole={addInitialRole}
+          initialCompanyId={addInitialCompanyId}
+          initialOrganizationId={addInitialOrgId}
           onClose={() => setAddOpen(false)}
           notify={notify}
         />

@@ -92,6 +92,14 @@ export function registerCompanyRoutes(app: Express): void {
           return void res.status(409).json({ error: exact ? "A company with this name already exists" : "Similar companies exist", matches });
         }
       }
+      if (parsed.data.isActive === false) {
+        if ((await storage.countActiveCompanyUsers(company.id)) > 0) {
+          return void res.status(400).json({ error: "Deactivate its people first." });
+        }
+        if ((await storage.countCurrentCompanyContracts(company.id)) > 0) {
+          return void res.status(400).json({ error: "It still holds current contracts." });
+        }
+      }
       res.json(await storage.updateCompany(company.id, parsed.data));
     } catch (error) {
       if (companyUniqueConflict(error)) return void res.status(409).json({ error: "A company with this name already exists", matches: [] });

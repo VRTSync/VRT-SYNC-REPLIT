@@ -31,6 +31,8 @@ export interface OverviewCompany {
   kind: "contractor" | "management_company";
   isActive: boolean;
   userCount: number;
+  activeUserCount?: number;
+  currentContractCount?: number;
 }
 
 export interface OverviewOrganization {
@@ -360,4 +362,127 @@ export function firstName(displayName: string): string {
   const trimmed = displayName.trim();
   if (!trimmed) return "them";
   return trimmed.split(/\s+/)[0];
+}
+
+export type UsersTab = "users" | "companies" | "roles";
+
+export function tabFromSearch(search: string): UsersTab {
+  const raw = new URLSearchParams(search).get("tab");
+  if (raw === "companies" || raw === "roles") return raw;
+  return "users";
+}
+
+export type CompanyListKind = "contractor" | "management_company" | "organization";
+
+export interface CompanyListItem {
+  id: string;
+  name: string;
+  kind: CompanyListKind;
+  isActive: boolean;
+  userCount: number;
+  activeUserCount?: number;
+  currentContractCount?: number;
+}
+
+export interface CompanyAvatar {
+  id: string;
+  name: string;
+  initials: string;
+  color: string;
+}
+
+export interface CompanyStats {
+  activeUsers: OverviewUser[];
+  inactiveUsers: OverviewUser[];
+  /** Union of active users' properties sorted by name; null for client organizations. */
+  properties: PropertyRef[] | null;
+  avatars: CompanyAvatar[];
+}
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+export function companyStats(overview: UsersOverview, companyOrOrgId: string): CompanyStats {
+  const isOrg = overview.organizations.some((o) => o.id === companyOrOrgId);
+  const matching = overview.users.filter((u) =>
+    isOrg ? u.organizationId === companyOrOrgId : u.companyId === companyOrOrgId,
+  );
+  const activeUsers = sortUsers(matching.filter((u) => u.isActive));
+  const inactiveUsers = sortUsers(matching.filter((u) => !u.isActive));
+
+  let properties: PropertyRef[] | null = null;
+  if (!isOrg) {
+    const byId = new Map<string, PropertyRef>();
+    for (const u of activeUsers) {
+      for (const p of u.properties) {
+        if (!byId.has(p.id)) byId.set(p.id, p);
+      }
+    }
+    properties = [...byId.values()].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+    );
+  }
+
+  const avatars: CompanyAvatar[] = activeUsers.map((u) => ({
+    id: u.id,
+    name: u.displayName || u.username,
+    initials: initialsOf(u.displayName || u.username),
+    color: avatarColor(u.id),
+  }));
+
+  return { activeUsers, inactiveUsers, properties, avatars };
+}
+
+const KIND_RANK: Record<CompanyListKind, number> = {
+  contractor: 0,
+  management_company: 1,
+  organization: 2,
+};
+
+export function companyKindLabel(kind: CompanyListKind): string {
+  if (kind === "contractor") return "Contractor company";
+  if (kind === "management_company") return "Management company";
+  return "Client organization";
+}
+
+export function listCompaniesAndOrgs(
+  overview: UsersOverview,
+  kindFilter: CompanyListKind | "" = "",
+  showInactive = false,
+): CompanyListItem[] {
+  const items: CompanyListItem[] = [
+    ...overview.companies.map((c) => ({
+      id: c.id,
+      name: c.name,
+      kind: c.kind as CompanyListKind,
+      isActive: c.isActive,
+      userCount: c.userCount,
+      activeUserCount: c.activeUserCount,
+      currentContractCount: c.currentContractCount,
+    })),
+    ...overview.organizations.map((o) => ({
+      id: o.id,
+      name: o.name,
+      kind: "organization" as const,
+      isActive: true,
+      userCount: overview.users.filter((u) => u.organizationId === o.id).length,
+    })),
+  ];
+
+  return items
+    .filter((item) => {
+      if (!showInactive && !item.isActive) return false;
+      if (kindFilter && item.kind !== kindFilter) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const ka = KIND_RANK[a.kind];
+      const kb = KIND_RANK[b.kind];
+      if (ka !== kb) return ka - kb;
+      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+    });
 }

@@ -11,7 +11,7 @@ import { build } from "esbuild";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
 
-let model;
+let model, roles;
 let server, base;
 
 function makeLiveOverview() {
@@ -93,6 +93,17 @@ before(async () => {
   const mod = { exports: {} };
   new Function("module", "exports", "require", modelOut.outputFiles[0].text)(mod, mod.exports, require);
   model = mod.exports;
+
+  const rolesOut = await build({
+    entryPoints: [path.join(root, "app/src/users/roles.ts")],
+    bundle: true,
+    write: false,
+    platform: "node",
+    format: "cjs",
+  });
+  const rMod = { exports: {} };
+  new Function("module", "exports", "require", rolesOut.outputFiles[0].text)(rMod, rMod.exports, require);
+  roles = rMod.exports;
 
   // Mount server routes for redirect tests (items 6 & 7)
   const source = await readFile(path.join(root, "src/server.ts"), "utf8");
@@ -313,4 +324,129 @@ test("6 & 7. /web/admin/users redirects to /app/users (?action=create_user -> ?a
   });
   assert.equal(other.status, 200);
   assert.match(await other.text(), /admin-shell/);
+});
+
+test("8. companyStats covers High Plains (1 person, 14 properties), PNC Bank (1 person, null), and deactivated-only company (0 people)", () => {
+  const fourteen = Array.from({ length: 14 }, (_, i) => ({
+    id: `c-${i + 1}`,
+    name: `Property ${String(i + 1).padStart(2, "0")}`,
+  }));
+  const ov = {
+    communities: fourteen,
+    companies: [
+      { id: "co-hp", name: "High Plains Property Maintenance", kind: "contractor", isActive: true, userCount: 1 },
+      { id: "co-old", name: "Old Crew Co", kind: "contractor", isActive: false, userCount: 1 },
+    ],
+    organizations: [{ id: "org-pnc", name: "PNC Bank" }],
+    users: [
+      {
+        id: "u-hp", username: "highplains", displayName: "High Plains Crew", role: "contractor",
+        isActive: true, createdAt: "2026-03-16T00:00:00Z", mustChangePassword: false, hasEmail: false,
+        companyId: "co-hp", companyName: "High Plains Property Maintenance", hoaCommunityId: null, hoaCommunityName: null,
+        organizationId: null, organizationName: null, properties: fourteen, propertyCount: 14,
+      },
+      {
+        id: "u-bank", username: "bank", displayName: "PNC Portfolio", role: "client_admin",
+        isActive: true, createdAt: "2026-03-19T00:00:00Z", mustChangePassword: false, hasEmail: false,
+        companyId: null, companyName: null, hoaCommunityId: null, hoaCommunityName: null,
+        organizationId: "org-pnc", organizationName: "PNC Bank", properties: [], propertyCount: 0,
+      },
+      {
+        id: "u-off", username: "old@crew.com", displayName: "Former Crew", role: "contractor",
+        isActive: false, createdAt: "2026-03-10T00:00:00Z", mustChangePassword: false, hasEmail: true,
+        companyId: "co-old", companyName: "Old Crew Co", hoaCommunityId: null, hoaCommunityName: null,
+        organizationId: null, organizationName: null, properties: [fourteen[0]], propertyCount: 1,
+      },
+    ],
+  };
+
+  const hp = model.companyStats(ov, "co-hp");
+  assert.equal(hp.activeUsers.length, 1);
+  assert.equal(hp.properties.length, 14);
+  assert.equal(hp.avatars.length, 1);
+
+  const pnc = model.companyStats(ov, "org-pnc");
+  assert.equal(pnc.activeUsers.length, 1);
+  assert.equal(pnc.properties, null);
+
+  const old = model.companyStats(ov, "co-old");
+  assert.equal(old.activeUsers.length, 0);
+  assert.equal(old.inactiveUsers.length, 1);
+  assert.deepEqual(old.properties, []);
+});
+
+test("9. listCompaniesAndOrgs sorts contractors -> management companies -> client orgs by name, filters by kind, and hides inactive unless toggled", () => {
+  const ov = {
+    communities: [],
+    users: [],
+    companies: [
+      { id: "m2", name: "Zeta Mgmt", kind: "management_company", isActive: true, userCount: 0 },
+      { id: "c2", name: "Beta Grounds", kind: "contractor", isActive: true, userCount: 0 },
+      { id: "c1", name: "Alpha Grounds", kind: "contractor", isActive: true, userCount: 0 },
+      { id: "c3", name: "Retired Grounds", kind: "contractor", isActive: false, userCount: 0 },
+      { id: "m1", name: "Acme Mgmt", kind: "management_company", isActive: true, userCount: 0 },
+    ],
+    organizations: [
+      { id: "o2", name: "Zebra Bank" },
+      { id: "o1", name: "PNC Bank" },
+    ],
+  };
+
+  const activeOnly = model.listCompaniesAndOrgs(ov, "", false);
+  assert.deepEqual(activeOnly.map((x) => x.id), ["c1", "c2", "m1", "m2", "o1", "o2"]);
+
+  const withInactive = model.listCompaniesAndOrgs(ov, "", true);
+  assert.deepEqual(withInactive.map((x) => x.id), ["c1", "c2", "c3", "m1", "m2", "o1", "o2"]);
+
+  const mgmtOnly = model.listCompaniesAndOrgs(ov, "management_company", false);
+  assert.deepEqual(mgmtOnly.map((x) => x.id), ["m1", "m2"]);
+
+  const orgsOnly = model.listCompaniesAndOrgs(ov, "organization", false);
+  assert.deepEqual(orgsOnly.map((x) => x.id), ["o1", "o2"]);
+});
+
+test("10. CAPABILITIES matches the 4b capability table snapshot", () => {
+  assert.deepEqual(roles.CAPABILITIES, [
+    { label: "Sees every property", values: { admin: true, map_creator: true } },
+    {
+      label: "Sees contract prices",
+      values: {
+        admin: true,
+        contractor_manager: true,
+        contractor: "never",
+        property_manager: true,
+        hoa_admin: true,
+        hoa_member: true,
+      },
+    },
+    {
+      label: "Marks services done",
+      values: { admin: true, contractor_manager: "Own company", contractor: "Own company" },
+    },
+    { label: "Edits contracts and schedules", values: { admin: true } },
+    {
+      label: "Creates tasks or requests",
+      values: {
+        admin: true,
+        contractor_manager: "Own company",
+        property_manager: "Tasks",
+        hoa_admin: "Requests",
+        client_admin: "Work orders",
+      },
+    },
+    {
+      label: "Manages people",
+      values: { admin: "Everyone", property_manager: "HOA people", hoa_admin: "Their board" },
+    },
+    { label: "Draws maps and assets", values: { admin: true, map_creator: true } },
+    { label: "Read-only", values: { hoa_member: true } },
+  ]);
+});
+
+test("11. tabFromSearch maps URL search parameters to tabs", () => {
+  assert.equal(model.tabFromSearch(""), "users");
+  assert.equal(model.tabFromSearch("?tab=companies"), "companies");
+  assert.equal(model.tabFromSearch("?tab=roles"), "roles");
+  assert.equal(model.tabFromSearch("?tab=unknown"), "users");
+  assert.equal(model.tabFromSearch("?add=1"), "users");
 });

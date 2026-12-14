@@ -314,7 +314,11 @@ describe("U1a account rules, first-sign-in password flow, and Users page API", (
     assert.equal(sample.hasEmail, true);
     assert.equal(sample.propertyCount, 1);
     assert.deepEqual(sample.properties, [{ id: commA, name: `U1a Alpha ${tag}` }]);
-    assert.ok(ov.json.companies.some((c: any) => c.id === contractorCompanyId && c.userCount >= 30));
+    const coOverview = ov.json.companies.find((c: any) => c.id === contractorCompanyId);
+    assert.ok(coOverview && coOverview.userCount >= 30);
+    assert.equal(typeof coOverview.activeUserCount, "number");
+    assert.ok(coOverview.activeUserCount >= 30);
+    assert.equal(typeof coOverview.currentContractCount, "number");
     assert.ok(ov.json.organizations.some((o: any) => o.id === orgId));
     assert.ok(ov.json.communities.some((c: any) => c.id === commA));
   });

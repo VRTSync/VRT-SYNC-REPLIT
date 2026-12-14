@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
+import { api, ApiError, errorMessage } from "../api";
 import type { OverviewCompany, PropertyRef, UsersOverview } from "./model";
 
 export const USERS_OVERVIEW_KEY = ["admin-users-overview"] as const;
@@ -102,11 +103,96 @@ export function useUpdateUserStatus() {
   });
 }
 
+export interface CompanyConflictMatch {
+  id: string;
+  name: string;
+}
+
+export function parseCompanyConflict(err: unknown): {
+  message: string;
+  matches: CompanyConflictMatch[];
+  canCreateAnyway: boolean;
+} {
+  if (err instanceof ApiError && err.status === 409 && err.data && typeof err.data === "object") {
+    const d = err.data as { error?: string; matches?: CompanyConflictMatch[]; existing?: CompanyConflictMatch };
+    const matches = Array.isArray(d.matches)
+      ? d.matches
+      : d.existing
+      ? [d.existing]
+      : [];
+    const message = d.error ?? "A similar company already exists.";
+    return {
+      message,
+      matches,
+      canCreateAnyway: message === "Similar companies exist",
+    };
+  }
+  return {
+    message: errorMessage(err, "Could not save company."),
+    matches: [],
+    canCreateAnyway: false,
+  };
+}
+
 export function useCreateCompany() {
   const qc = useQueryClient();
-  return useMutation({
+  const [formError, setFormError] = useState<string | null>(null);
+  const [matches, setMatches] = useState<CompanyConflictMatch[]>([]);
+  const [canCreateAnyway, setCanCreateAnyway] = useState(false);
+
+  const mutation = useMutation({
     mutationFn: (body: { name: string; kind: "contractor" | "management_company"; confirmNew?: boolean }) =>
       api<OverviewCompany>("/api/admin/companies", { method: "POST", body }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: USERS_OVERVIEW_KEY });
+    },
+  });
+
+  const resetConflict = () => {
+    setFormError(null);
+    setMatches([]);
+    setCanCreateAnyway(false);
+  };
+
+  const submit = async (
+    name: string,
+    kind: "contractor" | "management_company",
+    confirmNew = false,
+  ): Promise<OverviewCompany | null> => {
+    setFormError(null);
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setFormError("Enter a company name.");
+      return null;
+    }
+    try {
+      const created = await mutation.mutateAsync({ name: trimmed, kind, confirmNew });
+      resetConflict();
+      return created;
+    } catch (err) {
+      const parsed = parseCompanyConflict(err);
+      setFormError(parsed.message);
+      setMatches(parsed.matches);
+      setCanCreateAnyway(parsed.canCreateAnyway);
+      return null;
+    }
+  };
+
+  return {
+    ...mutation,
+    formError,
+    matches,
+    canCreateAnyway,
+    resetConflict,
+    submit,
+  };
+}
+
+export function usePatchCompany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; name?: string; isActive?: boolean }) =>
+      api<OverviewCompany>(`/api/admin/companies/${id}`, { method: "PATCH", body }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: USERS_OVERVIEW_KEY });
     },

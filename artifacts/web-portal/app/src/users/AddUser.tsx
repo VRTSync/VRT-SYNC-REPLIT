@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { roleLabel } from "@workspace/roles";
-import { ApiError, errorMessage } from "../api";
+import { errorMessage } from "../api";
 import { useFocusTrap } from "../schedule/useFocusTrap";
 import { Icon } from "../shell/icons";
 import PropertyChecklist from "./PropertyChecklist";
@@ -10,7 +10,6 @@ import {
   EMAIL_RE,
   generatePassword,
   hoaSlotUsage,
-  type OverviewCompany,
   type UsersOverview,
 } from "./model";
 import {
@@ -26,6 +25,8 @@ import { useCreateCompany, useCreateUser } from "./useUsers";
 interface Props {
   overview: UsersOverview;
   initialRole?: UserRoleKey | "";
+  initialCompanyId?: string;
+  initialOrganizationId?: string;
   onClose: () => void;
   notify: (msg: string) => void;
 }
@@ -40,12 +41,14 @@ const ALL_STEPS: { key: StepKey; label: string }[] = [
   { key: "check", label: "Check" },
 ];
 
-interface SimilarCompanyMatch {
-  id: string;
-  name: string;
-}
-
-export default function AddUser({ overview, initialRole = "", onClose, notify }: Props) {
+export default function AddUser({
+  overview,
+  initialRole = "",
+  initialCompanyId = "",
+  initialOrganizationId = "",
+  onClose,
+  notify,
+}: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const onKeyDown = useFocusTrap(ref, onClose, true);
 
@@ -55,8 +58,8 @@ export default function AddUser({ overview, initialRole = "", onClose, notify }:
   const [step, setStep] = useState<StepKey>("role");
   const [role, setRole] = useState<UserRoleKey | "">(initialRole);
   const [hoaCommunityId, setHoaCommunityId] = useState("");
-  const [organizationId, setOrganizationId] = useState("");
-  const [companyId, setCompanyId] = useState("");
+  const [organizationId, setOrganizationId] = useState(initialOrganizationId);
+  const [companyId, setCompanyId] = useState(initialCompanyId);
   const [communityIds, setCommunityIds] = useState<string[]>([]);
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -66,9 +69,6 @@ export default function AddUser({ overview, initialRole = "", onClose, notify }:
   // Inline new company mini form
   const [addingCompany, setAddingCompany] = useState(false);
   const [newCompanyName, setNewCompanyName] = useState("");
-  const [companyFormError, setCompanyFormError] = useState<string | null>(null);
-  const [similarMatches, setSimilarMatches] = useState<SimilarCompanyMatch[]>([]);
-  const [canCreateAnyway, setCanCreateAnyway] = useState(false);
 
   // Server error on Check step
   const [submitError, setSubmitError] = useState<{ message: string; fixStep?: StepKey; fixLabel?: string } | null>(null);
@@ -172,39 +172,12 @@ export default function AddUser({ overview, initialRole = "", onClose, notify }:
     role === "property_manager" ? "management_company" : "contractor";
 
   const handleCreateCompany = async (confirmNew = false) => {
-    setCompanyFormError(null);
-    if (!newCompanyName.trim()) {
-      setCompanyFormError("Enter a company name.");
-      return;
-    }
-    try {
-      const created: OverviewCompany = await createCompany.mutateAsync({
-        name: newCompanyName.trim(),
-        kind: companyKindForRole,
-        confirmNew,
-      });
+    const created = await createCompany.submit(newCompanyName, companyKindForRole, confirmNew);
+    if (created) {
       setCompanyId(created.id);
       setAddingCompany(false);
       setNewCompanyName("");
-      setSimilarMatches([]);
-      setCanCreateAnyway(false);
       notify(`Added ${created.name}.`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409 && err.data && typeof err.data === "object") {
-        const d = err.data as { error?: string; matches?: SimilarCompanyMatch[]; existing?: SimilarCompanyMatch };
-        const matches = Array.isArray(d.matches)
-          ? d.matches
-          : d.existing
-          ? [d.existing]
-          : [];
-        setSimilarMatches(matches);
-        setCanCreateAnyway(d.error === "Similar companies exist");
-        setCompanyFormError(d.error ?? "A matching company already exists.");
-      } else {
-        setSimilarMatches([]);
-        setCanCreateAnyway(false);
-        setCompanyFormError(errorMessage(err, "Could not create company."));
-      }
     }
   };
 
@@ -256,8 +229,7 @@ export default function AddUser({ overview, initialRole = "", onClose, notify }:
     setMustChangePassword(true);
     setAddingCompany(false);
     setNewCompanyName("");
-    setSimilarMatches([]);
-    setCompanyFormError(null);
+    createCompany.resetConflict();
     setSubmitError(null);
     setDoneInfo(null);
     setCopyStatus(null);
@@ -413,6 +385,15 @@ export default function AddUser({ overview, initialRole = "", onClose, notify }:
                               if (!PROPERTY_ASSIGNABLE_ROLES.has(r)) {
                                 setCompanyId("");
                                 setCommunityIds([]);
+                              } else if (companyId) {
+                                const neededKind = r === "property_manager" ? "management_company" : "contractor";
+                                const currentCo = overview.companies.find((c) => c.id === companyId);
+                                if (currentCo && currentCo.kind !== neededKind) {
+                                  setCompanyId("");
+                                }
+                              }
+                              if (r !== "client_admin") {
+                                setOrganizationId("");
                               }
                             }}
                             data-testid={`card-role-${r}`}
@@ -530,9 +511,7 @@ export default function AddUser({ overview, initialRole = "", onClose, notify }:
                         onClick={() => {
                           setAddingCompany(true);
                           setNewCompanyName("");
-                          setCompanyFormError(null);
-                          setSimilarMatches([]);
-                          setCanCreateAnyway(false);
+                          createCompany.resetConflict();
                         }}
                         data-testid="button-open-new-company"
                       >
@@ -552,13 +531,13 @@ export default function AddUser({ overview, initialRole = "", onClose, notify }:
                           data-testid="input-new-company-name"
                         />
                       </label>
-                      {companyFormError && (
+                      {createCompany.formError && (
                         <div className="usr-notice usr-notice--amber" role="alert">
-                          <div>{companyFormError}</div>
-                          {similarMatches.length > 0 && (
+                          <div>{createCompany.formError}</div>
+                          {createCompany.matches.length > 0 && (
                             <div className="usr-similar-list">
                               <div className="usr-similar-label">Did you mean…?</div>
-                              {similarMatches.map((m) => (
+                              {createCompany.matches.map((m) => (
                                 <div key={m.id} className="usr-similar-row">
                                   <span>{m.name}</span>
                                   <button
@@ -567,8 +546,7 @@ export default function AddUser({ overview, initialRole = "", onClose, notify }:
                                     onClick={() => {
                                       setCompanyId(m.id);
                                       setAddingCompany(false);
-                                      setSimilarMatches([]);
-                                      setCompanyFormError(null);
+                                      createCompany.resetConflict();
                                     }}
                                     data-testid={`button-use-company-${m.id}`}
                                   >
@@ -590,7 +568,7 @@ export default function AddUser({ overview, initialRole = "", onClose, notify }:
                         >
                           {createCompany.isPending ? "Adding…" : "Add company"}
                         </button>
-                        {canCreateAnyway && (
+                        {createCompany.canCreateAnyway && (
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -606,8 +584,7 @@ export default function AddUser({ overview, initialRole = "", onClose, notify }:
                           className="btn btn-secondary btn-sm"
                           onClick={() => {
                             setAddingCompany(false);
-                            setSimilarMatches([]);
-                            setCompanyFormError(null);
+                            createCompany.resetConflict();
                           }}
                         >
                           Cancel

@@ -204,15 +204,58 @@ describe("company labels (production handlers and transactional PostgreSQL)", ()
   it("lists counts, literal search, kind filters, inactive labels and renames", async () => {
     let listed = await request("GET", `/api/admin/companies?search=${encodeURIComponent(contractorCompany.name)}&kind=contractor`);
     assert.equal(listed.body[0].userCount, 1);
-    assert.equal((await request("PATCH", `/api/admin/companies/${contractorCompany.id}`, { isActive: false })).status, 200);
-    listed = await request("GET", `/api/admin/companies?search=${encodeURIComponent(contractorCompany.name)}`);
+    // Refuses deactivation while an active user is attached
+    const blocked = await request("PATCH", `/api/admin/companies/${contractorCompany.id}`, { isActive: false });
+    assert.equal(blocked.status, 400);
+    assert.equal(blocked.body.error, "Deactivate its people first.");
+    // Deactivating a company with no active users succeeds
+    const emptyCompany = await api.storage.createCompany(`Empty ${randomUUID()}`, "contractor");
+    assert.equal((await request("PATCH", `/api/admin/companies/${emptyCompany.id}`, { isActive: false })).status, 200);
+    listed = await request("GET", `/api/admin/companies?search=${encodeURIComponent(emptyCompany.name)}`);
     assert.deepEqual(listed.body, []);
-    listed = await request("GET", `/api/admin/companies?includeInactive=true&search=${encodeURIComponent(contractorCompany.name)}`);
+    listed = await request("GET", `/api/admin/companies?includeInactive=true&search=${encodeURIComponent(emptyCompany.name)}`);
     assert.equal(listed.body[0].isActive, false);
+    // Existing user still sees their companyName even if the company was deactivated via storage
+    await api.storage.updateCompany(contractorCompany.id, { isActive: false });
     const me = await request("GET", "/api/auth/me", undefined, crew);
     assert.equal(me.body.user.companyName, contractorCompany.name);
     assert.equal((await request("PATCH", `/api/admin/companies/${contractorCompany.id}`, { name: `Renamed ${randomUUID()}` })).status, 200);
     assert.deepEqual((await request("GET", `/api/admin/companies?search=unmatched%25${randomUUID()}`)).body, []);
+  });
+
+  it("refuses deactivation when a company has active users or current contracts, allows past contracts & deactivated users, and reactivates", async () => {
+    const co = await api.storage.createCompany(`Deactivate Check ${randomUUID()}`, "contractor");
+    const worker = await user("contractor", { companyId: co.id });
+
+    // 1. Active user blocks deactivation
+    const withActiveUser = await request("PATCH", `/api/admin/companies/${co.id}`, { isActive: false });
+    assert.equal(withActiveUser.status, 400);
+    assert.equal(withActiveUser.body.error, "Deactivate its people first.");
+
+    // Deactivate the user
+    await client.query("UPDATE users SET is_active = false WHERE id = $1", [worker.id]);
+
+    // 2. Current contract (endDate >= today) blocks deactivation
+    const curContract = await client.query(
+      "INSERT INTO contracts (community_id, contractor_company_id, contract_type, start_date, end_date, is_active) VALUES ($1, $2, 'landscaping', '2026-01-01', '2099-12-31', true) RETURNING id",
+      [a, co.id],
+    );
+    const withCurrentContract = await request("PATCH", `/api/admin/companies/${co.id}`, { isActive: false });
+    assert.equal(withCurrentContract.status, 400);
+    assert.equal(withCurrentContract.body.error, "It still holds current contracts.");
+
+    // Move contract into the past (endDate < today)
+    await client.query("UPDATE contracts SET end_date = '2020-01-01' WHERE id = $1", [curContract.rows[0].id]);
+
+    // 3. Only deactivated users and past contracts -> 200
+    const deactivated = await request("PATCH", `/api/admin/companies/${co.id}`, { isActive: false });
+    assert.equal(deactivated.status, 200);
+    assert.equal(deactivated.body.isActive, false);
+
+    // 4. Reactivate -> 200
+    const reactivated = await request("PATCH", `/api/admin/companies/${co.id}`, { isActive: true });
+    assert.equal(reactivated.status, 200);
+    assert.equal(reactivated.body.isActive, true);
   });
 
   it("validates company kind, activity and user roles while legacy admin creation remains optional", async () => {
