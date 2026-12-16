@@ -14,6 +14,7 @@ export default function MonthView({ contract, services, today, onOpen }: Props) 
   const counted = services.filter(isCounted);
   const bands = services.filter((s) => isBand(s) && s.windows.some((w) => w.startDate <= me && w.endDate >= ms));
   const earlier = counted.flatMap((s) => s.windows.filter((w) => w.state === "overdue" && w.endDate < ms).map((w) => ({ s, w })));
+  const showPhotoTag = contract.canComplete || contract.canEdit;
 
   return (
     <div className="sc-card sc-month" data-testid="view-month">
@@ -29,7 +30,9 @@ export default function MonthView({ contract, services, today, onOpen }: Props) 
       )}
       {earlier.length > 0 && (
         <p className="sc-month-line">Overdue from earlier: {earlier.map(({ s, w }) => (
-          <button key={w.id} type="button" className="sc-chip sc-chip--overdue" onClick={() => onOpen(s.id)} data-testid={"chip-earlier-" + w.id}>{s.name}</button>
+          <button key={w.id} type="button" className="sc-chip sc-chip--overdue" onClick={() => onOpen(s.id)} data-testid={"chip-earlier-" + w.id}>
+            {s.name}{showPhotoTag && s.photoRequired && <span className="sc-tag-photo">Photo required</span>}
+          </button>
         ))}</p>
       )}
       <div className="sc-cal" role="grid" aria-label={monthLabel(ym)}>
@@ -58,14 +61,14 @@ export default function MonthView({ contract, services, today, onOpen }: Props) 
                 {lanes.map(({ s, w, c0, c1 }) => (
                   <button key={w.id} type="button" className={"sc-lane sc-bar--" + w.state} style={{ gridColumn: `${c0} / ${c1}`, borderLeftColor: catColor(s.category) }}
                     onClick={() => onOpen(s.id)} title={`${s.name}: ${fmt(w.startDate, true)} – ${fmt(w.endDate, true)}`} data-testid={"lane-" + w.id + "-" + ws}>
-                    <span>{s.name}{w.state === "overdue" ? " · overdue" : ""}</span>
+                    <span>{s.name}{w.state === "overdue" ? " · overdue" : ""}{showPhotoTag && s.photoRequired && <span className="sc-tag-photo">Photo required</span>}</span>
                   </button>
                 ))}
                 {done.map(({ s, w, col }) => (
                   <button key={w.id} type="button" className="sc-lane sc-check" style={{ gridColumn: `${col} / ${col + 1}` }}
                     onClick={() => onOpen(s.id)} title={`${s.name}: done ${fmt(w.completion!.completedOn, true)}`} data-testid={"check-done-" + w.id}>
                     <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3.5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
-                    <span>{s.name}</span>
+                    <span>{s.name}{showPhotoTag && s.photoRequired && <span className="sc-tag-photo">Photo required</span>}</span>
                   </button>
                 ))}
               </div>

@@ -13,6 +13,7 @@ import { uteCreekSchedule } from "./testUtils/scheduleFixture";
 
 const require = createRequire(import.meta.url);
 const migration = readFileSync(new URL("../../../lib/db/migrations/0027_contract_schedule.sql", import.meta.url), "utf8");
+const migration0030 = readFileSync(new URL("../../../lib/db/migrations/0030_contract_service_photo_required.sql", import.meta.url), "utf8");
 const root = fileURLToPath(new URL(".", import.meta.url));
 const plain = (v: any) => JSON.parse(JSON.stringify(v));
 const service = (name = "Clean-up", startDate = "2026-11-01", endDate = "2026-11-30") => ({
@@ -59,17 +60,19 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     assert.equal(result.status, 200, JSON.stringify(result.body));
     return result.body.contracts[0];
   }
-  async function complete(windowId: string, user = crew, completedOn = "2026-11-18") {
-    return request(`/api/schedule/windows/${windowId}/complete`, user, "POST", { completedOn, note: "Fixture", extra: "stripped" });
+  async function complete(windowId: string, user = manager, completedOn = "2026-11-18", photos?: any[]) {
+    return request(`/api/schedule/windows/${windowId}/complete`, user, "POST", {
+      completedOn, note: "Fixture", extra: "stripped", ...(photos !== undefined ? { photos } : {}),
+    });
   }
-  async function undo(id: string, user = crew) { return request(`/api/schedule/completions/${id}/undo`, user, "POST", {}); }
-  function upload(owner = crew, flags = {}) {
+  async function undo(id: string, user = manager) { return request(`/api/schedule/completions/${id}/undo`, user, "POST", {}); }
+  function upload(owner = manager, flags = {}) {
     // Read the runtime prefix without printing it, just as the production validator does.
     const url = `https://storage.googleapis.com${process.env.PRIVATE_OBJECT_DIR}/uploads/${randomUUID()}`;
     objects.set(url, { owner: owner.id, ...flags });
     return url;
   }
-  async function photo(id: string, user = crew, key: string = randomUUID(), url = upload(user)) {
+  async function photo(id: string, user = manager, key: string = randomUUID(), url = upload(user)) {
     return request(`/api/schedule/completions/${id}/photos`, user, "POST", { uploadURL: url, idempotencyKey: key, extra: true });
   }
   async function makeUser(role: string, extra = {}) {
@@ -81,6 +84,8 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     // Idempotence on the development schema; all actual fixtures roll back.
     await pool.query(migration);
     await pool.query(migration);
+    await pool.query(migration0030);
+    await pool.query(migration0030);
     const built = await build({
       stdin: {
         contents: `
@@ -154,10 +159,10 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     management = await api.storage.createCompany(`Management ${randomUUID()}`, "management_company");
     admin = await makeUser("admin");
     crew = await makeUser("contractor", { companyId: company.id });
-    colleague = await makeUser("contractor", { companyId: company.id });
+    colleague = await makeUser("contractor_manager", { companyId: company.id });
     manager = await makeUser("contractor_manager", { companyId: company.id });
-    foreign = await makeUser("contractor", { companyId: otherCompany.id });
-    outsider = await makeUser("contractor", { companyId: company.id });
+    foreign = await makeUser("contractor_manager", { companyId: otherCompany.id });
+    outsider = await makeUser("contractor_manager", { companyId: company.id });
     hoa = await makeUser("hoa_admin", { hoaCommunityId: community });
     board = await makeUser("hoa_member", { hoaCommunityId: community });
     pm = await makeUser("property_manager");
@@ -449,14 +454,14 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     const window = saved.services.find((s: any) => s.name === "Open").windows[0];
     const done = await complete(window.id);
     assert.equal(done.status, 200, JSON.stringify(done.body));
-    view = (await request(communityPath("2026-11-26"), crew)).body;
+    view = (await request(communityPath("2026-11-26"), manager)).body;
     const shown = view.contracts[0].services.find((s: any) => s.name === "Open").windows[0];
     assert.equal(shown.state, "done"); assert.equal(shown.completion.completedOn, "2026-11-18");
-    assert.equal(shown.completion.completedBy.name, "contractor");
+    assert.equal(shown.completion.completedBy.name, "contractor_manager");
     await client.query("UPDATE contract_service_completions SET created_at=now()-interval '16 days' WHERE id=$1", [done.body.completion.id]);
-    const past = (await request(communityPath("2026-11-01"), crew)).body;
-    assert.equal(past.contracts[0].services.find((s: any) => s.name === "Open").windows[0].completion.canUndo, false);
-    assert.equal((await undo(done.body.completion.id)).status, 403);
+    const past = (await request(communityPath("2026-11-01"), manager)).body;
+    assert.equal(past.contracts[0].services.find((s: any) => s.name === "Open").windows[0].completion.canUndo, true);
+    assert.equal((await undo(done.body.completion.id, crew)).status, 403);
   });
 
   it("uses the Denver calendar across UTC midnight, DST and leap-day boundaries", () => {
@@ -478,12 +483,12 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     await save();
     const second = await api.storage.createContract({ communityId: community, contractorCompanyId: otherCompany.id,
       contractType: "Other snow", startDate: contract.startDate, endDate: contract.endDate });
-    for (const u of [crew, manager, foreign]) {
+    for (const u of [manager, foreign]) {
       const r = await request(communityPath(), u);
       assert.equal(r.status, 200);
       assert.equal(r.body.contracts.length, 1);
       assert.equal(r.body.contracts[0].company.id, u.companyId);
-      assert.equal(Object.hasOwn(r.body.contracts[0], "rates"), u.id !== crew.id && u.id !== foreign.id);
+      assert.equal(Object.hasOwn(r.body.contracts[0], "rates"), true);
     }
     for (const u of [admin, pm, hoa, board, commercial]) {
       const r = await request(communityPath(), u);
@@ -491,7 +496,9 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
       assert.equal(r.body.contracts.length, 2);
       assert.ok(r.body.contracts.every((c: any) => Object.hasOwn(c, "rates")));
     }
-    assert.equal((await request(`/api/contracts/${second.id}/schedule`, crew)).status, 404);
+    assert.equal((await request(communityPath(), crew)).status, 403);
+    assert.equal((await request(schedulePath(), crew)).status, 403);
+    assert.equal((await request(`/api/contracts/${second.id}/schedule`, manager)).status, 404);
     assert.equal((await request(`/api/contracts/${randomUUID()}/schedule`)).status, 404);
     assert.equal((await request(communityPath(), mc)).status, 403);
     assert.equal((await request(schedulePath(), mc)).status, 403);
@@ -499,26 +506,27 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     assert.equal((await request(communityPath(), null)).status, 401);
     await client.query("UPDATE users SET hoa_community_id=NULL WHERE id=ANY($1::varchar[])", [[hoa.id, board.id]]);
     for (const u of [hoa, board]) assert.equal((await request(communityPath(), u)).status, 403);
-    await client.query("DELETE FROM community_members WHERE user_id=$1", [crew.id]);
-    assert.equal((await request(communityPath(), crew)).status, 403);
+    await client.query("DELETE FROM community_members WHERE user_id=$1", [manager.id]);
+    assert.equal((await request(communityPath(), manager)).status, 403);
+    await api.storage.addCommunityMember(community, manager.id);
     await client.query("UPDATE users SET company_id=NULL WHERE id=$1", [manager.id]);
     assert.deepEqual((await request(communityPath(), manager)).body.contracts, []);
     await client.query("UPDATE contracts SET is_active=false WHERE id=$1", [contract.id]);
     assert.equal((await request(schedulePath(), admin)).status, 200);
   });
 
-  it("only staff and current company members can complete; policy revalidates stale actors", async () => {
+  it("only staff and current company account managers can complete; policy revalidates stale actors", async () => {
     const saved = await save();
     const id = saved.services[0].windows[0].id;
-    for (const u of [foreign, outsider, hoa, board, pm, commercial, mc]) {
+    for (const u of [crew, foreign, outsider, hoa, board, pm, commercial, mc]) {
       assert.equal((await complete(id, u)).status, 403);
       assert.equal((await request(schedulePath(), u, "PUT", payload())).status, 403);
     }
-    const stale = api.policy.actorFromUser(crew);
-    await client.query("UPDATE users SET company_id=$1 WHERE id=$2", [otherCompany.id, crew.id]);
+    const stale = api.policy.actorFromUser(manager);
+    await client.query("UPDATE users SET company_id=$1 WHERE id=$2", [otherCompany.id, manager.id]);
     await assert.rejects(api.storage.completeWindow(id, { completedOn: "2026-11-18" }, stale), /Access denied/);
-    assert.equal((await complete(id)).status, 403);
-    await client.query("UPDATE users SET company_id=$1 WHERE id=$2", [company.id, crew.id]);
+    assert.equal((await complete(id, manager)).status, 403);
+    await client.query("UPDATE users SET company_id=$1 WHERE id=$2", [company.id, manager.id]);
     assert.equal((await complete(id, manager)).status, 200);
     const c = (await client.query("SELECT id FROM contract_service_completions WHERE window_id=$1", [id])).rows[0];
     assert.equal((await undo(c.id, admin)).status, 200);
@@ -528,12 +536,12 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
   it("refuses early/future/non-counted/invalid completions and returns the live completion on duplicates", async () => {
     const saved = await save(payload([service(), { ...service("Turf"), kind: "repeating" }]));
     const id = saved.services.find((s: any) => s.name === "Clean-up").windows[0].id;
-    assert.equal((await complete(id, crew, "2026-10-31")).body.error, "This window opens 2026-11-01.");
-    assert.equal((await complete(id, crew, "9999-01-01")).body.error, "The date can't be in the future.");
-    assert.equal((await complete(id, crew, "2026-02-30")).status, 400);
+    assert.equal((await complete(id, manager, "2026-10-31")).body.error, "This window opens 2026-11-01.");
+    assert.equal((await complete(id, manager, "9999-01-01")).body.error, "The date can't be in the future.");
+    assert.equal((await complete(id, manager, "2026-02-30")).status, 400);
     const turf = saved.services.find((s: any) => s.name === "Turf").windows[0].id;
     assert.equal((await complete(turf)).body.error, "Only counted services are marked done.");
-    assert.equal((await request(`/api/schedule/windows/${id}/complete`, crew, "POST", {
+    assert.equal((await request(`/api/schedule/windows/${id}/complete`, manager, "POST", {
       completedOn: "2026-11-18", note: "x".repeat(1001),
     })).status, 400);
     const done = await complete(id);
@@ -542,33 +550,26 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     assert.equal((await client.query("SELECT count(*)::int n FROM contract_service_completions WHERE window_id=$1 AND undone_at IS NULL", [id])).rows[0].n, 1);
   });
 
-  it("retains undo history, permits recompletion, and enforces the inclusive 14-day and current eligibility rules", async () => {
+  it("retains undo history, permits recompletion, and enforces account manager and staff eligibility rules", async () => {
     const saved = await save();
     const id = saved.services[0].windows[0].id;
-    let done = await complete(id);
-    assert.equal((await undo(done.body.completion.id, colleague)).status, 403);
+    let done = await complete(id, manager);
+    assert.equal((await undo(done.body.completion.id, crew)).status, 403);
     assert.equal((await undo(done.body.completion.id, foreign)).status, 403);
-    const today = api.dates.todayInDenver();
-    const day14 = new Date(`${today}T12:00:00Z`); day14.setUTCDate(day14.getUTCDate() - 14);
-    await client.query("UPDATE contract_service_completions SET created_at=$1 WHERE id=$2", [day14, done.body.completion.id]);
-    assert.equal((await undo(done.body.completion.id)).status, 200);
-    assert.equal((await undo(done.body.completion.id)).status, 409);
+    assert.equal((await undo(done.body.completion.id, colleague)).status, 200);
+    assert.equal((await undo(done.body.completion.id, manager)).status, 409);
     const history = (await client.query("SELECT undone_at,undone_by FROM contract_service_completions WHERE id=$1", [done.body.completion.id])).rows[0];
-    assert.ok(history.undone_at); assert.equal(history.undone_by, crew.id);
-    done = await complete(id);
+    assert.ok(history.undone_at); assert.equal(history.undone_by, colleague.id);
+    done = await complete(id, manager);
     assert.equal(done.status, 200);
     await client.query("UPDATE contract_service_completions SET created_at=now()-interval '15 days' WHERE id=$1", [done.body.completion.id]);
-    assert.equal((await undo(done.body.completion.id)).status, 403);
     await client.query("DELETE FROM community_members WHERE user_id=$1", [manager.id]);
     assert.equal((await undo(done.body.completion.id, manager)).status, 403);
     await api.storage.addCommunityMember(community, manager.id);
     assert.equal((await undo(done.body.completion.id, manager)).status, 200);
-    done = await complete(id);
+    done = await complete(id, manager);
     await client.query("UPDATE contract_service_completions SET created_at=now()-interval '100 days' WHERE id=$1", [done.body.completion.id]);
     assert.equal((await undo(done.body.completion.id, admin)).status, 200);
-    done = await complete(id);
-    await client.query("DELETE FROM community_members WHERE user_id=$1", [crew.id]);
-    assert.equal((await undo(done.body.completion.id)).status, 403);
   });
 
   it("rejects foreign and cross-service window IDs, duplicate IDs, and rolls back everything", async () => {
@@ -651,48 +652,49 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     const saved = await save();
     const done = await complete(saved.services[0].windows[0].id);
     const id = done.body.completion.id;
-    assert.equal((await photo(id, crew, "bad", "https://evil.example/image")).status, 400);
-    assert.equal((await photo(id, crew, "foreign-owner", upload(colleague))).status, 403);
-    assert.equal((await photo(id, crew, "missing", upload(crew, { missing: true }))).status, 422);
+    assert.equal((await photo(id, manager, "bad", "https://evil.example/image")).status, 400);
+    assert.equal((await photo(id, manager, "foreign-owner", upload(colleague))).status, 403);
+    assert.equal((await photo(id, manager, "missing", upload(manager, { missing: true }))).status, 422);
     const url = upload(), key = randomUUID();
-    const p = await photo(id, crew, key, url);
+    const p = await photo(id, manager, key, url);
     assert.equal(p.status, 201, JSON.stringify(p.body));
     const calls = claimCalls.length;
-    assert.deepEqual((await photo(id, crew, key, url)).body, p.body);
+    assert.deepEqual((await photo(id, manager, key, url)).body, p.body);
     assert.equal(claimCalls.length, calls);
-    assert.equal(claimCalls.at(-1).caller, crew.id);
-    assert.equal(claimCalls.at(-1).acl.owner, crew.id);
+    assert.equal(claimCalls.at(-1).caller, manager.id);
+    assert.equal(claimCalls.at(-1).acl.owner, manager.id);
     assert.equal(claimCalls.at(-1).acl.aclRules[0].group.id, community);
-    for (const u of [foreign, outsider, hoa, board, pm, mc, commercial]) {
+    for (const u of [crew, foreign, outsider, hoa, board, pm, mc, commercial]) {
       assert.equal((await photo(id, u, key, url)).status, 403);
     }
     for (let n = 1; n < 10; n++) assert.equal((await photo(id)).status, 201);
     assert.equal((await photo(id)).status, 400);
-    assert.equal((await photo(id, crew, key, url)).status, 200);
-    for (const u of [admin, crew, manager, hoa, board, pm, commercial]) {
+    assert.equal((await photo(id, manager, key, url)).status, 200);
+    for (const u of [admin, manager, hoa, board, pm, commercial]) {
       const list = await request(`/api/schedule/completions/${id}/photos`, u);
       assert.equal(list.status, 200); assert.equal(list.body.length, 10);
       assert.deepEqual(Object.keys(list.body[0]).sort(), ["id", "url"]);
       assert.match(list.body[0].url, /^\/objects\/uploads\//);
     }
+    assert.equal((await request(`/api/schedule/completions/${id}/photos`, crew)).status, 403);
     assert.equal((await request(`/api/schedule/completions/${id}/photos`, foreign)).status, 404);
     assert.equal((await request(`/api/schedule/completions/${id}/photos`, mc)).status, 403);
     await client.query("UPDATE users SET hoa_community_id=NULL WHERE id=$1", [hoa.id]);
     assert.equal((await request(`/api/schedule/completions/${id}/photos`, hoa)).status, 403);
-    assert.equal((await request(schedulePath(), crew)).body.contracts[0].services[0].windows[0].completion.photoCount, 10);
-    await client.query("DELETE FROM community_members WHERE user_id=$1", [crew.id]);
-    assert.equal((await photo(id, crew, key, url)).status, 403);
+    assert.equal((await request(schedulePath(), manager)).body.contracts[0].services[0].windows[0].completion.photoCount, 10);
+    await client.query("DELETE FROM community_members WHERE user_id=$1", [manager.id]);
+    assert.equal((await photo(id, manager, key, url)).status, 403);
   });
 
   it("rejects photos after undo before URL validation, idempotency, claims or inserts", async () => {
     const saved = await save(), done = await complete(saved.services[0].windows[0].id);
     const id = done.body.completion.id, key = randomUUID(), url = upload();
-    assert.equal((await photo(id, crew, key, url)).status, 201);
+    assert.equal((await photo(id, manager, key, url)).status, 201);
     assert.equal((await undo(id)).status, 200);
     const calls = claimCalls.length;
     const count = (await client.query("SELECT count(*)::int n FROM contract_completion_photos WHERE completion_id=$1", [id])).rows[0].n;
     for (const [attemptKey, attemptUrl] of [[key, url], [randomUUID(), upload()], [randomUUID(), "https://evil.example/image"]]) {
-      const result = await photo(id, crew, attemptKey, attemptUrl);
+      const result = await photo(id, manager, attemptKey, attemptUrl);
       assert.equal(result.status, 409);
       assert.equal(result.body.error, "This done mark was undone; photos can't be added.");
     }
@@ -711,7 +713,7 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     const done = await complete(windowId), id = done.body.completion.id;
     for (const [table, rowId] of [["contract_service_windows", windowId], ["contract_services", saved.services[0].id]]) {
       await client.query(`UPDATE ${table} SET archived_at=now() WHERE id=$1`, [rowId]);
-      const result = await photo(id, crew, randomUUID(), "https://evil.example/image");
+      const result = await photo(id, manager, randomUUID(), "https://evil.example/image");
       assert.equal(result.status, 404);
       assert.equal(result.body.error, "Window not found");
       assert.equal(claimCalls.length, 0);
@@ -722,9 +724,94 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
 
   it("does not write a photo row when external storage fails", async () => {
     const saved = await save(), done = await complete(saved.services[0].windows[0].id);
-    const result = await photo(done.body.completion.id, crew, "failed", upload(crew, { fail: true }));
+    const result = await photo(done.body.completion.id, manager, "failed", upload(manager, { fail: true }));
     assert.equal(result.status, 500);
     assert.equal((await client.query("SELECT id FROM contract_completion_photos WHERE completion_id=$1", [done.body.completion.id])).rowCount, 0);
+  });
+
+  it("SC3a: refuses crew on all schedule endpoints, enforces photoRequired and atomic photo completions", async () => {
+    // 1. Replace schedule: photoRequired stored on counted, preserved when omitted, forced false on repeating
+    const saved = await save(payload([
+      { ...service("Winterization"), photoRequired: true },
+      { ...service("Clean-up"), photoRequired: false },
+      { ...service("Weekly turf"), kind: "repeating", photoRequired: true },
+    ]));
+    const winter = saved.services.find((s: any) => s.name === "Winterization");
+    const cleanup = saved.services.find((s: any) => s.name === "Clean-up");
+    const turf = saved.services.find((s: any) => s.name === "Weekly turf");
+    assert.equal(winter.photoRequired, true);
+    assert.equal(cleanup.photoRequired, false);
+    assert.equal(turf.photoRequired, false);
+
+    // Later save omitting photoRequired preserves stored value on existing counted service
+    const resaved = await save(payload([
+      { ...service("Winterization"), id: winter.id, windows: [{ id: winter.windows[0].id, startDate: "2026-11-01", endDate: "2026-11-30" }] },
+      { ...service("Clean-up"), id: cleanup.id, windows: [{ id: cleanup.windows[0].id, startDate: "2026-11-01", endDate: "2026-11-30" }] },
+    ]));
+    assert.equal(resaved.services.find((s: any) => s.name === "Winterization").photoRequired, true);
+    assert.equal(resaved.services.find((s: any) => s.name === "Clean-up").photoRequired, false);
+
+    // Schedule read view returns photoRequired
+    const readView = await request(communityPath(), manager);
+    assert.equal(readView.status, 200);
+    assert.equal(readView.body.contracts[0].services.find((s: any) => s.name === "Winterization").photoRequired, true);
+
+    const winterWin = winter.windows[0].id;
+    const cleanupWin = cleanup.windows[0].id;
+
+    // 2. Photo required: missing or empty photos -> 400 PHOTO_REQUIRED, no completion row
+    for (const photos of [undefined, []]) {
+      const r = await complete(winterWin, manager, "2026-11-18", photos);
+      assert.equal(r.status, 400);
+      assert.equal(r.body.code, "PHOTO_REQUIRED");
+      assert.equal((await client.query("SELECT id FROM contract_service_completions WHERE window_id=$1", [winterWin])).rowCount, 0);
+    }
+
+    // 3. Atomic rollback when second of two photos fails claim
+    const rollbackRes = await complete(winterWin, manager, "2026-11-18", [
+      { uploadURL: upload(manager), idempotencyKey: randomUUID() },
+      { uploadURL: upload(manager, { fail: true }), idempotencyKey: randomUUID() },
+    ]);
+    assert.equal(rollbackRes.status, 500);
+    assert.equal((await client.query("SELECT id FROM contract_service_completions WHERE window_id=$1", [winterWin])).rowCount, 0);
+
+    // 4. Photo required succeeds with 1 photo -> photoCount: 1
+    const okOne = await complete(winterWin, manager, "2026-11-18", [
+      { uploadURL: upload(manager), idempotencyKey: randomUUID() },
+    ]);
+    assert.equal(okOne.status, 200, JSON.stringify(okOne.body));
+    assert.equal(okOne.body.completion.photoCount, 1);
+
+    // 5. Crew (contractor of same company, assigned) gets 403 on all schedule endpoints
+    const compId = okOne.body.completion.id;
+    assert.equal((await request(communityPath(), crew)).status, 403);
+    assert.equal((await request(schedulePath(), crew)).status, 403);
+    assert.equal((await complete(cleanupWin, crew)).status, 403);
+    assert.equal((await undo(compId, crew)).status, 403);
+    assert.equal((await photo(compId, crew)).status, 403);
+    assert.equal((await request(`/api/schedule/completions/${compId}/photos`, crew)).status, 403);
+
+    // 6. 7 photos -> 400; duplicate keys -> 400
+    const seven = Array.from({ length: 7 }, () => ({ uploadURL: upload(manager), idempotencyKey: randomUUID() }));
+    assert.equal((await complete(cleanupWin, manager, "2026-11-18", seven)).status, 400);
+    const dupKey = randomUUID();
+    assert.equal((await complete(cleanupWin, manager, "2026-11-18", [
+      { uploadURL: upload(manager), idempotencyKey: dupKey },
+      { uploadURL: upload(manager), idempotencyKey: dupKey },
+    ])).status, 400);
+
+    // 7. Non-photo-required service works with 0 photos and with 2 photos
+    const zeroPhotos = await complete(cleanupWin, manager);
+    assert.equal(zeroPhotos.status, 200);
+    assert.equal(zeroPhotos.body.completion.photoCount, 0);
+    assert.equal((await undo(zeroPhotos.body.completion.id, manager)).status, 200);
+
+    const twoPhotos = await complete(cleanupWin, manager, "2026-11-18", [
+      { uploadURL: upload(manager), idempotencyKey: randomUUID() },
+      { uploadURL: upload(manager), idempotencyKey: randomUUID() },
+    ]);
+    assert.equal(twoPhotos.status, 200);
+    assert.equal(twoPhotos.body.completion.photoCount, 2);
   });
 
   it("loads data in exactly three batched statements for one or many services, with policy overhead measured separately", async () => {
@@ -738,14 +825,14 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
       assert.match(queries[0], /contracts/); assert.match(queries[1], /contract_service_completions/);
       assert.match(queries[1], /users/); assert.match(queries[1], /photo_count/); assert.match(queries[2], /contract_rates/);
       queries.length = 0;
-      const http = await request(communityPath(), crew);
+      const http = await request(communityPath(), manager);
       assert.equal(http.status, 200);
       const data = queries.filter(q => /from "(contracts|contract_services|contract_rates)"/.test(q));
       assert.equal(data.length, 3);
       // loadCurrentUser: 1; cached membership policy lookup: 1.
       assert.equal(queries.length - data.length, 2, queries.join("\n\n"));
       const completion = http.body.contracts[0].services.find((s: any) => s.id === target.id).windows[0].completion;
-      assert.equal(completion.completedBy.id, crew.id);
+      assert.equal(completion.completedBy.id, manager.id);
       await undo(completion.id, admin);
     }
   });

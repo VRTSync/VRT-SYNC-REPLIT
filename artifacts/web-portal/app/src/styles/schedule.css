@@ -100,6 +100,7 @@
 .vrt-app .vrt-sched .sc-chip--in_season { background: repeating-linear-gradient(135deg, rgba(100,116,139,.2) 0 4px, rgba(100,116,139,.08) 4px 8px); color: var(--gray-700, #334155); }
 .vrt-app .vrt-sched .sc-chip--past { background: var(--gray-100, #f1f5f9); color: var(--sc-muted); }
 .vrt-app .vrt-sched .sc-chip--upcoming { background: rgba(37,193,172,.12); color: var(--teal-dark); }
+.vrt-app .vrt-sched .sc-tag-photo { display: inline-flex; align-items: center; background: #eef4ff; color: #2d4fb3; font-size: 11px; font-weight: 700; border-radius: 7px; padding: 2px 7px; line-height: 1.3; white-space: nowrap; margin-left: 6px; vertical-align: middle; }
 
 /* Sheet */
 .vrt-app .vrt-sched .sc-sheet-card { overflow: hidden; }

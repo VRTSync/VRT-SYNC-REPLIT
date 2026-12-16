@@ -26,6 +26,10 @@ export function ComingUpCard({
     <a className="vrt-sec-action" href="/web/admin/communities" data-testid="link-coming-up-header">
       Communities
     </a>
+  ) : role === "contractor" ? (
+    <a className="vrt-sec-action" href="/web/contractor/tasks" data-testid="link-coming-up-header">
+      My Tasks
+    </a>
   ) : (
     <Link className="vrt-sec-action" href="/schedule" data-testid="link-coming-up-header">
       Schedule

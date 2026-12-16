@@ -211,6 +211,13 @@
       "when": 1797287000000,
       "tag": "0029_commercial_viewer_role",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797445355994,
+      "tag": "0030_contract_service_photo_required",
+      "breakpoints": true
     }
   ]
 }

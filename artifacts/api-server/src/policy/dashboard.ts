@@ -2,7 +2,7 @@ import type { Actor } from "./actor";
 import { isUnassignedHoa } from "./actor";
 import { isClientRole } from "../auth";
 import { hasFixedInvoiceCompany } from "./billing";
-import { canReadCommunitySchedule } from "./schedule";
+import { canAccessCommunity } from "./community";
 
 export type AppDashboardPersona =
   | "staff"
@@ -66,7 +66,7 @@ export async function appDashboardScope(
       : { kind: "denied" };
   }
   if (requestedCommunityId) {
-    const allowed = await canReadCommunitySchedule(actor, requestedCommunityId);
+    const allowed = await canAccessCommunity(actor, requestedCommunityId);
     return allowed ? { kind: "property", communityId: requestedCommunityId } : { kind: "denied" };
   }
   return { kind: "all" };

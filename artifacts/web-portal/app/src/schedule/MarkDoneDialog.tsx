@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "../api";
-import { completeWindow, newPending, photosKey, scheduleKey, uploadPhotos, type PendingPhoto, type RetryStore, type ScheduleService } from "./api";
+import { completeWindow, newPending, photosKey, scheduleKey, uploadToStorage, type PendingPhoto, type ScheduleService } from "./api";
 import { actionable, fmt } from "./model";
 import { useFocusTrap } from "./useFocusTrap";
 
@@ -10,16 +10,15 @@ interface Props {
   service: ScheduleService;
   /** Latest contract.canComplete; a refresh that withdraws permission disables submit. */
   canComplete: boolean;
-  retryStore: RetryStore;
   windowId: string | null;
   today: string;
   onClose: () => void;
   notify: (text: string) => void;
 }
 
-const MAX_PHOTOS = 10;
+const MAX_PHOTOS = 6;
 
-export default function MarkDoneDialog({ communityId, service, canComplete, retryStore, windowId, today, onClose, notify }: Props) {
+export default function MarkDoneDialog({ communityId, service, canComplete, windowId, today, onClose, notify }: Props) {
   const qc = useQueryClient();
   const options = service.windows.filter(actionable);
   const [selected, setSelected] = useState(() => options.find((w) => w.id === windowId)?.id ?? options[0]?.id ?? "");
@@ -32,31 +31,51 @@ export default function MarkDoneDialog({ communityId, service, canComplete, retr
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  // Closing the overlay does not cancel a saved completion or its uploads.
-  // The captured identities below keep the pending work tied to its origin.
   const close = onClose;
   const onKeyDown = useFocusTrap(ref, close);
   // Capture identity at open so async work never targets a different community/service.
   const identity = useRef({ communityId, serviceName: service.name });
 
+  const missingPhoto = service.photoRequired && photos.length === 0;
+
   const addFiles = (list: FileList | null) => {
     if (!list) return;
     const room = MAX_PHOTOS - photos.length;
     const files = Array.from(list);
-    if (files.length > room) setError(`Up to ${MAX_PHOTOS} photos. Only the first ${Math.max(0, room)} were added.`);
+    if (files.length > room) setError("Up to 6 photos here. Add more from the service after saving.");
     else setError(null);
     setPhotos((p) => [...p, ...newPending(files.slice(0, Math.max(0, room)))]);
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!win || saving || !canComplete) return;
-    setSaving(true); setError(null);
+    if (!win || saving || !canComplete || missingPhoto) return;
+    setSaving(true); setError(null); setProgress(null);
     const { communityId: cid, serviceName } = identity.current;
     const invalidate = () => qc.invalidateQueries({ queryKey: scheduleKey(cid) });
+
+    const uploaded: { uploadURL: string; idempotencyKey: string }[] = [];
+    try {
+      for (let i = 0; i < photos.length; i++) {
+        setProgress(`Uploading photo ${i + 1} of ${photos.length}…`);
+        const uploadURL = await uploadToStorage(photos[i].file);
+        uploaded.push({ uploadURL, idempotencyKey: photos[i].key });
+      }
+    } catch {
+      setProgress(null);
+      setError("A photo didn't upload. Nothing was saved. Try again.");
+      setSaving(false);
+      return;
+    }
+    setProgress(null);
+
     let result;
     try {
-      result = await completeWindow(win.id, { completedOn: date, note: note.trim() ? note.trim() : null });
+      result = await completeWindow(win.id, {
+        completedOn: date,
+        note: note.trim() ? note.trim() : null,
+        ...(uploaded.length ? { photos: uploaded } : {}),
+      });
     } catch (err) {
       setError(errorMessage(err, "Could not mark done."));
       if (err instanceof ApiError && (err.status === 403 || err.status === 404)) void invalidate();
@@ -72,17 +91,10 @@ export default function MarkDoneDialog({ communityId, service, canComplete, retr
     }
     const completionId = result.completion.id;
     const chosen = date;
-    const outcome = photos.length
-      ? await uploadPhotos(completionId, photos, (i, n) => setProgress(`Uploading photo ${i} of ${n}…`))
-      : { failed: [], terminal: null };
-    const failed = outcome.failed;
-    if (failed.length && !outcome.terminal) retryStore.set(completionId, failed.map((f) => f.item));
     void invalidate();
     void qc.invalidateQueries({ queryKey: photosKey(completionId) });
     onClose();
-    if (outcome.terminal) notify(`Marked done, but ${failed.length} photo(s) could not be attached: ${outcome.terminal.message}`);
-    else if (failed.length) notify(`Marked done. ${failed.length} photo(s) did not upload. Open the service and use Add photos to try again.`);
-    else notify(`${serviceName} marked done ${fmt(chosen)}.`);
+    notify(`${serviceName} marked done ${fmt(chosen)}.`);
   };
 
   return (
@@ -113,9 +125,10 @@ export default function MarkDoneDialog({ communityId, service, canComplete, retr
             {note.length > 900 && <small className="sc-counter">{note.length} / 1000</small>}
           </label>
           <div className="sc-field">
-            <span>Photos (optional)</span>
+            <span>{service.photoRequired ? "Photos (at least 1 required)" : "Photos (optional)"}</span>
             <input type="file" accept="image/*" multiple disabled={saving || photos.length >= MAX_PHOTOS}
               onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} data-testid="input-photos" aria-label="Photos" />
+            <small className="sc-muted">Up to 6 photos here. Add more from the service after saving.</small>
             {photos.length > 0 && (
               <ul className="sc-files">
                 {photos.map((p) => (
@@ -131,7 +144,9 @@ export default function MarkDoneDialog({ communityId, service, canComplete, retr
           {error && <p className="sc-error" role="alert" data-testid="text-dialog-error">{error}</p>}
           <div className="sc-actions">
             <button type="button" className="btn btn-secondary" onClick={close} disabled={saving} data-testid="button-cancel">Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={saving || !win || !canComplete} data-testid="button-submit-mark-done">{saving ? "Saving…" : "Mark done"}</button>
+            <button type="submit" className="btn btn-primary" disabled={saving || !win || !canComplete || missingPhoto} data-testid="button-submit-mark-done">
+              {saving ? "Saving…" : missingPhoto ? "Add a photo to continue" : "Mark done"}
+            </button>
           </div>
         </form>
       </div>

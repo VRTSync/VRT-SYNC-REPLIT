@@ -69,7 +69,7 @@ async function loadSchedule(
     const canComplete = await policy.canCompleteContractService(actor, contract);
     const serviceMap = new Map<string, {
       id: string; name: string; description: string | null; category: string; kind: string;
-      includedText: string | null; cadenceText: string | null;
+      includedText: string | null; cadenceText: string | null; photoRequired: boolean;
       windows: { id: string; seq: number; startDate: string; endDate: string; state: ReturnType<typeof windowState>;
         completion: null | { id: string; completedOn: string; completedBy: { id: string; name: string };
           note: string | null; photoCount: number; canUndo: boolean } }[];
@@ -78,7 +78,7 @@ async function loadSchedule(
       const s = row.service;
       if (!serviceMap.has(s.id)) serviceMap.set(s.id, {
         id: s.id, name: s.name, description: s.description, category: s.category, kind: s.kind,
-        includedText: s.includedText, cadenceText: s.cadenceText, windows: [],
+        includedText: s.includedText, cadenceText: s.cadenceText, photoRequired: s.photoRequired, windows: [],
       });
       if (row.window) {
         const c = row.completion;
@@ -216,8 +216,14 @@ export async function replaceContractSchedule(contractId: string, input: Replace
     // invisible until commit; retained historical seq values never participate.
     if (submittedWindows.size) await tx.update(windows).set({ archivedAt: now })
       .where(inArray(windows.id, [...submittedWindows]));
-    for (const { windows: incoming, id, ...s } of body.services) {
-      const values = { ...s, description: s.description ?? null, includedText: s.includedText ?? null, cadenceText: s.cadenceText ?? null, updatedAt: now };
+    for (const { windows: incoming, id, photoRequired: incomingPhotoRequired, ...s } of body.services) {
+      const storedService = id ? oldServices.find(old => old.id === id) : undefined;
+      const photoRequired = s.kind !== "counted"
+        ? false
+        : incomingPhotoRequired !== undefined
+          ? incomingPhotoRequired
+          : (storedService?.photoRequired ?? false);
+      const values = { ...s, description: s.description ?? null, includedText: s.includedText ?? null, cadenceText: s.cadenceText ?? null, photoRequired, updatedAt: now };
       const [saved] = id
         ? await tx.update(services).set(values).where(eq(services.id, id)).returning()
         : await tx.insert(services).values({ ...values, contractId }).returning();
@@ -256,7 +262,38 @@ async function completionView(c: ContractServiceCompletion, actor: Actor, contra
     photoCount: count.n, canUndo: await policy.canUndoCompletion(actor, contract, c, todayInDenver(), member) };
 }
 
-export async function completeWindow(windowId: string, input: { completedOn: string; note?: string | null }, caller: Actor) {
+async function attachPhotoInTx(
+  tx: Tx,
+  completionId: string,
+  body: { uploadURL: string; idempotencyKey: string },
+  actor: Actor,
+  contract: Contract,
+) {
+  const strict = process.env.STRICT_UPLOAD_URL_VALIDATION !== "false";
+  if (strict) {
+    const parsed = parseUploadURL(body.uploadURL);
+    if (!parsed.valid) throw new ScheduleError(400, parsed.reason ?? "Invalid upload URL", { code: "INVALID_UPLOAD_URL" });
+  }
+  const [existing] = await tx.select().from(photos).where(and(eq(photos.completionId, completionId), eq(photos.idempotencyKey, body.idempotencyKey)));
+  if (existing) return { photo: existing, created: false };
+  const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(photos).where(eq(photos.completionId, completionId));
+  if (count.n >= 10) throw new ScheduleError(400, "At most 10 photos per completion.");
+  // Object storage cannot participate in the SQL transaction: claim failures
+  // roll back SQL, but a later SQL/connection failure may leave a claimed object.
+  const objectPath = await new ObjectStorageService().claimObjectForCaller(
+    body.uploadURL, actor.id, buildCommunityAclPolicy(actor.id, contract.communityId),
+  );
+  const [photo] = await tx.insert(photos).values({
+    completionId, objectPath, idempotencyKey: body.idempotencyKey, uploadedBy: actor.id,
+  }).returning();
+  return { photo, created: true };
+}
+
+export async function completeWindow(
+  windowId: string,
+  input: { completedOn: string; note?: string | null; photos?: { uploadURL: string; idempotencyKey: string }[] },
+  caller: Actor,
+) {
   const body = completeContractServiceSchema.parse(input);
   return db.transaction(async tx => {
     const first = await locateWindow(tx, windowId);
@@ -267,6 +304,9 @@ export async function completeWindow(windowId: string, input: { completedOn: str
     if (row.service.kind !== "counted") throw new ScheduleError(400, "Only counted services are marked done.");
     if (body.completedOn < row.window.startDate) throw new ScheduleError(400, `This window opens ${row.window.startDate}.`);
     if (body.completedOn > todayInDenver()) throw new ScheduleError(400, "The date can't be in the future.");
+    if (row.service.photoRequired && (!body.photos || body.photos.length === 0)) {
+      throw new ScheduleError(400, "This service needs at least one photo.", { code: "PHOTO_REQUIRED" });
+    }
     // The partial unique index arbitrates duplicates, not a racy preflight read.
     let completion: ContractServiceCompletion;
     try {
@@ -282,6 +322,14 @@ export async function completeWindow(windowId: string, input: { completedOn: str
       throw new ScheduleError(409, "This window is already marked done.", {
         completion: await completionView(existing, actor, contract, member, tx),
       });
+    }
+    if (body.photos?.length) {
+      // Object storage cannot participate in the SQL transaction: any claim or
+      // validation failure rolls back the mark, but a photo claimed earlier in
+      // the loop can still be left behind, as in addCompletionPhoto.
+      for (const p of body.photos) {
+        await attachPhotoInTx(tx, completion.id, p, actor, contract);
+      }
     }
     return { completion: await completionView(completion, actor, contract, member, tx), window: { id: windowId, state: "done" } };
   });
@@ -309,24 +357,7 @@ export async function addCompletionPhoto(completionId: string, input: { uploadUR
     const row = await locateCompletion(tx, completionId);
     if (row.completion.undoneAt) throw new ScheduleError(409, "This done mark was undone; photos can't be added.");
     active(row);
-    const strict = process.env.STRICT_UPLOAD_URL_VALIDATION !== "false";
-    if (strict) {
-      const parsed = parseUploadURL(body.uploadURL);
-      if (!parsed.valid) throw new ScheduleError(400, parsed.reason ?? "Invalid upload URL", { code: "INVALID_UPLOAD_URL" });
-    }
-    const [existing] = await tx.select().from(photos).where(and(eq(photos.completionId, completionId), eq(photos.idempotencyKey, body.idempotencyKey)));
-    if (existing) return { photo: existing, created: false };
-    const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(photos).where(eq(photos.completionId, completionId));
-    if (count.n >= 10) throw new ScheduleError(400, "At most 10 photos per completion.");
-    // Object storage cannot participate in the SQL transaction: claim failures
-    // roll back SQL, but a later SQL/connection failure may leave a claimed object.
-    const objectPath = await new ObjectStorageService().claimObjectForCaller(
-      body.uploadURL, actor.id, buildCommunityAclPolicy(actor.id, contract.communityId),
-    );
-    const [photo] = await tx.insert(photos).values({
-      completionId, objectPath, idempotencyKey: body.idempotencyKey, uploadedBy: actor.id,
-    }).returning();
-    return { photo, created: true };
+    return attachPhotoInTx(tx, completionId, body, actor, contract);
   });
 }
 
@@ -439,7 +470,7 @@ export async function scheduleCounts(
 ): Promise<Record<string, ScheduleCounts>> {
   const result: Record<string, ScheduleCounts> = {};
   for (const id of communityIds) result[id] = emptyScheduleCounts();
-  if (communityIds.length === 0) return result;
+  if (communityIds.length === 0 || !policy.seesContractSchedule(actor)) return result;
 
   const company = policy.visibleContractFilter(actor);
   const rows = await db
@@ -527,7 +558,7 @@ export async function loadDashboardScheduleData(
   const hasSnowService = new Set<string>();
   const hasSnowRate = new Set<string>();
 
-  if (communityIds.length === 0) {
+  if (communityIds.length === 0 || !policy.seesContractSchedule(actor)) {
     return { counts, overdue, pastWindow, open, upcoming, hasSnowService, hasSnowRate };
   }
 

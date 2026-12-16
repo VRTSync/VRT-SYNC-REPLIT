@@ -8,6 +8,7 @@ export default function YearView({ contract, services, today, onOpen }: Props) {
   const months = yearMonths(y0);
   const rows = services.filter((s) => s.kind !== "on_request");
   const showToday = today >= y0 && today <= y1;
+  const showPhotoTag = contract.canComplete || contract.canEdit;
   return (
     <div className="sc-card sc-year-scroll" data-testid="view-year">
       <div className="sc-year">
@@ -32,7 +33,10 @@ export default function YearView({ contract, services, today, onOpen }: Props) {
             <button type="button" className="sc-year-label sc-svc-btn" onClick={() => onOpen(s.id)} data-testid={"button-open-service-" + s.id}>
               <span className="sc-dot" style={{ background: catColor(s.category) }} />
               <span className="sc-svc-text">
-                <strong>{s.name}</strong>
+                <strong>
+                  {s.name}
+                  {showPhotoTag && s.photoRequired && <span className="sc-tag-photo" data-testid={"tag-photo-required-" + s.id}>Photo required</span>}
+                </strong>
                 <small>{isCounted(s) ? `${doneCount(s)} of ${s.windows.length} done` : s.includedText ?? ""}</small>
               </span>
             </button>

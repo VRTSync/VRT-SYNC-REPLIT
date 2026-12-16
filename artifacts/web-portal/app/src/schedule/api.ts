@@ -32,6 +32,7 @@ export interface ScheduleService {
   kind: Kind | string;
   includedText: string | null;
   cadenceText: string | null;
+  photoRequired: boolean;
   windows: ScheduleWindow[];
 }
 export interface Rate { label: string; amountCents: number; unit: string; note: string | null }
@@ -70,7 +71,10 @@ export type CompleteResult =
   | { kind: "conflict"; error: string; completion: Completion };
 
 /** Separate from api() so the 409 body (with the existing completion) is preserved. */
-export async function completeWindow(windowId: string, body: { completedOn: string; note: string | null }): Promise<CompleteResult> {
+export async function completeWindow(
+  windowId: string,
+  body: { completedOn: string; note: string | null; photos?: { uploadURL: string; idempotencyKey: string }[] },
+): Promise<CompleteResult> {
   let res: Response;
   try {
     res = await fetch("/api/schedule/windows/" + encodeURIComponent(windowId) + "/complete", {
@@ -90,6 +94,9 @@ export async function completeWindow(windowId: string, body: { completedOn: stri
   try { data = (await res.json()) as Record<string, unknown>; } catch { data = null; }
   if (res.status === 409 && data && data.completion) {
     return { kind: "conflict", error: String(data.error ?? "Already marked done."), completion: data.completion as Completion };
+  }
+  if (res.status === 400 && data?.code === "PHOTO_REQUIRED") {
+    throw new ApiError(400, String(data.error ?? "This service needs at least one photo."));
   }
   if (!res.ok) {
     const msg = data && (data.error || data.message);
@@ -112,10 +119,15 @@ export function newPending(files: File[]): PendingPhoto[] {
   return files.map((file) => ({ key: crypto.randomUUID(), file }));
 }
 
-async function uploadOne(completionId: string, p: PendingPhoto) {
+export async function uploadToStorage(file: File): Promise<string> {
   const { uploadURL } = await api<{ uploadURL: string }>("/api/objects/upload", { method: "POST" });
-  const put = await fetch(uploadURL, { method: "PUT", body: p.file, headers: { "Content-Type": p.file.type || "application/octet-stream" } });
+  const put = await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type || "application/octet-stream" } });
   if (!put.ok) throw new ApiError(put.status, "Upload failed (" + put.status + ")");
+  return uploadURL;
+}
+
+async function uploadOne(completionId: string, p: PendingPhoto) {
+  const uploadURL = await uploadToStorage(p.file);
   try {
     await api("/api/schedule/completions/" + encodeURIComponent(completionId) + "/photos", {
       method: "POST",

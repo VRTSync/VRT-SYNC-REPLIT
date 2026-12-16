@@ -10,6 +10,7 @@ interface Props {
 
 export default function SheetView({ contract, services, onOpen, onMark }: Props) {
   const onRequest = contract.services.filter((s) => s.kind === "on_request");
+  const showPhotoTag = contract.canComplete || contract.canEdit;
   return (
     <div data-testid="view-sheet">
       <div className="sc-card sc-sheet-card">
@@ -24,7 +25,13 @@ export default function SheetView({ contract, services, onOpen, onMark }: Props)
                   <td data-label="Service">
                     <button type="button" className="sc-svc-cell" onClick={() => onOpen(s.id)} data-testid={"button-sheet-service-" + s.id}>
                       <span className="sc-dot" style={{ background: catColor(s.category) }} />
-                      <span><strong>{s.name}</strong>{s.description && <small>{s.description}</small>}</span>
+                      <span>
+                        <strong>
+                          {s.name}
+                          {showPhotoTag && s.photoRequired && <span className="sc-tag-photo" data-testid={"tag-photo-required-" + s.id}>Photo required</span>}
+                        </strong>
+                        {s.description && <small>{s.description}</small>}
+                      </span>
                     </button>
                   </td>
                   <td data-label="Included">{s.includedText ?? ""}</td>

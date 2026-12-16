@@ -488,7 +488,7 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
     }
   });
 
-  it("6. Crew supervisor: tasks due today in needs, open schedule services in needs, zero prices or invoices in JSON", async () => {
+  it("6. Crew supervisor: tasks only, property picker works, zero schedule items/counts and zero prices or invoices in JSON", async () => {
     const ute = uteCreekSchedule();
     await saveSchedule(contractA.id, {
       services: [
@@ -531,21 +531,35 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
       dueDate: new Date(`${today}T18:00:00Z`),
     });
 
-    const res = await request("/api/app/dashboard", crew);
-    assert.equal(res.status, 200, res.raw);
+    for (const url of ["/api/app/dashboard", `/api/app/dashboard?communityId=${communityA.id}`]) {
+      const res = await request(url, crew);
+      assert.equal(res.status, 200, res.raw);
 
-    // Task due today appears in needs with action "Start"
-    const taskNeed = res.body.needs.find((n: any) => n.title.includes("Fix valve box #4"));
-    assert.ok(taskNeed, "Task due today must appear in crew needs");
-    assert.equal(taskNeed.action.label, "Start");
+      // Task due today appears in needs with action "Start"
+      const taskNeed = res.body.needs.find((n: any) => n.title.includes("Fix valve box #4"));
+      assert.ok(taskNeed, `Task due today must appear in crew needs for ${url}`);
+      assert.equal(taskNeed.action.label, "Start");
 
-    // Open completable schedule service appears in needs with action "Mark done"
-    const schedNeed = res.body.needs.find((n: any) => n.title.includes("Open irrigation check"));
-    assert.ok(schedNeed, "Open schedule service must appear in crew needs");
-    assert.equal(schedNeed.action.label, "Mark done");
+      // Zero schedule items in needs (no open- keys) or comingUp (no Schedule source)
+      assert.ok(!res.body.needs.some((n: any) => String(n.key).startsWith("open-")), `Crew needs must not include open- schedule items: ${res.raw}`);
+      assert.ok(!res.body.comingUp.some((c: any) => c.source === "Schedule"), `Crew comingUp must not include Schedule items: ${res.raw}`);
 
-    // Strictly no cost, amountCents, or invoice text anywhere in serialized JSON
-    assert.ok(!/cost|amountCents|invoice/i.test(res.raw), `Found forbidden pricing/invoice text in crew JSON: ${res.raw}`);
+      // Strictly no cost, amountCents, or invoice text anywhere in serialized JSON
+      assert.ok(!/cost|amountCents|invoice/i.test(res.raw), `Found forbidden pricing/invoice text in crew JSON: ${res.raw}`);
+    }
+
+    // Properties endpoint returns zero schedule counts for crew
+    const propsRes = await request("/api/app/dashboard/properties", crew);
+    assert.equal(propsRes.status, 200, propsRes.raw);
+    assert.ok(propsRes.body.properties.length >= 1);
+    for (const p of propsRes.body.properties) {
+      assert.equal(p.schedule.overdue, 0);
+      assert.equal(p.schedule.pastWindow, 0);
+      assert.equal(p.schedule.open, 0);
+      assert.equal(p.schedule.doneThisWeek, 0);
+      assert.equal(p.schedule.doneThisYear, 0);
+      assert.equal(p.schedule.countedTotal, 0);
+    }
   });
 
   it("7. Properties endpoint: bounds match getCommunityBounds, empty has center null, views match, cache invalidates on layer update", async () => {

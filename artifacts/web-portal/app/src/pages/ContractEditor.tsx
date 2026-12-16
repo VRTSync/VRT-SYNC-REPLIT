@@ -35,6 +35,17 @@ export default function ContractEditorPage() {
         <button type="button" className="btn btn-primary" onClick={() => void me.refetch()} data-testid="button-retry-me">Retry</button></div></Page>;
   }
   // Staff check happens before any contract data call.
+  if (me.data.user.role === "contractor") {
+    return (
+      <Page>
+        <div className="page-header"><h1 id="ce-title" data-testid="text-page-title">Schedule</h1></div>
+        <div className="vrt-state-card" data-testid="state-crew-schedule-unavailable">
+          <p className="vrt-state-copy">The contract schedule is kept by your Account Manager.</p>
+          <Link href="/" className="btn btn-primary" data-testid="link-back-dashboard">Back to dashboard</Link>
+        </div>
+      </Page>
+    );
+  }
   if (me.data.user.role !== "admin") {
     return (
       <Page>

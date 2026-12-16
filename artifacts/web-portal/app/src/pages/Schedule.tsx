@@ -47,7 +47,12 @@ export default function SchedulePage() {
 
   let body;
   const title = <div className="page-header"><h1 id="sched-title" data-testid="text-page-title">Schedule</h1></div>;
-  if (!ready && communityError) body = <>{title}<div className="vrt-state-card" data-testid="state-community-error">
+  if (me.isPending) body = <>{title}<div className="vrt-state-card" data-testid="state-loading">Loading schedule…</div></>;
+  else if (role === "contractor") body = <>{title}<div className="vrt-state-card" data-testid="state-crew-schedule-unavailable">
+    <p className="vrt-state-copy">The contract schedule is kept by your Account Manager.</p>
+    <Link href="/" className="btn btn-primary" data-testid="link-back-dashboard">Back to dashboard</Link>
+  </div></>;
+  else if (!ready && communityError) body = <>{title}<div className="vrt-state-card" data-testid="state-community-error">
     <p className="vrt-state-copy">{errorMessage(communityError, "Communities could not load.")}</p>
     <button type="button" className="btn btn-primary" onClick={retry} data-testid="button-retry-communities">Retry</button>
   </div></>;
@@ -230,7 +235,7 @@ function ContractSchedule({ communityId, contract, today, readOnly, notify, retr
           onClose={() => setDrawer(null)} onMark={(windowId) => setDialog({ serviceId: drawerService.id, windowId })} notify={notify} />
       )}
       {dialog && dialogService && (
-        <MarkDoneDialog communityId={communityId} service={dialogService} canComplete={contract.canComplete} retryStore={retryStore} windowId={dialog.windowId} today={today}
+        <MarkDoneDialog communityId={communityId} service={dialogService} canComplete={contract.canComplete} windowId={dialog.windowId} today={today}
           onClose={() => setDialog((current) => current === dialog ? null : current)} notify={notify} />
       )}
     </>

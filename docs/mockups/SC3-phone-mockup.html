@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedule on the phone — SC3 mockup</title>
+<meta name="claude:search" content="An interactive phone mockup for a property-maintenance app: crews and account managers mark contract services done from the phone (date, note, photos, undo), and HOA users see a read-only schedule that replaces the old calendar tab. Current and proposed screens with outlined, numbered changes and questions for review.">
+<style>
+/* VOICE: plain field tool. IDEA: the existing VRTSync phone app, one screen at a time. PICTURE: a phone frame. COLOUR: app navy #0C1D31, teal #25C1AC, meaning colours. TYPE: system UI. LAYOUT: controls bar, phone, notes. */
+:root{--navy:#0C1D31;--teal:#25C1AC;--tealD:#1da393;--bg:#f5f7fa;--red:#ef4444;--redT:#b91c1c;--amber:#f59e0b;--amberT:#92400e;--green:#10b981;--blue:#3b82f6;--g1:#f0f2f5;--g2:#e5e7eb;--g4:#9ca3af;--g5:#6b7280;--g7:#374151;--new:#16a34a;--chg:#2563eb;--rem:#dc2626}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#e9edf2;font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;color:var(--navy)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.bar{position:sticky;top:0;z-index:50;background:var(--navy);color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.bar h1{font-size:15px;margin:0 8px 0 0}
+.grp{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.6px;opacity:.6}
+.seg{display:flex;background:rgba(255,255,255,.08);border-radius:8px;padding:2px}
+.seg button{border:0;background:none;color:#cbd5e1;font-family:inherit;font-size:12.5px;font-weight:600;padding:7px 10px;border-radius:6px;cursor:pointer;min-height:32px}
+.seg button[aria-pressed=true]{background:var(--teal);color:#fff}
+.legend{display:flex;gap:12px;font-size:12px;flex-wrap:wrap}.legend i{display:inline-block;width:12px;height:12px;border:2px dashed;border-radius:3px;vertical-align:-2px;margin-right:4px}
+.wrap{display:flex;gap:32px;justify-content:center;align-items:flex-start;padding:28px 16px 40px;flex-wrap:wrap}
+.phone{width:390px;height:844px;background:#000;border-radius:54px;padding:12px;box-shadow:0 30px 60px rgba(12,29,49,.25);flex:none;position:relative}
+.screen{width:100%;height:100%;border-radius:42px;overflow:hidden;background:var(--bg);position:relative;display:flex;flex-direction:column}
+.status{height:47px;background:var(--navy);color:#fff;display:flex;justify-content:space-between;align-items:flex-end;padding:0 30px 6px;font-family:inherit;font-size:15px;font-weight:600;flex:none}
+.side{max-width:420px;flex:1 1 320px}
+.side h2{font-size:18px;margin:0 0 6px}.side p{margin:0 0 10px;color:var(--g7);font-size:14px}
+.chg{list-style:none;margin:0 0 18px;padding:0}.chg li{display:flex;gap:10px;padding:9px 0;border-top:1px solid #d6dde6;font-size:13.5px}
+.chg .n{flex:none;width:22px;height:22px;border-radius:50%;color:#fff;font-family:inherit;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.chg .k{font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px}
+.qs{background:#fff;border-radius:12px;padding:14px 16px;border:1px solid #d6dde6}.qs h3{margin:0 0 6px;font-size:15px}.qs ol{margin:0;padding-left:18px;font-size:13.5px;color:var(--g7)}.qs li{padding:4px 0}
+.note-line{font-size:12.5px;color:var(--g5);margin-top:10px}
+/* app */
+.ttl{background:var(--navy);padding:12px 20px 14px;display:flex;align-items:center;justify-content:space-between;flex:none}
+.ttl .cn{font-size:20px;font-weight:700;color:#fff;display:flex;align-items:center;gap:6px}
+.sync{display:flex;align-items:center;gap:4px;font-size:11px;color:rgba(255,255,255,.7);background:rgba(255,255,255,.08);border-radius:10px;padding:3px 8px}.sync i{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.sync.off i{background:var(--amber)}
+.sub{background:#fff;display:flex;align-items:center;justify-content:space-between;padding:10px 20px;border-bottom:1px solid #e0e0e0;flex:none}
+.sub b{font-size:13px;letter-spacing:1.5px}
+.hib{width:36px;height:36px;border-radius:18px;background:var(--g1);display:flex;align-items:center;justify-content:center;color:#555;border:0}
+.back{display:flex;align-items:center;gap:4px;color:var(--teal);font-weight:600;font-size:15px;border:0;background:none;padding:0;cursor:pointer;min-height:36px}
+.body{flex:1;overflow-y:auto;padding:12px 14px 100px}
+.card{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(12,29,49,.05)}
+.sh{display:flex;align-items:center;gap:8px;margin-bottom:8px}.sh b{font-size:16px;flex:1}
+.cnt{background:#25C1AC20;color:var(--tealD);border-radius:10px;font-size:12px;font-weight:700;padding:1px 8px}
+.cnt.red{background:#fee2e2;color:var(--redT)}
+.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #f0f2f5}
+.row:first-of-type{border-top:0}
+.edge{width:4px;align-self:stretch;border-radius:2px;background:var(--g2);flex:none}
+.rc{flex:1}.rc b{display:block;font-size:15px;font-weight:600}.rc small{display:flex;gap:6px;align-items:center;font-size:12px;color:#888;margin-top:2px;flex-wrap:wrap}
+.pill{border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:700}
+.p-over{background:#fee2e2;color:var(--redT)}.p-open{background:#ccf3ed;color:#0f766e}.p-done{background:#d1fae5;color:#047857}.p-up{background:var(--g1);color:var(--g5)}.p-past{background:#fef3c7;color:var(--amberT)}.p-season{background:#e0e7ff;color:#3730a3}.p-wait{background:#fef3c7;color:var(--amberT)}
+.cat{width:8px;height:8px;border-radius:50%;display:inline-block}
+.btn{border:0;border-radius:10px;font-family:inherit;font-size:14px;font-weight:600;padding:0 14px;min-height:40px;cursor:pointer}
+.btn-p{background:linear-gradient(135deg,var(--teal),var(--tealD));color:#fff}.btn-s{background:var(--g1);color:var(--navy)}.btn-sm{min-height:34px;font-size:13px;padding:0 12px}
+.btn-red{background:#fff;color:var(--redT);border:1px solid #fecaca}
+.link{border:0;background:none;color:var(--tealD);font-family:inherit;font-size:14px;font-weight:600;padding:6px 0;cursor:pointer;min-height:36px}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:84px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-top:1px solid #e5e7eb;display:flex;justify-content:space-around;padding-top:8px}
+.tab{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;color:#999;border:0;background:none;cursor:pointer;min-width:60px}
+.tab.on{color:var(--teal)}
+.csum{background:#fff;border-radius:16px;padding:14px 14px 12px;margin-bottom:6px;box-shadow:0 1px 2px rgba(12,29,49,.05)}
+.csum-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.csum-h b{font-size:16px;display:block}.csum-h small{font-size:12.5px;color:var(--g5)}
+.csum-pct{font-size:13px;font-weight:700;color:var(--green);background:#d1fae5;border-radius:8px;padding:3px 8px}
+.csum-bar{height:6px;border-radius:3px;background:var(--g1);margin:10px 0 12px;overflow:hidden}.csum-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--teal));border-radius:3px;transition:width .4s}
+.csum-st{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.st{border-radius:12px;padding:8px 10px;background:var(--g1)}.st b{display:block;font-size:19px;line-height:1.15}.st b em{font-style:normal;font-size:13px;color:var(--g4);font-weight:600}.st span{font-size:11.5px;color:var(--g5);font-weight:600}
+.st-g b{color:#047857}.st-t{background:#e6f8f5}.st-t b{color:#0f766e}.st-r{background:#fef2f2}.st-r b{color:var(--redT)}.st-a{background:#fffbeb}.st-a b{color:var(--amberT)}
+.modesw{position:relative;display:grid;grid-template-columns:1fr 1fr;background:#fff;border-radius:14px;padding:4px;box-shadow:0 1px 2px rgba(12,29,49,.06),0 4px 14px rgba(12,29,49,.06)}
+.modesw .thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);background:var(--navy);border-radius:10px;box-shadow:0 2px 8px rgba(12,29,49,.25);transition:transform .25s cubic-bezier(.3,.7,.2,1)}
+.modesw[data-on=sched] .thumb{transform:translateX(100%)}
+.modesw button{position:relative;z-index:1;border:0;background:none;display:flex;align-items:center;justify-content:center;gap:7px;font-family:inherit;font-size:14px;font-weight:600;color:var(--g5);padding:10px 6px;min-height:44px;cursor:pointer;border-radius:10px;transition:color .2s}
+.modesw button svg{width:17px;height:17px;flex:none}
+.modesw button[aria-pressed=true]{color:#fff}
+.modesw .ct{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--g1);color:var(--g7);font-family:inherit;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.modesw button[aria-pressed=true] .ct{background:var(--teal);color:var(--navy)}
+.modesw .ct.hot{background:#fee2e2;color:var(--redT)}
+.modesw button[aria-pressed=true] .ct.hot{background:var(--red);color:#fff}
+.utabs{display:flex;gap:4px;border-bottom:1px solid var(--g2);margin:2px 2px 12px}
+.utabs button{flex:1 1 auto;white-space:nowrap;border:0;background:none;display:flex;align-items:center;justify-content:center;gap:6px;font-family:inherit;font-size:13.5px;font-weight:600;color:var(--g5);padding:10px 8px 11px;cursor:pointer;position:relative;min-height:44px}
+.utabs button::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:transparent;transition:background .2s}
+.utabs button[aria-pressed=true]{color:var(--navy);font-weight:700}
+.utabs button[aria-pressed=true]::after{background:var(--teal)}
+.utabs .ct{min-width:19px;height:19px;padding:0 5px;border-radius:10px;font-family:inherit;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;background:var(--g1);color:var(--g5)}
+.utabs .ct.red{background:#fee2e2;color:var(--redT)}.utabs .ct.amber{background:#fef3c7;color:var(--amberT)}.utabs .ct.green{background:#d1fae5;color:#047857}
+.utabs button[aria-pressed=true] .ct.red{background:var(--red);color:#fff}.utabs button[aria-pressed=true] .ct.amber{background:var(--amber);color:#fff}.utabs button[aria-pressed=true] .ct.green{background:var(--green);color:#fff}.utabs button[aria-pressed=true] .ct.gray{background:var(--navy);color:#fff}
+.segc{display:flex;background:var(--g1);border-radius:10px;padding:3px;margin-bottom:12px}
+.segc button{flex:1;border:0;background:none;font-family:inherit;font-size:13px;font-weight:600;color:var(--g5);padding:8px 4px;border-radius:8px;cursor:pointer;min-height:36px}
+.segc button[aria-pressed=true]{background:#fff;color:var(--navy);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.banner{display:flex;gap:8px;align-items:flex-start;font-size:13px;border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.b-amber{background:#fffbeb;color:var(--amberT);border:1px solid #fde68a}.b-gray{background:#fff;color:var(--g5);border:1px solid var(--g2)}
+.empty{text-align:center;padding:30px 10px;color:var(--g5);font-size:14px}.empty b{display:block;color:var(--navy);font-size:16px;margin:8px 0 4px}
+.sheet-scrim{position:absolute;inset:0;background:rgba(12,29,49,.35);z-index:20;display:flex;align-items:flex-end}
+.sheet{background:#fff;width:100%;max-height:88%;border-radius:20px 20px 0 0;display:flex;flex-direction:column}
+.grab{width:40px;height:5px;border-radius:3px;background:#d1d5db;margin:8px auto 4px}
+.shd{padding:6px 18px 10px;border-bottom:1px solid var(--g1)}.shd h3{margin:0;font-size:19px}.shd small{color:var(--g5);font-size:13px;display:flex;gap:6px;align-items:center}
+.sbd{overflow-y:auto;padding:12px 18px;flex:1}
+.sft{padding:10px 18px 30px;border-top:1px solid var(--g1);display:flex;gap:8px}.sft .btn{flex:1}
+.lab{font-size:12px;font-weight:700;color:var(--g5);text-transform:uppercase;letter-spacing:.5px;margin:12px 0 6px}
+.lab:first-child{margin-top:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--g2);background:#fff;border-radius:18px;padding:0 12px;min-height:36px;font-family:inherit;font-size:13.5px;font-weight:600;color:var(--g7);cursor:pointer}
+.chip[aria-pressed=true]{border-color:var(--teal);background:#e6faf7;color:#0f766e}
+textarea{width:100%;border:1px solid #d1d5db;border-radius:10px;padding:10px;font-family:inherit;font-size:15px;min-height:70px;resize:none}
+.photos{display:flex;gap:8px;flex-wrap:wrap}
+.ph{width:64px;height:64px;border-radius:10px;background:linear-gradient(135deg,#86efac,#4ade80 40%,#a3a3a3);position:relative}
+.ph:nth-child(2){background:linear-gradient(135deg,#fde68a,#a3e635 60%,#78716c)}
+.ph:nth-child(3){background:linear-gradient(135deg,#bae6fd,#a3e635 50%,#57534e)}
+.ph button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:11px;border:0;background:var(--navy);color:#fff;font-size:13px}
+.addph{width:64px;height:64px;border-radius:10px;border:1.5px dashed #cbd5e1;background:#fff;color:var(--g5);font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--g1);font-size:14px}.kv:first-child{border-top:0}.kv span:first-child{color:var(--g5)}
+.wl{border:1px solid var(--g2);border-radius:12px;overflow:hidden}
+.wr{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--g1);font-size:14px}.wr:first-child{border-top:0}
+.wr .d{flex:1}.wr small{display:block;color:var(--g5);font-size:12px}
+.toast{position:absolute;left:14px;right:14px;bottom:96px;background:var(--navy);color:#fff;border-radius:12px;padding:12px 14px;font-size:14px;display:flex;justify-content:space-between;align-items:center;z-index:30;box-shadow:0 8px 20px rgba(0,0,0,.2)}
+.toast button{border:0;background:none;color:#7ee8d9;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.confirm{background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:10px 12px;font-size:13.5px;color:var(--redT);margin-top:10px}
+.ro{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--g5);background:var(--g1);border-radius:8px;padding:2px 8px}
+.old{opacity:.95}
+
+/* ── Proposed design pass ── */
+.pro{--ink:#0C1D31;--ink2:#41506a;--mute:#7a869a;--line:#e8ecf2;--soft:#f3f6f9;font-feature-settings:"tnum" 1,"cv11" 1;-webkit-font-smoothing:antialiased}
+.pro .body{padding:14px 16px 110px;background:linear-gradient(#f5f7fa,#f2f5f8)}
+.pro .sub{border-bottom-color:var(--line)}
+.pro .modesw{box-shadow:0 0 0 1px rgba(12,29,49,.04),0 6px 18px -6px rgba(12,29,49,.12)}
+/* summary */
+.sum2{position:relative;display:flex;gap:16px;align-items:center;background:linear-gradient(135deg,#0f2440 0%,#0C1D31 60%,#12304a 100%);color:#fff;border-radius:20px;padding:16px 16px 16px 14px;margin-bottom:16px;overflow:hidden;box-shadow:0 10px 24px -12px rgba(12,29,49,.55)}
+.sum2::after{content:"";position:absolute;right:-40px;top:-60px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(37,193,172,.28),transparent 70%)}
+.ring{position:relative;width:76px;height:76px;flex:none}.ring svg{transform:rotate(-90deg)}
+.ring .rv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.ring .rv b{font-size:21px;font-weight:800;letter-spacing:-.5px}.ring .rv small{font-size:10.5px;opacity:.65;margin-top:3px;font-weight:600}
+.sum2 .si{flex:1;position:relative;z-index:1}
+.sum2 .si .ov{font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;color:#7ee8d9;font-weight:700}
+.sum2 .si h4{margin:2px 0 1px;font-size:16.5px;font-weight:700;letter-spacing:-.2px}
+.sum2 .si .dt{font-size:12px;opacity:.62}
+.sum2 .kp{display:flex;gap:14px;margin-top:10px}
+.sum2 .kp div{font-size:11.5px;opacity:.9;display:flex;align-items:center;gap:6px;font-weight:600}
+.sum2 .kp i{width:8px;height:8px;border-radius:50%}
+.sum2 .kp b{font-size:14px;font-weight:800}
+/* tabs */
+.pro .utabs{border-bottom-color:var(--line);margin:0 0 14px}
+/* group labels */
+.glab{display:flex;align-items:center;gap:8px;margin:4px 4px 8px;font-size:11.5px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:var(--ink2)}
+.glab i{width:7px;height:7px;border-radius:50%}
+.glab span{margin-left:auto;font-size:11.5px;color:var(--mute);letter-spacing:0;text-transform:none;font-weight:600}
+.glist{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
+/* service card */
+.sv{display:flex;align-items:center;gap:12px;background:#fff;border-radius:16px;padding:11px 10px 11px 12px;cursor:pointer;box-shadow:0 0 0 1px rgba(12,29,49,.045),0 2px 6px -2px rgba(12,29,49,.07);transition:transform .15s,box-shadow .15s;position:relative}
+.sv:active{transform:scale(.985)}
+.sv.late::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--red)}
+.sv.late.amb::before{background:var(--amber)}
+.tile{width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;flex:none}
+.tile svg{width:21px;height:21px}
+.t-landscape{background:#eef7e4;color:#4d8a1c}.t-irrigation{background:#e6f1fd;color:#1767c2}.t-tree{background:#e5f3e8;color:#2e7d32}.t-snow{background:#eef1f5;color:#52627a}.t-done{background:#dcfce9;color:#047857}
+.dtile{width:42px;height:42px;border-radius:13px;background:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;line-height:1}
+.dtile small{font-size:9.5px;font-weight:800;color:var(--teal);letter-spacing:.8px}.dtile b{font-size:16px;font-weight:800;color:var(--ink);margin-top:2px}
+.sv .tx{flex:1}
+.sv .tx b{display:block;font-size:15.5px;font-weight:650;letter-spacing:-.15px;color:var(--ink)}
+.sv .mt{display:flex;align-items:center;gap:4px 6px;margin-top:3px;font-size:12.5px;color:var(--mute);flex-wrap:wrap}
+.sv .mt .lt{color:var(--redT);font-weight:700}.sv .mt .la{color:var(--amberT);font-weight:700}.sv .mt .ok{color:#0f766e;font-weight:600}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;border-radius:7px;padding:2px 7px}
+.tag svg{width:12px;height:12px}
+.tag-ph{background:#eef4ff;color:#2d4fb3}.tag-wait{background:#fff4dc;color:#8a5a00}.tag-rep{background:#eef0ff;color:#4338ca}
+.chk{width:44px;height:44px;border-radius:50%;border:2px solid #c7ebe5;background:#fff;color:var(--tealD);display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer;transition:all .15s}
+.chk svg{width:20px;height:20px;stroke-width:2.6}
+.chk:hover,.chk:active{background:var(--teal);border-color:var(--teal);color:#fff;box-shadow:0 4px 12px -2px rgba(37,193,172,.55)}
+.sv .go{color:#c3cad5;flex:none}
+.hint{font-size:12px;color:var(--mute);text-align:center;margin:-8px 0 14px}
+/* empty */
+.pro .empty{background:#fff;border-radius:18px;padding:30px 16px;box-shadow:0 0 0 1px rgba(12,29,49,.045)}
+.eico{width:52px;height:52px;border-radius:16px;margin:0 auto;display:flex;align-items:center;justify-content:center;background:#e6f8f5;color:var(--tealD)}.eico svg{width:26px;height:26px}
+/* banners */
+.pro .banner{border-radius:14px;padding:12px 14px;align-items:center;gap:10px;font-size:13px;line-height:1.4}
+.pro .banner svg{flex:none}
+.pro .b-gray{background:#fff;border:0;box-shadow:0 0 0 1px rgba(12,29,49,.06);color:var(--ink2)}
+.pro .b-amber{background:#fff8eb;border-color:#fbe3b0}
+/* sheets */
+.pro .sheet-scrim{background:rgba(8,20,36,.45);backdrop-filter:blur(2px)}
+.pro .sheet{border-radius:26px 26px 0 0;box-shadow:0 -10px 30px rgba(8,20,36,.18)}
+.pro .grab{width:36px;background:#d5dbe3;margin:9px auto 6px}
+.pro .shd{display:flex;gap:12px;align-items:center;padding:6px 20px 14px;border-bottom:1px solid var(--line)}
+.pro .shd h3{font-size:19px;font-weight:750;letter-spacing:-.3px}
+.pro .shd small{margin-top:3px}
+.pro .sbd{padding:14px 20px}
+.pro .lab{font-size:11px;font-weight:800;letter-spacing:.9px;color:var(--mute);margin:18px 0 8px}
+.pro .lab:first-child{margin-top:2px}
+.inc{background:var(--soft);border-radius:14px;padding:12px 14px;font-size:14px;color:var(--ink2);line-height:1.45}
+.tl{position:relative;padding-left:4px}
+.tl .ti{display:flex;gap:12px;align-items:center;padding:7px 0;position:relative}
+.tl .ti::before{content:"";position:absolute;left:8px;top:-50%;height:100%;width:2px;background:var(--line)}
+.tl .ti:first-child::before{display:none}
+.tl .dot{width:18px;height:18px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px var(--line);flex:none;position:relative;z-index:1}
+.tl .td{flex:1;font-size:14px;font-weight:600;color:var(--ink)}.tl .td small{display:block;font-size:12px;color:var(--mute);font-weight:500}
+.tl .ti.cur .td{color:var(--ink)}.tl .ti.cur{background:var(--soft);border-radius:12px;margin:0 -10px;padding:7px 10px}
+.tl .ti.cur::before{left:18px}
+.pro .sft{padding:12px 20px 30px;border-top:1px solid var(--line);flex-direction:column;gap:6px}
+.pro .sft .btn{width:100%}
+.pro .btn-p{min-height:52px;border-radius:15px;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 8px 18px -8px rgba(29,163,147,.75)}
+.pro .btn-p svg{width:20px;height:20px;stroke-width:2.6}
+.pro .btn-p:disabled{background:#dfe5ec;color:#94a0b2;box-shadow:none;cursor:not-allowed;opacity:1!important}
+.pro .btn-s{background:none;color:var(--ink2);min-height:44px;font-weight:600}
+.pro .kv{padding:10px 0;border-top-color:var(--line)}
+.donecard{display:flex;gap:12px;align-items:center;background:#effcf5;border-radius:14px;padding:12px 14px}
+.donecard b{display:block;font-size:14.5px;color:#065f46}.donecard small{font-size:12.5px;color:#3f7a63}
+/* mark-done sheet */
+.dgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dopt{border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:10px 6px;text-align:center;cursor:pointer;font-family:inherit;color:var(--ink);transition:all .15s;min-height:58px}
+.dopt b{display:block;font-size:14px;font-weight:700}.dopt small{font-size:11.5px;color:var(--mute);font-weight:600}
+.dopt[aria-pressed=true]{border-color:var(--teal);background:#effbf9;box-shadow:0 0 0 3px rgba(37,193,172,.15)}
+.dopt[aria-pressed=true] small{color:#0f766e}
+.pro textarea{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;font-size:15px;background:#fbfcfd;transition:border-color .15s}
+.pro textarea:focus{outline:0;border-color:var(--teal);background:#fff;box-shadow:0 0 0 3px rgba(37,193,172,.15)}
+.pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pro .ph{width:auto;height:auto;aspect-ratio:1;border-radius:14px}
+.pro .ph button{width:24px;height:24px;border-radius:12px;top:-6px;right:-6px;box-shadow:0 2px 6px rgba(0,0,0,.25);border:2px solid #fff}
+.pro .addph{width:auto;height:auto;aspect-ratio:1;border-radius:14px;border:1.5px dashed #b8c4d2;background:#f7f9fb;font-size:11.5px;font-weight:700;color:var(--ink2);gap:4px}
+.pro .addph svg{width:22px;height:22px;color:var(--tealD)}
+.pro .addph.req{border-color:#93b4f5;background:#f2f6ff}
+.reqline{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;letter-spacing:.3px;color:#2d4fb3;background:#eef4ff;border-radius:7px;padding:2px 7px;margin-left:6px;text-transform:none}
+.reqline.ok{color:#047857;background:#dcfce9}
+.fine{font-size:12.5px;color:var(--mute);margin:10px 0 0;display:flex;gap:6px;align-items:flex-start}
+/* toast */
+.pro .toast{border-radius:16px;padding:12px 14px 12px 12px;gap:10px;justify-content:flex-start;background:rgba(12,29,49,.96);backdrop-filter:blur(8px);box-shadow:0 14px 30px -10px rgba(8,20,36,.55);animation:tin .3s cubic-bezier(.2,.8,.2,1)}
+.pro .toast .tic{width:28px;height:28px;border-radius:50%;background:var(--teal);display:flex;align-items:center;justify-content:center;flex:none}.pro .toast .tic svg{width:16px;height:16px;stroke-width:3;color:#fff}
+.pro .toast .tic.w{background:var(--amber)}
+.pro .toast .tt{flex:1;line-height:1.3}
+@keyframes tin{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+.pro .sheet{animation:sup .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes sup{from{transform:translateY(40px);opacity:.6}to{transform:none;opacity:1}}
+/* marks */
+.marks [data-mk]{position:relative;outline:2px dashed var(--mkc);outline-offset:2px;border-radius:12px}
+.marks [data-mk=new]{--mkc:var(--new)}.marks [data-mk=chg]{--mkc:var(--chg)}.marks [data-mk=rem]{--mkc:var(--rem)}
+.mkn{position:absolute;top:-9px;right:-6px;z-index:5;width:20px;height:20px;border-radius:50%;background:var(--mkc);color:#fff;font-family:inherit;font-size:11px;font-weight:700;line-height:20px;text-align:center;font-style:normal;cursor:help}
+.marks [data-mk=rem]{opacity:.85}
+.strike{text-decoration:line-through;text-decoration-color:var(--rem)}
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>Schedule on the phone — SC3 + SC4b</h1>
+  <div class="grp"><span class="lbl">Who</span><div class="seg" id="who"><button data-w="am">Account Manager</button><button data-w="crew">Crew Supervisor</button><button data-w="hoa">HOA Admin</button><button data-w="board">Board Member</button></div></div>
+  <div class="grp"><span class="lbl">Version</span><div class="seg" id="ver"><button data-v="now">Today's app</button><button data-v="new">Proposed</button></div></div>
+  <div class="grp"><span class="lbl">State</span><div class="seg" id="st"><button data-s="normal">Normal</button><button data-s="offline">Offline</button><button data-s="empty">No contract</button></div></div>
+  <div class="grp"><span class="lbl">Marks</span><div class="seg" id="mk"><button data-m="1">On</button><button data-m="0">Off</button></div></div>
+  <div class="legend"><span><i style="border-color:var(--new)"></i>New</span><span><i style="border-color:var(--chg)"></i>Changed</span><span><i style="border-color:var(--rem)"></i>Removed</span></div>
+</div>
+<div class="wrap">
+  <div class="phone"><div class="screen" id="screen"></div></div>
+  <aside class="side">
+    <h2 id="sideTitle"></h2>
+    <p id="sideLead"></p>
+    <ul class="chg" id="chg"></ul>
+    <div class="qs"><h3>Questions for you</h3><ol>
+      <li><b>Decided:</b> Account Managers reach the Schedule from the Tasks tab; photos required on some services (set per service); old contract tasks are retired and properties re-entered after the rebuild.</li>
+            <li><b>Decided:</b> marks made offline are saved on the phone and sent when signal returns.</li>
+          </ol></div>
+    <p class="note-line">Decided Dec 15: Crew Supervisors don't see the schedule and don't mark services done (Account Manager job). Data: Villas at The Boulders as it is live today (Dec 15): Clean-ups and Irrigation winterization overdue; Clean-ups (second window), Ornamental grass cutback and Backflow testing open. "Today's app" screens copy the live phone app (Home with Mowing &amp; service days, HOA Tasks tab calendar).</p>
+  </aside>
+</div>
+<script>
+{
+const S={tseg:'sched',who:'am',ver:'new',st:'normal',marks:true,screen:'home',tab:'tasks',seg:'need',sheet:null,mark:null,toast:null,undoAsk:false,done:{}};
+const P=d=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I={home:P('<path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>'),tasks:P('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>'),map:P('<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/>'),user:P('<path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/>'),cal:P('<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>'),req:P('<path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>'),grid:P('<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>'),search:P('<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>'),chev:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>',down:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>',back:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg>',check:P('<polyline points="20 6 9 17 4 12"/>'),cam:P('<path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/>'),wifi:P('<line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0119 12.55"/><path d="M5 12.55a10.94 10.94 0 015.17-2.39"/><line x1="12" y1="20" x2="12.01" y2="20"/>'),eye:P('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'),leaf:P('<path d="M11 20A7 7 0 019.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z"/>')};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CAT={landscape:['Landscape','#8bc34a'],irrigation:['Irrigation','#1e88e5'],tree:['Tree','#2e7d32'],snow:['Snow','#64748b']};
+/* Villas at The Boulders, live Dec 15 */
+const SV=[
+ {id:'w1',svc:'Clean-ups',cat:'landscape',start:'Nov 1',end:'Nov 30',state:'overdue',inc:'Leaf removal, bed cleanup, final mow',desc:'Fall clean-up of all turf and beds.',win:'1 of 3'},
+ {id:'w2',svc:'Irrigation winterization',cat:'irrigation',start:'Oct 1',end:'Nov 30',state:'overdue',photo:1,inc:'Blow out all zones; shut off and drain backflow',desc:'Winterize the irrigation system.',win:'1 of 1'},
+ {id:'w3',svc:'Clean-ups',cat:'landscape',start:'Nov 15',end:'Dec 31',state:'open',inc:'Leaf removal, bed cleanup',desc:'Late fall clean-up.',win:'2 of 3'},
+ {id:'w4',svc:'Ornamental grass cutback',cat:'landscape',start:'Dec 1',end:'Jan 30',state:'open',inc:'Cut back to 4–6 in., haul debris',desc:'Annual cutback of ornamental grasses.',win:'1 of 1'},
+ {id:'w5',svc:'Backflow testing',cat:'irrigation',start:'Nov 1',end:'Oct 31',state:'open',photo:1,inc:'Annual test, file report with the water provider',desc:'Annual backflow preventer test.',win:'1 of 1'},
+ {id:'w6',svc:'Spring core aeration',cat:'landscape',start:'Mar 1',end:'May 15',state:'upcoming',inc:'Core aerate all turf',desc:'',win:'1 of 1'},
+ {id:'w7',svc:'Clean-ups',cat:'landscape',start:'Mar 1',end:'Apr 15',state:'upcoming',inc:'Spring clean-up',desc:'',win:'3 of 3'},
+ {id:'w8',svc:'Irrigation start-up',cat:'irrigation',start:'Apr 1',end:'May 15',state:'upcoming',inc:'Charge system, check all zones',desc:'',win:'1 of 1'},
+ {id:'w9',svc:'Shrub trimming',cat:'landscape',start:'Apr 1',end:'Jul 31',state:'upcoming',inc:'Trim shrubs to shape',desc:'',win:'1 of 2'},
+ {id:'w10',svc:'Weekly turf service',cat:'landscape',start:'May',end:'Sep',state:'in_season',inc:'Mow, trim, blow weekly in season',desc:'',win:'Repeating',rep:1},
+ {id:'w11',svc:'Snow removal',cat:'snow',start:'Oct 15',end:'May 1',state:'in_season',inc:'On request, billed hourly',desc:'',win:'On request',rep:1},
+];
+const isHoa=()=>S.who==='hoa'||S.who==='board';
+const canMark=()=>S.who==='am';
+const isCrew=()=>S.who==='crew';
+const st=w=>S.done[w.id]?'done':w.state;
+const mk=(k,n)=>S.marks&&S.ver==='new'?` data-mk="${k}" data-note="${esc(n)}"`:'';
+const mkOld=(n)=>S.marks&&S.ver==='now'?` data-mk="rem" data-note="${esc(n)}"`:'';
+function pill(w){const s=st(w);
+ if(isHoa()&&s==='overdue')return '<span class="pill p-past">Past its window</span>';
+ if(s==='done'&&S.done[w.id].pending)return '<span class="pill p-wait">Waiting to send</span>';
+ return {overdue:'<span class="pill p-over">Overdue</span>',open:'<span class="pill p-open">Open now</span>',done:'<span class="pill p-done">Done</span>',upcoming:'<span class="pill p-up">Opens '+esc(w.start)+'</span>',in_season:'<span class="pill p-season">'+(w.rep?esc(w.win):'In season')+'</span>'}[s];}
+function when(w){const s=st(w);if(s==='done')return 'Done '+esc(S.done[w.id].date)+' by '+esc(S.done[w.id].by);if(s==='overdue')return isHoa()?'Window ended '+esc(w.end):'Since '+esc(w.end);if(s==='open')return 'Until '+esc(w.end);return esc(w.start)+' – '+esc(w.end);}
+function edgeC(w){const s=st(w);return s==='overdue'?(isHoa()?'var(--amber)':'var(--red)'):s==='open'?'var(--teal)':s==='done'?'var(--green)':'var(--g2)';}
+function row(w,btn){return `<div class="row" data-open="${w.id}" style="cursor:pointer"><span class="edge" style="background:${edgeC(w)}"></span><div class="rc"><b>${esc(w.svc)}</b><small><span class="cat" style="background:${CAT[w.cat][1]}"></span>${CAT[w.cat][0]} · ${when(w)} ${pill(w)}${w.photo&&!isHoa()?' <span class="pill" style="background:#e0f2fe;color:#075985">Photo required</span>':''}</small></div>${btn&&canMark()&&(st(w)==='open'||st(w)==='overdue')?`<button class="btn btn-p btn-sm" data-markw="${w.id}">Mark done</button>`:I.chev}</div>`;}
+function pend(){return Object.values(S.done).filter(d=>d.pending).length;}
+function header(title,back){
+ const off=S.st==='offline';
+ return `<div class="status"><span>9:41</span><span style="font-size:13px">5G ▮▮▮</span></div><div class="ttl"><div class="cn">Villas at The Boulders ${S.who==='am'?I.down:''}</div><div class="sync ${off?'off':''}"><i></i>${off?'Offline':'Synced'}</div></div>
+ <div class="sub">${back?`<button class="back" data-back="1">${I.back}Home</button><b>SCHEDULE</b><span style="width:60px"></span>`:`<b>${title}</b><span class="hib">${I.search}</span>`}</div>`;
+}
+function tabbar(){
+ const t=isHoa()?[['home','grid','Dashboard'],['cal','cal',S.ver==='new'?'Schedule':'Tasks'],['map','map','Map'],['req','req','Requests'],['prof','user','Profile']]:[['home','home','Home'],['tasks','tasks','Tasks'],['map','map','Map'],['prof','user','Profile']];
+ return `<nav class="tabs">${t.map(([k,ic,l])=>`<button class="tab ${S.tab===k?'on':''}" data-tab="${k}"${k==='cal'&&S.ver==='new'?mk('chg','The HOA "Tasks" tab (a week calendar of contract-service tasks) becomes "Schedule": the contract schedule, read-only.'):''}>${I[ic]}${l}</button>`).join('')}</nav>`;
+}
+/* ── crew/AM Home ── */
+function homeNow(){
+ return `<div class="body">
+ <div class="card"><div class="sh"><span style="color:var(--teal)">${I.tasks}</span><b>Tasks needing attention</b><span class="cnt">3</span></div>
+  <div${mkOld('Removed in SC4b: contract services stored as tasks with windows (from the old importer) stop showing here. The Schedule replaces them.')}>${['Clean-ups','Irrigation winterization','Ornamental grass cutback'].map((t,i)=>`<div class="row"><span class="edge" style="background:${i<2?'var(--red)':'var(--teal)'}"></span><div class="rc"><b>${t}</b><small><span class="pill ${i<2?'p-over':'p-open'}">${i<2?'Overdue':'In window'}</span>${I.cal.replace('width="20" height="20"','width="11" height="11"')} ${i<2?'Nov 1 – Nov 30':'Dec 1 – Jan 30'}</small></div>${I.chev}</div>`).join('')}</div></div>
+ <div class="card"${mkOld('Removed in SC4b: "Mowing & service days" and Log visit. Routine visits are no longer logged (Nov 16 decision); weekly turf shows as "in season" on the Schedule.')}><div class="sh"><span style="color:var(--teal)">${I.leaf}</span><b>Service Schedule</b></div>
+  <div class="row"><span class="edge" style="background:var(--teal)"></span><div class="rc"><b>Mowing · Thursdays</b><small>Mowing, Trimming, Blowing · Apr 15 – Oct 31</small></div><button class="btn btn-s btn-sm">Log visit</button></div>
+  <p style="font-size:12.5px;color:#888;margin:6px 0 0">Out of season. Last visit Oct 30.</p></div>
+ <div class="card"><div class="sh"><span style="color:var(--navy)">${I.cal}</span><b>Coming Up</b></div><div class="empty" style="padding:10px">No upcoming tasks scheduled</div></div>
+ </div>`;
+}
+function homeCrewNew(){
+ return `<div class="body">
+ <div class="card"><div class="sh"><span style="color:var(--teal)">${I.tasks}</span><b>Tasks needing attention</b><span class="cnt">2</span></div>
+  <div class="row"><span class="edge" style="background:var(--teal)"></span><div class="rc"><b>Replace broken spray head, zone 4</b><small>Due Dec 16 <span class="pill p-open">In progress</span></small></div>${I.chev}</div>
+  <div class="row"><span class="edge" style="background:var(--g2)"></span><div class="rc"><b>Haul storm debris, east entry</b><small>Due Dec 18</small></div>${I.chev}</div></div>
+ <div class="card"${isCrew()?mk('chg','Crew Supervisors don\u2019t see the contract schedule (Dec 15 decision): no Contract services card, no Schedule screen, no Mark done. Their Home is the tasks assigned to them. The old windowed contract tasks and Log visit are gone (SC4b).'):''}><div class="sh"><span style="color:var(--navy)">${I.cal}</span><b>Coming Up</b></div><div class="empty" style="padding:10px">No upcoming tasks scheduled</div></div>
+ </div>`;
+}
+function homeNew(){
+ const off=S.st==='offline',empty=S.st==='empty';
+ const need=SV.filter(w=>['overdue','open'].includes(st(w))).sort((a,b)=>(a.state==='overdue'?0:1)-(b.state==='overdue'?0:1));
+ const nOver=need.filter(w=>st(w)==='overdue').length;
+ return `<div class="body">
+ ${off?`<div class="banner b-amber">${I.wifi}<div><b>You're offline.</b> You can still mark services done. Marks are saved on this phone and sent when you have signal.${pend()?` <b>${pend()} waiting to send.</b>`:''}</div></div>`:''}
+ <div class="card"${mk('new','"Contract services": what needs doing at this property from the Schedule, overdue first, with Mark done right on the row. Replaces the old windowed tasks and the Service Schedule card.')}><div class="sh"><span style="color:var(--teal)">${I.cal}</span><b>Contract services</b>${nOver?`<span class="cnt red">${nOver} overdue</span>`:''}<span class="cnt">${need.length}</span></div>
+ ${empty?`<div class="empty" style="padding:14px"><b>No contract schedule yet</b>The office hasn't entered this property's contract.</div>`:need.length?need.map(w=>row(w,true)).join(''):`<div class="empty" style="padding:14px"><b>All caught up</b>Nothing open right now.</div>`}
+ ${empty?'':`<button class="link" data-go="sched"${mk('new','Opens the full Schedule for this property: needs doing, coming up, done.')}>See full schedule ›</button>`}</div>
+ <div class="card"><div class="sh"><span style="color:var(--teal)">${I.tasks}</span><b>Tasks needing attention</b><span class="cnt">0</span></div><div class="empty" style="padding:10px">No active tasks in your window — you're all caught up</div></div>
+ <div class="card"><div class="sh"><span style="color:var(--navy)">${I.cal}</span><b>Coming Up</b></div>${SV.filter(w=>st(w)==='upcoming').slice(0,3).map(w=>row(w,false)).join('')}</div>
+ </div>`;
+}
+const IC2={drop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7s7 7.1 7 12.3a7 7 0 0 1-14 0C5 9.8 12 2.7 12 2.7z"/></svg>',leaf:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10z"/><path d="M2 21c0-3 1.9-5.4 5.1-6"/></svg>',snow:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4.9 6.5l14.2 11M19.1 6.5 4.9 17.5M9 4l3 2 3-2M9 20l3-2 3 2"/></svg>',tree:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-6M8 16h8l-2-4h2l-4-8-4 8h2z"/></svg>',check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.5-2h6.4l1.5 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.5"/></svg>',clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',chev:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>',sun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'};
+const CATI={landscape:'leaf',irrigation:'drop',tree:'tree',snow:'snow'};
+const MON={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+function dOf(t){const [m,d]=t.split(' ');const mi=MON[m];return new Date(mi>=10&&!(t==='Oct 31'&&0)?2026:2027,mi,+(d||1));}
+const TODAY=new Date(2026,11,15);
+function daysBetween(a,b){return Math.round((b-a)/864e5);}
+function svCard(w,act){const s=st(w);const d=S.done[w.id];
+ const late=s==='overdue';const amb=late&&isHoa();
+ let lead,meta;
+ if(s==='done'){lead=`<span class="tile t-done">${IC2.check}</span>`;meta=`<span>${d.pending?'Saved':'Done'} ${esc(d.date)} · ${esc(d.by)}</span>${d.pending?`<span class="tag tag-wait">${IC2.clock}Waiting to send</span>`:''}${d.photos?`<span class="tag tag-ph">${IC2.cam}${d.photos}</span>`:''}`;}
+ else if(s==='upcoming'){const [m,dd]=w.start.split(' ');lead=`<span class="dtile"><small>${m.toUpperCase()}</small><b>${dd||'·'}</b></span>`;meta=`<span>${CAT[w.cat][0]} · until ${esc(w.end)}</span>`;}
+ else if(s==='in_season'){lead=`<span class="tile t-${w.cat}">${IC2[CATI[w.cat]]}</span>`;meta=`<span class="tag tag-rep">${esc(w.win)}</span><span>${esc(w.start)} – ${esc(w.end)}</span>`;}
+ else{lead=`<span class="tile t-${w.cat}">${IC2[CATI[w.cat]]}</span>`;
+  if(late){const n=daysBetween(dOf(w.end),TODAY);meta=amb?`<span><span class="la">Past its window</span> · ended ${esc(w.end)}</span>`:`<span><span class="lt">${n} days late</span> · ended ${esc(w.end)}</span>`;}
+  else{const n=daysBetween(TODAY,dOf(w.end));meta=`<span><span class="ok">${n>60?'Open':n+' days left'}</span> · until ${esc(w.end)}</span>`;}
+  if(w.photo&&!isHoa())meta+=`<span class="tag tag-ph">${IC2.cam}Photo required</span>`;}
+ const btn=act&&canMark()&&(s==='open'||s==='overdue')?`<button class="chk" data-markw="${w.id}" aria-label="Mark ${esc(w.svc)} done" title="Mark done">${IC2.check}</button>`:`<span class="go">${IC2.chev}</span>`;
+ return `<div class="sv ${late?'late':''} ${amb?'amb':''}" data-open="${w.id}">${lead}<div class="tx"><b>${esc(w.svc)}</b><div class="mt">${meta}</div></div>${btn}</div>`;}
+const IC={list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg>',cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="m9 15 2 2 4-4"/></svg>'};
+function tasksAM(){
+ return `<div style="margin:12px 14px 0"${mk('new','Account Managers reach the contract schedule from the Tasks tab: a Tasks | Schedule switch at the top. No card on Home (Randy, Dec 15). The count on Schedule turns red when something is overdue.')}><div class="modesw" data-on="${S.tseg}" role="tablist"><span class="thumb"></span><button role="tab" aria-pressed="${S.tseg==='tasks'}" data-tseg="tasks">${IC.list}Tasks <span class="ct">2</span></button><button role="tab" aria-pressed="${S.tseg==='sched'}" data-tseg="sched">${IC.cal}Schedule ${S.st==='empty'?'':`<span class="ct ${SV.some(w=>st(w)==='overdue')?'hot':''}">${SV.filter(w=>['overdue','open'].includes(st(w))).length}</span>`}</button></div></div>`+(S.tseg==='sched'?schedScreen():`<div class="body"><div class="card"><div class="row"><span class="edge" style="background:var(--teal)"></span><div class="rc"><b>Replace broken spray head, zone 4</b><small>Due Dec 16 <span class="pill p-open">In progress</span></small></div>${I.chev}</div><div class="row"><span class="edge" style="background:var(--g2)"></span><div class="rc"><b>Haul storm debris, east entry</b><small>Due Dec 18</small></div>${I.chev}</div></div></div>`);
+}
+/* ── Schedule screen ── */
+function schedScreen(){
+ const off=S.st==='offline';
+ if(S.st==='empty')return `<div class="body"><div class="empty" style="margin-top:10px"${mk('new','No contract entered yet for this property: a clear empty state instead of a blank list.')}><div class="eico">${IC2.sun}</div><b>No contract schedule yet</b>The office hasn't entered this property's contract. Services show here once it's set up.</div></div>`;
+ const groups={need:SV.filter(w=>['overdue','open'].includes(st(w))),up:SV.filter(w=>['upcoming','in_season'].includes(st(w))),done:SV.filter(w=>st(w)==='done')};
+ const list=groups[S.seg];
+ const tone={need:groups.need.some(w=>st(w)==='overdue')?(isHoa()?'amber':'red'):'gray',up:'gray',done:'green'};
+ const segBtn=(k,l)=>`<button role="tab" aria-pressed="${S.seg===k}" data-seg="${k}">${l}<span class="ct ${groups[k].length?tone[k]:''}">${groups[k].length}</span></button>`;
+ return `<div class="body">
+ ${off?`<div class="banner b-amber">${I.wifi}<div><b>You're offline.</b> Marks are saved on this phone and sent when you have signal.${pend()?` <b>${pend()} waiting to send.</b>`:''}</div></div>`:''}
+ ${isHoa()?`<div class="banner b-gray"${mk('new','HOA people see the same schedule, read-only. Late services show as "Past its window" in amber, 7 days after the window (Dec 8 decision).')}>${I.eye}<div>Your contract schedule with High Plains Property Maintenance. ${S.who==='board'?'Read-only.':'To ask about a service, send a request.'}</div></div>`:''}
+ ${(()=>{const dn=Object.keys(S.done).length,tot=17,C=2*Math.PI*32,o=SV.filter(w=>st(w)==='open').length,ov=SV.filter(w=>st(w)==='overdue').length;return `<div class="sum2"${mk('chg','Contract summary: progress ring for the contract year, with open and late counts beside it.')}><div class="ring"><svg width="76" height="76"><circle cx="38" cy="38" r="32" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="7"/><circle cx="38" cy="38" r="32" fill="none" stroke="url(#rg)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-Math.max(dn/tot,.015))}" style="transition:stroke-dashoffset .6s"/><defs><linearGradient id="rg"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#25C1AC"/></linearGradient></defs></svg><div class="rv"><b>${dn}</b><small>of ${tot} done</small></div></div><div class="si"><div class="ov">Contract year</div><h4>Landscape Maintenance</h4><div class="dt">Nov 1, 2026 – Oct 31, 2027</div><div class="kp"><div><i style="background:#25C1AC"></i><b>${o}</b> open</div><div><i style="background:${isHoa()?'#f59e0b':'#f87171'}"></i><b>${ov}</b> ${isHoa()?'past window':'overdue'}</div></div></div></div>`})()}
+ <div class="utabs" role="tablist"${mk('new','Three lists: what needs doing (overdue and open), coming up (and in season), done this contract year.')}>${segBtn('need',isHoa()?'Now':'Needs doing')}${segBtn('up','Coming up')}${segBtn('done','Done')}</div>
+ ${(()=>{if(!list.length)return `<div class="empty"><div class="eico">${S.seg==='done'?IC2.check:IC2.sun}</div><b>${S.seg==='done'?'Nothing marked done yet':S.seg==='need'?'All caught up':'Nothing coming up'}</b>${S.seg==='done'?'Completed services show here with their date and photos.':S.seg==='need'?'Nothing is open at this property right now.':''}</div>`;
+ const grp=(label,col,items,note)=>items.length?`<div class="glab"><i style="background:${col}"></i>${label}<span>${note||items.length}</span></div><div class="glist">${items.map(w=>svCard(w,S.seg==='need')).join('')}</div>`:'';
+ if(S.seg==='need'){const ov=list.filter(w=>st(w)==='overdue'),op=list.filter(w=>st(w)==='open');return grp(isHoa()?'Past its window':'Overdue',isHoa()?'var(--amber)':'var(--red)',ov)+grp('Open now','var(--teal)',op)+(canMark()?'<p class="hint">Tap ✓ to mark a service done · tap the card for details</p>':'');}
+ if(S.seg==='up'){return grp('In season','#6366f1',list.filter(w=>st(w)==='in_season'))+grp('Coming up','var(--g4)',list.filter(w=>st(w)==='upcoming'));}
+ return grp('Done this contract year','var(--green)',list);})()}
+ </div>`;
+}
+/* ── HOA current calendar ── */
+function hoaCalNow(){
+ return `<div class="body"><div class="card"${mkOld('Removed in SC4b: the HOA week calendar built from contract-service tasks. Replaced by the read-only Schedule (same tab, renamed).')}><div class="sh"><span style="color:var(--teal)">${I.cal}</span><b>This week</b></div>
+ <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:11px;color:var(--g5);margin-bottom:8px">${['Mon 14','Tue 15','Wed 16','Thu 17','Fri 18','Sat 19','Sun 20'].map((d,i)=>`<div style="padding:6px 0;border-radius:8px;${i===1?'background:#e6faf7;color:#0f766e;font-weight:700':''}">${d.replace(' ','<br>')}</div>`).join('')}</div>
+ ${['Clean-ups · window Nov 1 – Nov 30','Irrigation winterization · Oct 1 – Nov 30','Ornamental grass cutback · Dec 1 – Jan 30'].map((t,i)=>`<div class="row"><span class="edge" style="background:${i<2?'var(--red)':'var(--teal)'}"></span><div class="rc"><b>${t.split(' · ')[0]}</b><small>${t.split(' · ')[1]} <span class="pill ${i<2?'p-over':'p-open'}">${i<2?'Overdue':'Pending'}</span></small></div></div>`).join('')}
+ <div class="row"><span class="edge" style="background:var(--teal)"></span><div class="rc"><b>Mowing visit · Thu</b><small>Out of season</small></div></div></div></div>`;
+}
+function hoaDashNew(){
+ return `<div class="body"><div class="card"${mk('chg','HOA Dashboard: the contract card reads from the Schedule (open now and past its window), with "See schedule" opening the Schedule tab.')}><div class="sh"><span style="color:var(--teal)">${I.cal}</span><b>Contract services</b><span class="cnt">${SV.filter(w=>st(w)==='open').length} open</span></div>
+ ${SV.filter(w=>st(w)==='open').map(w=>row(w,false)).join('')}
+ <button class="link" data-tab="cal">See schedule ›</button></div></div>`;
+}
+/* ── sheets ── */
+function svcSheet(){
+ const w=SV.find(x=>x.id===S.sheet);const s=st(w);const d=S.done[w.id];const off=S.st==='offline';
+ const sameSvc=SV.filter(x=>x.svc===w.svc);
+ return `<div class="sheet-scrim" data-close="1"><div class="sheet"${mk('new','Service sheet: what is included, every window of the service, and the action that fits: Mark done when open or overdue, or the completion with Undo.')}><div class="grab"></div>
+ <div class="shd"><span class="tile t-${w.cat}">${IC2[CATI[w.cat]]}</span><div style="flex:1"><h3>${esc(w.svc)}</h3><small>${CAT[w.cat][0]} · Window ${esc(w.win)} ${pill(w)}</small></div></div>
+ <div class="sbd">
+  <div class="lab">Included</div><div class="inc">${esc(w.inc)}</div>
+  <div class="lab">Windows this contract year</div><div class="tl">${sameSvc.map(x=>`<div class="ti ${x.id===w.id?'cur':''}"><span class="dot" style="background:${edgeC(x)}"></span><div class="td">${esc(x.start)} – ${esc(x.end)}<small>${st(x)==='done'?'Done '+esc(S.done[x.id].date)+' by '+esc(S.done[x.id].by):x.id===w.id?'This window':'Window '+esc(x.win.split(' ')[0])}</small></div>${pill(x)}</div>`).join('')}</div>
+  ${d?`${d.pending?`<div class="banner b-amber" style="margin:10px 0 0"${mk('new','Saved offline: the mark and its photos wait on the phone and send automatically when signal returns. If the office marked the same window first, the office mark stands and the phone says so.')}><div><b>Waiting to send.</b> Saved on this phone; it sends by itself when you have signal.</div></div>`:''}<div class="lab">Completed</div><div class="donecard"><span class="tile t-done">${IC2.check}</span><div><b>Done ${esc(d.date)}</b><small>by ${esc(d.by)} · High Plains Property Maintenance</small></div></div>${d.note?`<div class="kv"><span>Note</span><span>${esc(d.note)}</span></div>`:''}${d.photos?`<div class="lab">Photos</div><div class="photos">${'<div class="ph"></div>'.repeat(d.photos)}</div>`:''}
+   ${canMark()?(S.undoAsk?`<div class="confirm"${mk('new','Undo asks once, inline. Allowed for 14 days by the same company (SC1 rule).')}><b>${d.pending?'Remove this mark?':'Undo this completion?'}</b> ${d.pending?'It hasn\u2019t been sent yet, so it is removed from this phone. The window goes back':'The window goes back'} to ${w.state==='overdue'?'overdue':'open'} and the photos are kept with the record.<div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-red btn-sm" data-undo="yes">Undo</button><button class="btn btn-s btn-sm" data-undo="no">Keep</button></div></div>`:`<button class="link" data-undo="ask" style="color:var(--redT)">Undo</button>`):''}`:''}
+  ${!canMark()&&(s==='open'||s==='overdue')?`<p style="font-size:13px;color:var(--g5);margin-top:12px">${S.who==='board'?'Read-only.':'High Plains Property Maintenance marks this done when the work is finished.'}</p>`:''}
+ </div>
+ <div class="sft">${canMark()&&(s==='open'||s==='overdue')?`<button class="btn btn-p" data-markw="${w.id}">${IC2.check}Mark done</button>`:''}<button class="btn btn-s" data-close="1">Close</button></div>
+ </div></div>`;
+}
+function markSheet(){
+ const w=SV.find(x=>x.id===S.mark.id);const M=S.mark;
+ const dates=w.state==='overdue'?['Today, Dec 15','Yesterday, Dec 14','Pick a date…']:['Today, Dec 15','Yesterday, Dec 14','Pick a date…'];
+ return `<div class="sheet-scrim" data-close="1"><div class="sheet"${mk('new','Mark done: date (today by default, never in the future or before the window opens), an optional note and up to 6 photos from the camera or library. One tap on Save.')}><div class="grab"></div>
+ <div class="shd"><span class="tile t-${w.cat}">${IC2[CATI[w.cat]]}</span><div style="flex:1"><h3>Mark done</h3><small style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.svc)} · ${esc(w.start)} – ${esc(w.end)}</small></div></div>
+ <div class="sbd">
+  <div class="lab">When was it done?</div><div class="dgrid">${[['Today','Tue, Dec 15'],['Yesterday','Mon, Dec 14'],['Earlier','Pick a date']].map(([a,b],i)=>`<button class="dopt" aria-pressed="${M.date===i}" data-date="${i}"><b>${a}</b><small>${b}</small></button>`).join('')}</div>
+  ${M.date===2?`<p style="font-size:12.5px;color:var(--g5);margin:6px 0 0">Opens the date picker. Dates before ${esc(w.start)} or after today can't be chosen.</p>`:''}
+  <div class="lab">Note (optional)</div><textarea data-note placeholder="Anything the office or board should know">${esc(M.note)}</textarea>
+  <div class="lab"${w.photo?mk('new','Photo required: set per service in the contract editor. Save stays disabled until at least one photo is added; the server checks it too.'):''}>Photos ${w.photo?`<span class="reqline ${M.photos?'ok':''}">${M.photos?IC2.check.replace('viewBox','width="11" height="11" viewBox')+' Added':'Required'}</span>`:'<span style="text-transform:none;letter-spacing:0;font-weight:600">· optional, up to 6</span>'}</div><div class="pgrid">${'<div class="ph"><button data-rmph="1" aria-label="Remove photo">×</button></div>'.repeat(M.photos)}${M.photos<6?`<button class="addph ${w.photo&&!M.photos?'req':''}" data-addph="1">${IC2.cam}${M.photos?'Add':'Add photo'}</button>`:''}</div>
+  <p class="fine">${S.st==='offline'?'No signal: this mark and its photos are saved on the phone and sent when you are back online.':'Photos upload with the mark.'}</p>
+ </div>
+ <div class="sft"><button class="btn btn-p" data-save="1" ${w.photo&&!M.photos?'disabled':''}>${IC2.check}${w.photo&&!M.photos?'Add a photo to continue':'Mark done'}</button><button class="btn btn-s" data-close="1">Cancel</button></div></div></div>`;
+}
+/* ── render ── */
+function screen(){
+ let h='',sheet='';
+ if(isHoa()){
+  if(S.tab==='cal')h=header('SCHEDULE')+(S.ver==='now'?hoaCalNow():schedScreen());
+  else h=header('DASHBOARD')+(S.ver==='now'?`<div class="body"><div class="card"><div class="sh"><b>Dashboard</b></div><div class="empty" style="padding:10px">Unchanged in this mockup.<br>Open the ${S.ver==='now'?'Tasks':'Schedule'} tab.</div></div></div>`:hoaDashNew());
+ }else{
+  if(S.screen==='sched'&&S.ver==='new')h=header('',true)+schedScreen();
+  else if(S.tab==='tasks'&&S.ver==='new'&&!isCrew())h=header('TASKS')+tasksAM();
+  else h=header(S.tab==='tasks'?'TASKS':'DASHBOARD')+(S.ver==='now'?homeNow():isCrew()||S.tab==='home'?homeCrewNew():homeNew());
+ }
+ if(S.sheet&&S.ver==='new')sheet=svcSheet();
+ if(S.mark&&S.ver==='new')sheet=markSheet();
+ return h+tabbar()+sheet+(S.toast?`<div class="toast">${S.ver==='new'?`<span class="tic ${/phone/.test(S.toast)?'w':''}">${/phone/.test(S.toast)?IC2.clock:IC2.check}</span>`:''}<span class="tt">${esc(S.toast)}</span>${S.toastUndo?'<button data-toastundo="1">Undo</button>':''}</div>`:'');
+}
+const CHG={
+ now:{t:"Today's app",l:"What crews and HOA users see on the phone now. Red outlines are what SC4b retires.",items:[['rem','Windowed contract tasks','Contract services stored as tasks (from the old importer) show under "Tasks needing attention" with In window / Overdue.'],['rem','Service Schedule + Log visit','Mowing day cards with a Log visit button. Routine visits stop being logged (Nov 16 decision).'],['rem','HOA week calendar','The HOA "Tasks" tab is a week calendar of those contract tasks and mowing visits.']]},
+ new:{t:'Proposed',l:'SC3 adds marking done on the phone for Account Managers. Crew Supervisors don\u2019t see the schedule. SC4b retires the old pieces.',items:[['new','Schedule in the Tasks tab (Account Managers)','A Tasks | Schedule switch at the top of the Tasks tab. Overdue first, then open now, each with Mark done.'],['new','Photo required (per service)','Some services need at least one photo (here: Irrigation winterization, Backflow testing). Set per service in the contract editor; Save waits for a photo.'],['chg','Crew Supervisors: no schedule','Crews don\u2019t see the contract schedule anywhere (phone or web) and can\u2019t mark services done; it stays an Account Manager job so it doesn\u2019t compete with the company\u2019s own tracking. Their Home is their assigned tasks.'],['new','Schedule screen','Needs doing / Coming up / Done for the property, with the contract summary on top.'],['new','Service sheet','What is included and every window of the service; Mark done, or the completion with Undo (14 days, same company).'],['new','Mark done','Date (Today / Yesterday / pick), optional note, up to 6 photos. Same rules as the web: not before the window opens, not in the future.'],['new','Offline','Mark done works without signal. The mark and photos are saved on the phone, show "Waiting to send", and send by themselves when signal returns. If someone already marked that window, the first mark stands and the phone tells the Account Manager.'],['chg','HOA tab becomes Schedule','The HOA "Tasks" calendar tab becomes the Schedule, read-only. Late services show as "Past its window" (amber, after 7 days).'],['rem','Retired (SC4b)','Windowed contract tasks, the Service Schedule card and Log visit, the HOA week calendar. Rows are kept; screens and writes stop.']]}
+};
+function render(){
+ const sc=document.getElementById('screen');sc.className='screen'+(S.marks?' marks':'')+(S.ver==='new'?' pro':'');sc.innerHTML=screen();
+ let n=0;sc.querySelectorAll('[data-mk]').forEach(el=>{n++;const b=document.createElement('i');b.className='mkn';b.textContent=n;b.title=el.dataset.note;el.appendChild(b);});
+ const C=CHG[S.ver];document.getElementById('sideTitle').textContent=C.t+(isHoa()?' · HOA':' · '+(S.who==='am'?'Account Manager':'Crew Supervisor'));document.getElementById('sideLead').textContent=C.l;
+ document.getElementById('chg').innerHTML=C.items.map(([k,t,d],i)=>`<li><span class="n" style="background:var(--${k})">${i+1}</span><div><span class="k" style="color:var(--${k})">${{new:'New',chg:'Changed',rem:'Removed'}[k]}</span> <b>${t}.</b> ${d}</div></li>`).join('');
+ document.querySelectorAll('[data-w]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===S.who));
+ document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.ver));
+ document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S.st));
+ document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.m==='1')===S.marks));
+}
+function toast(t,undo){S.toast=t;S.toastUndo=undo;render();clearTimeout(toast.t);toast.t=setTimeout(()=>{S.toast=null;render();},4000);}
+document.querySelector('.bar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.w){S.who=b.dataset.w;S.tab=isHoa()?'cal':(b.dataset.w==='am'?'tasks':'home');S.screen='home';S.sheet=S.mark=null;}
+ if(b.dataset.v){S.ver=b.dataset.v;S.sheet=S.mark=null;}if(b.dataset.s){const was=S.st;S.st=b.dataset.s;S.sheet=S.mark=null;if(was==='offline'&&S.st!=='offline'&&pend()){const n=pend();Object.values(S.done).forEach(d=>d.pending=false);render();toast(n+(n>1?' marks':' mark')+' sent');return;}}if(b.dataset.m)S.marks=b.dataset.m==='1';render();});
+document.getElementById('screen').addEventListener('click',e=>{
+ const t=e.target;if(t.classList.contains('sheet-scrim')){S.sheet=S.mark=null;S.undoAsk=false;render();return;}
+ const b=t.closest('[data-tseg],[data-markw],[data-open],[data-go],[data-back],[data-tab],[data-seg],[data-close],[data-date],[data-addph],[data-rmph],[data-save],[data-undo],[data-toastundo]');if(!b)return;
+ if(b.dataset.tseg){if(S.tseg===b.dataset.tseg)return;S.tseg=b.dataset.tseg;const m=b.closest('.modesw');if(m){m.dataset.on=S.tseg;m.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));setTimeout(render,230);}else render();return;}
+ if(b.dataset.markw){e.stopPropagation();S.sheet=null;S.mark={id:b.dataset.markw,date:0,note:'',photos:0};render();return;}
+ if(b.dataset.open){if(S.ver==='new'){S.sheet=b.dataset.open;S.undoAsk=false;render();}return;}
+ if(b.dataset.go){S.screen='sched';S.seg='need';render();return;}
+ if(b.dataset.back){S.screen='home';render();return;}
+ if(b.dataset.tab){S.tab=b.dataset.tab;S.screen='home';render();return;}
+ if(b.dataset.seg){S.seg=b.dataset.seg;render();return;}
+ if(b.dataset.close){S.sheet=S.mark=null;S.undoAsk=false;render();return;}
+ if(b.dataset.date){S.mark.date=+b.dataset.date;render();return;}
+ if(b.dataset.addph){S.mark.photos++;render();return;}
+ if(b.dataset.rmph){S.mark.photos--;render();return;}
+ if(b.dataset.save){const w=SV.find(x=>x.id===S.mark.id);const off=S.st==='offline';S.done[w.id]={date:['Dec 15','Dec 14','Dec 12'][S.mark.date],by:'Dana Ruiz',note:S.mark.note,photos:S.mark.photos,pending:off};const id=w.id;S.lastDone=id;S.mark=null;toast(off?`${w.svc} saved on this phone · sends when you have signal`:`${w.svc} marked done${S.done[id].photos?' · '+S.done[id].photos+' photo'+(S.done[id].photos>1?'s':''):''}`,true);return;}
+ if(b.dataset.toastundo){delete S.done[S.lastDone];S.toast=null;render();return;}
+ if(b.dataset.undo==='ask'){S.undoAsk=true;render();return;}if(b.dataset.undo==='no'){S.undoAsk=false;render();return;}
+ if(b.dataset.undo==='yes'){delete S.done[S.sheet];S.undoAsk=false;toast('Completion undone');return;}
+});
+document.getElementById('screen').addEventListener('input',e=>{if(e.target.matches('[data-note]'))S.mark.note=e.target.value;});
+render();
+}
+</script>
+</body>
+</html>

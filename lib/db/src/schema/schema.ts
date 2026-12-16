@@ -1244,6 +1244,7 @@ export const contractServices = pgTable("contract_services", {
   kind: contractServiceKindEnum("kind").notNull(),
   includedText: text("included_text"),
   cadenceText: text("cadence_text"),
+  photoRequired: boolean("photo_required").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
   archivedAt: timestamp("archived_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -1339,6 +1340,7 @@ export const replaceContractScheduleSchema = z.object({
     kind: z.enum(contractServiceKindEnum.enumValues),
     includedText: z.string().max(60).nullable().optional(),
     cadenceText: z.string().max(160).nullable().optional(),
+    photoRequired: z.boolean().optional(),
     sortOrder: z.number().int(),
     windows: z.array(scheduleWindowSchema),
   })),
@@ -1350,13 +1352,17 @@ export const replaceContractScheduleSchema = z.object({
     sortOrder: z.number().int(),
   })),
 });
-export const completeContractServiceSchema = z.object({
-  completedOn: scheduleDateSchema,
-  note: z.string().max(1000).nullable().optional(),
-});
 export const contractCompletionPhotoSchema = z.object({
   uploadURL: z.string().min(1),
   idempotencyKey: z.string().min(1),
+});
+export const completeContractServiceSchema = z.object({
+  completedOn: scheduleDateSchema,
+  note: z.string().max(1000).nullable().optional(),
+  photos: z.array(contractCompletionPhotoSchema).max(6).optional().refine(
+    (arr) => !arr || new Set(arr.map((p) => p.idempotencyKey)).size === arr.length,
+    "Each photo needs its own key.",
+  ),
 });
 export const insertContractServiceSchema = createInsertSchema(contractServices).omit({ id: true, createdAt: true, updatedAt: true, archivedAt: true });
 export const insertContractServiceWindowSchema = createInsertSchema(contractServiceWindows).omit({ id: true, createdAt: true, updatedAt: true, archivedAt: true });

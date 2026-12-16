@@ -30,7 +30,11 @@ export default function ServiceCard({ service: s, index, count, open, hasProblem
   }, [open, focusName]);
 
   const set = (patch: Extract<Action, { type: "service" }>["patch"]) => dispatch({ type: "service", key: s.key, patch });
-  const line = [s.includedText.trim(), windowsSummary(s)].filter(Boolean).join(" · ");
+  const line = [
+    s.includedText.trim(),
+    windowsSummary(s),
+    s.kind === "counted" && s.photoRequired ? "Photo required" : "",
+  ].filter(Boolean).join(" · ");
 
   return (
     <div className={"ce-svc" + (open ? " is-open" : "") + (hasProblem ? " is-err" : "")} id={"ce-svc-" + s.key} data-testid={"card-service-" + index}>
@@ -87,6 +91,15 @@ export default function ServiceCard({ service: s, index, count, open, hasProblem
               })}
             </div>
           </div>
+          {s.kind === "counted" && (
+            <label className="ce-check ce-mt">
+              <input type="checkbox" checked={s.photoRequired} onChange={(e) => set({ photoRequired: e.target.checked })} data-testid={"checkbox-service-photo-required-" + index} />
+              <span>
+                <strong>Photo required to mark done</strong>
+                <span className="ce-h">Account Managers must add at least one photo.</span>
+              </span>
+            </label>
+          )}
           <WindowRows service={s} contract={contract} dispatch={dispatch} />
           <div className="ce-svc-foot">
             <div className="ce-foot-rm">

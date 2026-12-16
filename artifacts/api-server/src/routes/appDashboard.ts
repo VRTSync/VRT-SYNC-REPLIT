@@ -382,10 +382,10 @@ export function registerAppDashboardRoutes(app: Express): void {
 
       // ── Crew Supervisor ─────────────────────────────────────────────────
       if (persona === "crew") {
-        const [scheduleData, rawTasks] = await Promise.all([
-          loadDashboardScheduleData(targetIds, actor, today, false),
-          storage.getTasksForUser(actor.id, scope.kind === "property" ? scope.communityId : undefined),
-        ]);
+        const rawTasks = await storage.getTasksForUser(
+          actor.id,
+          scope.kind === "property" ? scope.communityId : undefined,
+        );
 
         const activeTasks = rawTasks.filter((t) => !t.cancelledAt && !t.declinedAt);
         const completedTaskIds = activeTasks.filter((t) => t.status === "completed").map((t) => t.id);
@@ -457,22 +457,6 @@ export function registerAppDashboardRoutes(app: Express): void {
           });
         }
 
-        const completableOpen = scheduleData.open
-          .filter((w) => w.canComplete)
-          .sort((a, b) => a.endDate.localeCompare(b.endDate) || a.serviceName.localeCompare(b.serviceName));
-        for (const w of completableOpen) {
-          const propName = communityNameById.get(w.communityId);
-          needs.push({
-            key: `open-${w.windowId}`,
-            communityId: w.communityId,
-            tone: "open",
-            icon: "cal",
-            title: scope.kind === "all" && propName ? `${propName} · ${w.serviceName}` : w.serviceName,
-            detail: `Open until ${formatShortDate(w.endDate)}`,
-            action: { label: "Mark done", href: "/schedule" },
-          });
-        }
-
         const comingCandidates: { sortDate: string; item: ComingItem }[] = [];
         for (const { task: t, dueYmd } of upcomingTasks) {
           const propName = communityNameById.get(t.communityId);
@@ -486,21 +470,6 @@ export function registerAppDashboardRoutes(app: Express): void {
               text: scope.kind === "all" && propName ? `${propName} · ${t.title}` : t.title,
               source: "Task",
               href: "/web/contractor/tasks",
-            },
-          });
-        }
-        for (const w of scheduleData.upcoming) {
-          const propName = communityNameById.get(w.communityId);
-          comingCandidates.push({
-            sortDate: w.startDate,
-            item: {
-              communityId: w.communityId,
-              when: formatShortDate(w.startDate),
-              whenSub: null,
-              tone: "neutral",
-              text: scope.kind === "all" && propName ? `${propName} · ${w.serviceName}` : w.serviceName,
-              source: "Schedule",
-              href: "/schedule",
             },
           });
         }

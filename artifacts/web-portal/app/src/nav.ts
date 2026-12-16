@@ -53,7 +53,7 @@ export function navFor(role: string): NavGroup[] {
       it(b, "Documents", "file", "/documents"), it(b, "Reports", "bar", "/reports"), it(b, "Contacts", "contact", "/contacts")] }]; }
     case "contractor_manager": { const b = "/web/contractor"; return [{ items: [dash, schedule,
       it(b, "Tasks", "check", "/tasks"), it(b, "Map", "map", "/map")] }]; }
-    case "contractor": { const b = "/web/contractor"; return [{ items: [dash, schedule,
+    case "contractor": { const b = "/web/contractor"; return [{ items: [dash,
       it(b, "My Tasks", "check", "/tasks"), it(b, "Map", "map", "/map")] }]; }
     default: return [{ items: [dash] }];
   }

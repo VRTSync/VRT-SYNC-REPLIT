@@ -29,12 +29,16 @@ export default function ServiceDrawer({ communityId, contract, service, readOnly
   }, [hidden]);
   const band = isBand(service);
   const sub = [service.description, catLabel(service.category), service.includedText].filter(Boolean).join(" · ");
+  const showPhotoTag = contract.canComplete || contract.canEdit;
   return (
     <div className="sc-overlay" ref={overlay} aria-hidden={hidden || undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} data-testid="drawer-backdrop">
       <aside className="sc-drawer" role="dialog" aria-modal="true" aria-labelledby="sc-drawer-title" ref={ref} onKeyDown={onKeyDown} tabIndex={-1} data-testid="drawer-service">
         <header className="sc-drawer-head">
           <div>
-            <h2 id="sc-drawer-title">{service.name}</h2>
+            <h2 id="sc-drawer-title">
+              {service.name}
+              {showPhotoTag && service.photoRequired && <span className="sc-tag-photo" data-testid="tag-drawer-photo-required">Photo required</span>}
+            </h2>
             {sub && <p className="sc-muted">{sub}</p>}
           </div>
           <button type="button" className="sc-x sc-x--lg" aria-label="Close" onClick={onClose} data-testid="button-close-drawer-service">×</button>

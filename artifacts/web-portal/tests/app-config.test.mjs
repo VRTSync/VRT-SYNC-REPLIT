@@ -22,7 +22,7 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     hoa_admin: ["Dashboard", "Schedule", "Tasks", "Requests", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
     hoa_member: ["Dashboard", "Schedule", "Requests", "Map", "Invoices", "Documents", "Reports", "Contacts"],
     contractor_manager: ["Dashboard", "Schedule", "Tasks", "Map"],
-    contractor: ["Dashboard", "Schedule", "My Tasks", "Map"],
+    contractor: ["Dashboard", "My Tasks", "Map"],
     admin: ["Dashboard", "Schedule", "Communities", "Commercial Clients", "Users", "Contacts", "Contracts", "Invoices", "Reports",
       "Templates", "Asset Types", "Xeriscape Planner", "Data Import", "Exports"],
   };
@@ -31,9 +31,12 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     assert.deepEqual(items.map(i => i.label), labels);
     assert.equal(items[0].app, true);
     assert.equal(items[0].href, "/");
-    assert.equal(items[1].app, true);
-    assert.equal(items[1].href, "/schedule");
-    assert.ok(items.slice(2).every(i =>
+    if (role !== "contractor") {
+      assert.equal(items[1].app, true);
+      assert.equal(items[1].href, "/schedule");
+    }
+    const rest = role === "contractor" ? items.slice(1) : items.slice(2);
+    assert.ok(rest.every(i =>
       (role === "admin" && i.label === "Users")
         ? (i.app === true && i.href === "/users")
         : (!i.app && i.href.startsWith("/web/"))
