@@ -17,8 +17,8 @@ function NativeHoaTabLayout() {
         <Label>Dashboard</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="calendar">
-        <Icon sf={{ default: "checklist", selected: "checklist" }} />
-        <Label>Tasks</Label>
+        <Icon sf={{ default: "calendar", selected: "calendar" }} />
+        <Label>Schedule</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="map">
         <Icon sf={{ default: "map", selected: "map.fill" }} />
@@ -79,9 +79,9 @@ function ClassicHoaTabLayout() {
       <Tabs.Screen
         name="calendar"
         options={{
-          title: "Tasks",
+          title: "Schedule",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="clipboard-outline" color={color} size={size || 24} />
+            <Ionicons name="calendar-outline" color={color} size={size || 24} />
           ),
         }}
       />

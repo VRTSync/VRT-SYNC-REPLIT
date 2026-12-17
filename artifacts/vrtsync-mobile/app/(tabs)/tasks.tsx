@@ -1,4 +1,5 @@
 import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useToast } from '@/hooks/useToast';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity, RefreshControl, Alert, Linking, Platform,
@@ -15,10 +16,15 @@ import LogVisitModal from '@/components/LogVisitModal';
 import Toast from '@/components/Toast';
 import SyncBar from '@/components/SyncBar';
 import TaskSectionHeader from '@/components/TaskSectionHeader';
+import ModeSwitch, { type TasksMode } from '@/components/schedule/ModeSwitch';
+import ScheduleView from '@/components/schedule/ScheduleView';
 import { apiRequest } from '@/lib/query-client';
+import { getSchedule, scheduleKey, type ScheduleResponse } from '@/lib/schedule/api';
+import { canSeeScheduleSwitch, groupForList } from '@/lib/schedule/model';
 import { useCommunity } from '@/client/contexts/CommunityContext';
 import { useAuth } from '@/client/contexts/AuthContext';
 import { useOffline, ServiceSchedule } from '@/client/contexts/OfflineContext';
+import { useScheduleQueue } from '@/client/contexts/ScheduleQueueContext';
 import { useMapFilter } from '@/client/contexts/MapFilterContext';
 import { getTaskPageConfigForRole } from '@/constants/taskPageRoleConfig';
 import type { TaskCardItem } from '@/components/TaskCard';
@@ -150,13 +156,16 @@ export default function TasksScreen() {
   const navyHeaderProps = useNavyHeaderProps();
   const config = getTaskPageConfigForRole(user?.role);
   const isContractor = user?.role === 'contractor';
+  const showScheduleSwitch = canSeeScheduleSwitch(user?.role);
   const { setMapFilter } = useMapFilter();
+  const { pending: pendingScheduleMarks } = useScheduleQueue();
   const {
     isOnline, cachedTasks, cacheTasks, pendingCompletions, syncPendingCompletions,
     cachedServiceSchedules, cachedServiceVisits, pendingServiceVisits,
     cacheServiceSchedules, cacheServiceVisits, addPendingServiceVisit,
     syncPendingServiceVisits,
   } = useOffline();
+  const [tasksMode, setTasksMode] = React.useState<TasksMode>('schedule');
   const [syncing, setSyncing] = React.useState(false);
   const [lastSyncedAt, setLastSyncedAt] = React.useState<Date | null>(null);
   const [searchVisible, setSearchVisible] = React.useState(false);
@@ -201,6 +210,59 @@ export default function TasksScreen() {
   };
 
   const communityId = activeCommunity?.id;
+
+  React.useEffect(() => {
+    if (!showScheduleSwitch || !user?.id) return;
+    let cancelled = false;
+    AsyncStorage.getItem(`tasks-mode-${user.id}`)
+      .then((saved) => {
+        if (cancelled) return;
+        if (saved === 'tasks' || saved === 'schedule') {
+          setTasksMode(saved);
+        } else {
+          setTasksMode('schedule');
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [showScheduleSwitch, user?.id]);
+
+  const handleModeChange = React.useCallback((nextMode: TasksMode) => {
+    setTasksMode(nextMode);
+    if (user?.id) {
+      AsyncStorage.setItem(`tasks-mode-${user.id}`, nextMode).catch(() => {});
+    }
+  }, [user?.id]);
+
+  const { data: scheduleData } = useQuery<ScheduleResponse>({
+    queryKey: communityId ? scheduleKey(communityId) : ['schedule', 'none'],
+    queryFn: ({ signal }) => getSchedule(communityId!, signal),
+    enabled: showScheduleSwitch && !!communityId,
+    staleTime: 60_000,
+  });
+
+  const scheduleSwitchMetrics = React.useMemo(() => {
+    if (!showScheduleSwitch || !communityId || !scheduleData) {
+      return { count: null as number | null, hasLate: false };
+    }
+    const firstContract = scheduleData.contracts[0];
+    if (!firstContract) {
+      return { count: null as number | null, hasLate: false };
+    }
+    const grouped = groupForList(
+      firstContract.services,
+      scheduleData.today,
+      user?.role,
+      pendingScheduleMarks(communityId),
+    );
+    return {
+      count: grouped.need.late.length + grouped.need.open.length,
+      hasLate: grouped.need.late.length > 0,
+    };
+  }, [showScheduleSwitch, communityId, scheduleData, user?.role, pendingScheduleMarks]);
+
+  const inScheduleMode = showScheduleSwitch && tasksMode === 'schedule';
+
   const { data: serverTasks, isLoading, refetch, dataUpdatedAt } = useQuery<Task[]>({
     queryKey: ['/api/tasks', { communityId }],
     queryFn: async () => {
@@ -255,6 +317,10 @@ export default function TasksScreen() {
   }, [serverTasks]);
 
   const tasks: Task[] = serverTasks || (isOnline ? [] : cachedTasks);
+  const activeTaskCount = React.useMemo(
+    () => tasks.filter(t => t.status !== 'completed').length,
+    [tasks],
+  );
   const displaySchedules = schedules || cachedServiceSchedules;
   const displayVisits = recentVisits || cachedServiceVisits;
   const today = getTodayDenver();
@@ -727,7 +793,7 @@ export default function TasksScreen() {
                   <Text style={[styles.segmentBtnText, contractorViewMode === 'calendar' && styles.segmentBtnTextActive]}>Calendar</Text>
                 </TouchableOpacity>
               </View>
-            ) : (
+            ) : !inScheduleMode ? (
               <TouchableOpacity
                 onPress={() => setViewMode(viewMode === 'list' ? 'calendar' : 'list')}
                 style={[ss.headerIconBtn, viewMode === 'calendar' && ss.headerIconBtnActive]}
@@ -739,7 +805,7 @@ export default function TasksScreen() {
                   color={viewMode === 'calendar' ? '#fff' : '#555'}
                 />
               </TouchableOpacity>
-            )}
+            ) : null}
             <TouchableOpacity
               onPress={() => setSearchVisible(true)}
               style={ss.headerIconBtn}
@@ -751,14 +817,26 @@ export default function TasksScreen() {
         </View>
       </NavyHeader>
 
-      {!isContractor && viewMode === 'list' && (
+      {showScheduleSwitch && (
+        <View style={styles.modeSwitchContainer}>
+          <ModeSwitch
+            mode={tasksMode}
+            onChange={handleModeChange}
+            tasksCount={activeTaskCount}
+            scheduleCount={scheduleSwitchMetrics.count}
+            scheduleHasLate={scheduleSwitchMetrics.hasLate}
+          />
+        </View>
+      )}
+
+      {!inScheduleMode && !isContractor && viewMode === 'list' && (
         <SyncBar
           onSync={handleSyncNow}
           isSyncing={syncing}
           lastSyncedAt={lastSyncedAt}
         />
       )}
-      {isContractor && contractorViewMode === 'today' && (
+      {!inScheduleMode && isContractor && contractorViewMode === 'today' && (
         <SyncBar
           onSync={handleSyncNow}
           isSyncing={syncing}
@@ -780,7 +858,17 @@ export default function TasksScreen() {
         }}
       />
 
-      {isContractor ? (
+      {inScheduleMode ? (
+        communityId ? (
+          <ScheduleView communityId={communityId} canMark />
+        ) : (
+          <View style={styles.emptyState}>
+            <Ionicons name="business-outline" size={48} color="#ccc" />
+            <Text style={styles.emptyTitle}>No Community Selected</Text>
+            <Text style={styles.emptySubtitle}>Select a community to view its contract schedule</Text>
+          </View>
+        )
+      ) : isContractor ? (
         contractorViewMode === 'calendar' ? (
           <CalendarView
             tasks={tasks}
@@ -952,6 +1040,7 @@ export default function TasksScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f7fa' },
+  modeSwitchContainer: { marginHorizontal: 12, marginTop: 12 },
   listContent: { paddingHorizontal: 16, paddingBottom: 100 },
   todayListContent: { paddingHorizontal: 16, paddingBottom: 160 },
   emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },

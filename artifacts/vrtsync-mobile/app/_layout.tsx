@@ -15,6 +15,7 @@ import { queryClient } from "@/lib/query-client";
 import { AuthProvider, useAuth } from "@/client/contexts/AuthContext";
 import { CommunityProvider } from "@/client/contexts/CommunityContext";
 import { OfflineProvider } from "@/client/contexts/OfflineContext";
+import { ScheduleQueueProvider } from "@/client/contexts/ScheduleQueueContext";
 import { OfflinePackProvider } from "@/client/contexts/OfflinePackContext";
 import { MapFilterProvider } from "@/client/contexts/MapFilterContext";
 import { PinQueueProvider } from "@/client/contexts/PinQueueContext";
@@ -228,13 +229,15 @@ export default function RootLayout() {
                 <CommunityProvider>
                   <AssetTypeProvider>
                     <OfflineProvider>
-                      <PinQueueProvider>
-                        <OfflinePackProvider>
-                          <MapFilterProvider>
-                            {cacheRestored ? <AuthNavigator /> : <LoadingScreen />}
-                          </MapFilterProvider>
-                        </OfflinePackProvider>
-                      </PinQueueProvider>
+                      <ScheduleQueueProvider>
+                        <PinQueueProvider>
+                          <OfflinePackProvider>
+                            <MapFilterProvider>
+                              {cacheRestored ? <AuthNavigator /> : <LoadingScreen />}
+                            </MapFilterProvider>
+                          </OfflinePackProvider>
+                        </PinQueueProvider>
+                      </ScheduleQueueProvider>
                     </OfflineProvider>
                   </AssetTypeProvider>
                 </CommunityProvider>

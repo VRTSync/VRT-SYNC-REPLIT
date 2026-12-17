@@ -8,6 +8,7 @@ import { useAuth, getNotificationPreferences, setNotificationPreferences, type N
 import StatusBarFill from '@/components/StatusBarFill';
 import { useCommunity } from '@/client/contexts/CommunityContext';
 import { useOfflinePack } from '@/client/contexts/OfflinePackContext';
+import { useScheduleQueue } from '@/client/contexts/ScheduleQueueContext';
 import AccountDetailsCard from '@/components/AccountDetailsCard';
 import OtaDiagnostic from '@/components/OtaDiagnostic';
 import Toast from '@/components/Toast';
@@ -17,6 +18,7 @@ export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const { communities, activeCommunity, setActiveCommunity } = useCommunity();
   const { localPack, serverPackInfo, isDownloading, downloadProgress, hasUpdate, downloadPack, deletePack, refreshServerInfo } = useOfflinePack();
+  const { pendingCount, clearAllForCurrentUser } = useScheduleQueue();
   const { showToast, toastProps } = useToast();
   const [showCommunities, setShowCommunities] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -45,6 +47,9 @@ export default function ProfileScreen() {
 
   const doLogout = async () => {
     try {
+      if (pendingCount > 0) {
+        await clearAllForCurrentUser();
+      }
       await logout();
     } catch {
       setConfirmLogout(false);
@@ -52,9 +57,15 @@ export default function ProfileScreen() {
     }
   };
 
+  const pendingMarksWarning =
+    pendingCount === 1
+      ? "1 schedule mark hasn't been sent yet. Signing out deletes it."
+      : `${pendingCount} schedule marks haven't been sent yet. Signing out deletes them.`;
+
   const handleLogout = () => {
     if (Platform.OS === 'web') {
-      if (window.confirm('Are you sure you want to sign out?')) {
+      const msg = pendingCount > 0 ? pendingMarksWarning : 'Are you sure you want to sign out?';
+      if (window.confirm(msg)) {
         doLogout();
       }
       return;
@@ -99,7 +110,13 @@ export default function ProfileScreen() {
             </Text>
           </View>
           <Text style={styles.name}>{user?.displayName}</Text>
-          <Text style={styles.role}>{user?.role === 'admin' ? 'Administrator' : 'Contractor'}</Text>
+          <Text style={styles.role}>
+            {user?.role === 'admin'
+              ? 'Administrator'
+              : user?.role === 'contractor_manager'
+              ? 'Account Manager'
+              : 'Contractor'}
+          </Text>
           <Text style={styles.username}>@{user?.username}</Text>
         </View>
       </View>
@@ -376,21 +393,27 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       ) : (
         <View style={styles.logoutConfirmCard}>
-          <Text style={styles.logoutConfirmQuestion}>Are you sure you want to sign out?</Text>
+          <Text style={styles.logoutConfirmQuestion}>
+            {pendingCount > 0 ? pendingMarksWarning : 'Are you sure you want to sign out?'}
+          </Text>
           <View style={styles.logoutConfirmButtons}>
             <TouchableOpacity
               style={styles.logoutCancelBtn}
               onPress={() => setConfirmLogout(false)}
               testID="logout-cancel-btn"
             >
-              <Text style={styles.logoutCancelText}>Cancel</Text>
+              <Text style={styles.logoutCancelText}>
+                {pendingCount > 0 ? 'Stay signed in' : 'Cancel'}
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.logoutConfirmBtn}
               onPress={doLogout}
               testID="logout-confirm-btn"
             >
-              <Text style={styles.logoutConfirmBtnText}>Sign Out</Text>
+              <Text style={styles.logoutConfirmBtnText}>
+                {pendingCount > 0 ? 'Sign out anyway' : 'Sign Out'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
