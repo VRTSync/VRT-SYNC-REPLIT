@@ -163,7 +163,6 @@ async function renderContractor(container, ctx) {
       links: [
         { icon: I.task(), label: C.buttonLabels.primaryAction, route: 'tasks' },
         { icon: I.map(),  label: C.buttonLabels.openMap,       route: 'map' },
-        { icon: I.calendar(), label: C.buttonLabels.serviceSchedule, route: 'service-schedule' },
       ],
     })}
 
@@ -319,129 +318,11 @@ function _contractorEmptyState(community) {
 /* ───────────────────────────────────────────────────────────────────────────
  * Command Center fetch helpers
  * ────────────────────────────────────────────────────────────────────────── */
-async function _fetchServiceSchedules(communityId) {
-  try {
-    const s = await PortalAPI.apiFetch(`/api/communities/${encodeURIComponent(communityId)}/service-schedules`);
-    return Array.isArray(s) ? s : [];
-  } catch { return []; }
-}
-
-async function _fetchServiceVisitsThisWeek(communityId) {
-  try {
-    /* Fetch visits for this week using the community visits endpoint */
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const mon = new Date(today);
-    mon.setDate(today.getDate() - today.getDay()); /* start of week (Sun) */
-    const sun = new Date(mon);
-    sun.setDate(mon.getDate() + 6);
-    const from = mon.toISOString().slice(0, 10);
-    const to   = sun.toISOString().slice(0, 10);
-    const visits = await PortalAPI.apiFetch(
-      `/api/communities/${encodeURIComponent(communityId)}/service-visits?from=${from}&to=${to}`
-    );
-    return Array.isArray(visits) ? visits : [];
-  } catch { return []; }
-}
-
 async function _fetchWaterUsage(communityId) {
   try {
     const rows = await PortalAPI.apiFetch(`/api/reports/water-usage?communityId=${encodeURIComponent(communityId)}`);
     return Array.isArray(rows) ? rows : [];
   } catch { return []; }
-}
-
-/* ── Service Day widget renderer ──
- * opts.memberMode = true  → community-facing copy, non-interactive (no Manage link)
- * opts.memberMode = false → admin copy with "Manage →" link (default) */
-function _renderServiceDayWidget(schedules, thisWeekVisits, opts) {
-  const memberMode = opts && opts.memberMode;
-  const M = PortalModules;
-  const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const calIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
-
-  const title     = memberMode ? "Your community's service day" : 'Service Day';
-  const emptyMsg  = memberMode ? 'Service schedule not yet configured' : 'No service schedule configured';
-  const nextLabel = memberMode ? 'Next visit:' : 'Next:';
-  const wrapAttrs = memberMode
-    ? ''
-    : `data-portal-nav="service-schedule" role="button" tabindex="0"`;
-
-  const active = schedules.filter(s => s.isActive);
-  if (active.length === 0) {
-    return `
-      <div class="cc-widget cc-widget--service" ${wrapAttrs}>
-        <div class="cc-widget-header">
-          <span class="cc-widget-icon" style="color:var(--teal)">${calIcon}</span>
-          <span class="cc-widget-title">${M.esc(title)}</span>
-          ${!memberMode ? '<span class="cc-widget-link">Manage \u2192</span>' : ''}
-        </div>
-        <div class="cc-widget-empty">${M.esc(emptyMsg)}</div>
-      </div>`;
-  }
-
-  const sched = active[0];
-  const dowName = DOW[sched.dayOfWeek] || 'Unknown';
-
-  /* Season status */
-  let seasonLabel = 'In Season';
-  let seasonClass = 'cc-badge--green';
-  if (sched.seasonStart && sched.seasonEnd) {
-    const start = new Date(sched.seasonStart + 'T00:00:00');
-    const end   = new Date(sched.seasonEnd + 'T00:00:00');
-    if (today < start || today > end) {
-      seasonLabel = 'Off Season';
-      seasonClass = 'cc-badge--gray';
-    }
-  }
-
-  /* Next service date: next occurrence of dayOfWeek on or after today */
-  const nextDate = (function() {
-    const d = new Date(today);
-    const delta = (sched.dayOfWeek - d.getDay() + 7) % 7;
-    /* delta === 0 means today is the service day — show today, not next week */
-    d.setDate(d.getDate() + delta);
-    return d;
-  })();
-  const nextStr = nextDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
-  /* This-week service date: the service day within the CURRENT week (may be in the past) */
-  const thisWeekServiceDate = (function() {
-    const d = new Date(today);
-    /* Offset from Sunday (start of week) to the service dayOfWeek */
-    const sundayOffset = today.getDay(); /* days since Sunday */
-    const serviceDayOffset = sched.dayOfWeek;
-    d.setDate(today.getDate() - sundayOffset + serviceDayOffset);
-    return d.toISOString().slice(0, 10);
-  })();
-
-  const visits = Array.isArray(thisWeekVisits) ? thisWeekVisits : [];
-  const visitLoggedThisWeek = visits.some(function(v) {
-    return v.serviceDate === thisWeekServiceDate;
-  });
-  const visitLabel = visitLoggedThisWeek
-    ? (memberMode ? 'This week: Crew visited' : 'This week: Logged')
-    : (memberMode ? 'This week: Visit pending' : 'This week: Not yet');
-  const visitClass = visitLoggedThisWeek ? 'cc-svc-visit--logged' : 'cc-svc-visit--pending';
-
-  return `
-    <div class="cc-widget cc-widget--service" ${wrapAttrs}>
-      <div class="cc-widget-header">
-        <span class="cc-widget-icon" style="color:var(--teal)">${calIcon}</span>
-        <span class="cc-widget-title">${M.esc(title)}</span>
-        ${!memberMode ? '<span class="cc-widget-link">Manage \u2192</span>' : ''}
-      </div>
-      <div class="cc-widget-body">
-        <div class="cc-svc-day">${M.esc(dowName)}</div>
-        <div class="cc-svc-meta">
-          <span class="cc-badge ${seasonClass}">${seasonLabel}</span>
-          <span class="cc-svc-next">${M.esc(nextLabel)} ${M.esc(nextStr)}</span>
-        </div>
-        <div class="cc-svc-visit ${visitClass}">${M.esc(visitLabel)}</div>
-      </div>
-    </div>`;
 }
 
 /* ── Water Usage widget renderer ── */
@@ -573,12 +454,10 @@ async function renderHoa(container, ctx) {
   const { activeCommunity } = ctx;
   const I   = M.ICONS;
 
-  const [dashData, reqResult, schedules, waterUsage, thisWeekVisits] = await Promise.all([
+  const [dashData, reqResult, waterUsage] = await Promise.all([
     _fetchHoaDashboard(),
     _fetchHoaRequests(),
-    _fetchServiceSchedules(activeCommunity.id),
     _fetchWaterUsage(activeCommunity.id),
-    _fetchServiceVisitsThisWeek(activeCommunity.id),
   ]);
   /* Admin always has access; extract raw array from result object */
   const requests = reqResult.requests;
@@ -611,9 +490,6 @@ async function renderHoa(container, ctx) {
           { icon: I.done(),  label: C.summaryLabels.upcoming,     value: upcoming.length,    color: 'var(--blue)' },
         ])}
         <div class="cc-sections">
-          <div class="cc-section cc-section--service">
-            ${_renderServiceDayWidget(schedules, thisWeekVisits)}
-          </div>
           <div class="cc-section cc-section--water">
             ${_renderWaterUsageWidget(waterUsage)}
           </div>
@@ -736,18 +612,16 @@ async function renderHoa(container, ctx) {
  * HOA Member Community Visibility Dashboard
  * Purpose-built for transparency and community confidence — no admin framing.
  * Module order: Activity summary → Recent completions → Upcoming work →
- *               Map quick-view → Service schedule → Request status summary
+ *               Map quick-view → Request status summary
  * ────────────────────────────────────────────────────────────────────────── */
 async function renderHoaMember(container, ctx) {
   const M   = PortalModules;
   const { activeCommunity } = ctx;
   const I   = M.ICONS;
 
-  const [dashData, reqResult, schedules, thisWeekVisits] = await Promise.all([
+  const [dashData, reqResult] = await Promise.all([
     _fetchHoaDashboard(),
     _fetchHoaRequests(),
-    _fetchServiceSchedules(activeCommunity.id),
-    _fetchServiceVisitsThisWeek(activeCommunity.id),
   ]);
   /* Distinguish permission-denied (allowed=false) from empty-but-allowed */
   const requestsAllowed = reqResult.allowed;
@@ -777,9 +651,6 @@ async function renderHoaMember(container, ctx) {
     ? narrativeParts.join(' ')
     : 'Your community is up to date. Check back soon for activity updates.';
 
-  /* Member-friendly service widget — community-facing copy, no Manage link */
-  const serviceDayHtml = _renderServiceDayWidget(schedules, thisWeekVisits, { memberMode: true });
-
   container.innerHTML = `
     <div class="hoa-member-role">
     ${M.pageHeader('Community Dashboard', activeCommunity)}
@@ -791,7 +662,6 @@ async function renderHoaMember(container, ctx) {
           { icon: I.done(),     label: 'Completed this month', value: completed.length,      color: 'var(--teal)' },
           { icon: I.task(),     label: 'Scheduled upcoming',   value: upcoming.length,        color: 'var(--blue)' },
           ...(requestsAllowed ? [{ icon: I.inbox(), label: 'Active requests', value: activeRequests.length, color: 'var(--gray-500)' }] : []),
-          { icon: I.calendar(), label: 'Service visits',        value: thisWeekVisits.length, color: 'var(--green)' },
         ])}
         <div class="cc-member-narrative">
           <p class="cc-member-narrative-text">${M.esc(narrative)}</p>
@@ -838,16 +708,6 @@ async function renderHoaMember(container, ctx) {
       </div>
     </div>
 
-    <!-- Panel 4: Service schedule widget -->
-    <div class="dash-panel">
-      <div class="dash-panel-header">
-        <span class="dash-panel-label">Service Schedule</span>
-      </div>
-      <div class="dash-panel-body dash-panel-body--widgets">
-        ${serviceDayHtml}
-      </div>
-    </div>
-
     ${requestsAllowed ? `
     <!-- Panel 5: Request status summary — gated by API permission (allowed=true).
          Shows all submitted requests and their status so members can track history.
@@ -872,14 +732,10 @@ async function renderHoaMember(container, ctx) {
 
   requestAnimationFrame(function() { _initMapPreview(activeCommunity.id); });
 
-  /* 30-second sync wiring — updates completions, upcoming, and request status.
-   * Stats row preserves service visits count from initial load (not re-fetched
-   * on sync since service visits are fetched weekly and don't change on 30s interval). */
+  /* 30-second sync wiring — updates completions, upcoming, and request status. */
   if (window.SyncManager) {
     const sm = SyncManager.create();
     window._dashSyncManager = sm;
-    /* Capture initial service visits count so sync doesn't zero it out */
-    const initialVisitCount = thisWeekVisits.length;
     let _memberLatest = { dashData: null, requests: [] };
 
     sm.start(
@@ -907,11 +763,9 @@ async function renderHoaMember(container, ctx) {
         const allReqs  = requestsAllowed ? reqs : [];
         const actReqs  = allReqs.filter(r => r.status !== 'completed');
 
-        /* Stats row: service visits card uses the initial count (unchanged on 30s sync).
-         * Request stat card only included when member has permission (same as initial render). */
         const statValues = requestsAllowed
-          ? [comp.length, up.length, actReqs.length, initialVisitCount]
-          : [comp.length, up.length, initialVisitCount];
+          ? [comp.length, up.length, actReqs.length]
+          : [comp.length, up.length];
         _updateStatsRow(container, statValues);
         _patchListModule(container, '#dash-member-completed-col', comp.slice(0, 5), 'No recent completions to show.');
         _patchListModule(container, '#dash-member-upcoming-col', up.slice(0, 5), 'No upcoming work scheduled.');
@@ -953,17 +807,6 @@ function _completionsThisWeek(tasks) {
     const ca = t.completedAt ? new Date(t.completedAt) : null;
     return ca && ca >= weekStart;
   });
-}
-
-/* Format a next service window as a short label: "Mowing · Thu" */
-function _nextServiceLabel(schedules) {
-  const DOW_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const active = (schedules || []).filter(function(s) { return s.isActive; });
-  if (active.length === 0) return null;
-  const s = active[0];
-  const day = DOW_SHORT[s.dayOfWeek] || '?';
-  const name = s.name || s.serviceName || 'Service';
-  return name + ' \u00B7 ' + day;
 }
 
 /* Render the PM community context header */
@@ -1058,63 +901,13 @@ function _renderMapLayersPanel(layers, communityId) {
     </div>`;
 }
 
-/* Render the service schedule widget */
-function _renderPMServiceSchedule(schedules) {
-  const M = PortalModules;
-  const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const calIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
-
-  const active = (schedules || []).filter(function(s) { return s.isActive; }).slice(0, 3);
-
-  let body;
-  if (active.length === 0) {
-    body = `<div class="pm-widget-empty">No service schedule on file</div>`;
-  } else {
-    const items = active.map(function(s) {
-      const dayName = DOW[s.dayOfWeek] || 'Unknown';
-      const name = M.esc(s.name || s.serviceName || 'Service');
-      /* Next occurrence on or after today */
-      const d = new Date(today);
-      const delta = (s.dayOfWeek - d.getDay() + 7) % 7;
-      d.setDate(d.getDate() + delta);
-      const nextStr = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      const cadence = s.frequency ? M.esc(s.frequency) : 'Weekly';
-      return `<div class="pm-ss-row">
-        <div class="pm-ss-name">${name}</div>
-        <div class="pm-ss-meta">
-          <span class="pm-ss-day">${M.esc(dayName)}</span>
-          <span class="pm-ss-sep">·</span>
-          <span class="pm-ss-next">Next: ${M.esc(nextStr)}</span>
-          <span class="pm-ss-sep">·</span>
-          <span class="pm-ss-cadence">${cadence}</span>
-        </div>
-      </div>`;
-    }).join('');
-    body = `<div class="pm-ss-list">${items}</div>`;
-  }
-
-  return `
-    <div class="pm-widget pm-widget--schedule">
-      <div class="pm-widget-header">
-        <span class="pm-widget-icon" style="color:var(--teal)">${calIcon}</span>
-        <span class="pm-widget-title">Service Schedule</span>
-        <button class="cc-widget-link" data-portal-nav="service-schedule">Manage →</button>
-      </div>
-      ${body}
-    </div>`;
-}
-
 async function renderPM(container, ctx) {
   const M   = PortalModules;
   const { activeCommunity, isMultiCommunityUser } = ctx;
   const I   = M.ICONS;
 
-  const [tasks, schedules, mapLayers] = await Promise.all([
+  const [tasks, mapLayers] = await Promise.all([
     _fetchTasks(activeCommunity.id),
-    _fetchServiceSchedules(activeCommunity.id),
     _fetchMapLayers(activeCommunity.id),
   ]);
 
@@ -1127,7 +920,6 @@ async function renderPM(container, ctx) {
   const upcomingSorted = upcoming.slice().sort(function(a, b) {
     return new Date(a.dueDate || '9999') - new Date(b.dueDate || '9999');
   }).slice(0, 5);
-  const nextSvcLabel   = _nextServiceLabel(schedules) || '—';
 
   container.innerHTML = `
     <div class="pm-role">
@@ -1137,18 +929,14 @@ async function renderPM(container, ctx) {
       { icon: I.inbox(), label: 'Open Requests',       value: openReqs.length,      color: 'var(--amber)' },
       { icon: I.alert(), label: 'Overdue Tasks',        value: overdue.length,       color: 'var(--red)' },
       { icon: I.done(),  label: 'Completions This Wk', value: completionsWk.length, color: 'var(--green)' },
-      { icon: I.calendar(), label: 'Next Service', value: nextSvcLabel, color: 'var(--teal)' },
     ])}
 
-    <!-- Row 1: Requests breakdown + Service schedule + Map layers -->
+    <!-- Row 1: Requests breakdown + Map layers -->
     <div class="dash-grid" style="margin-top:16px">
-      <div class="dash-col-4" id="dash-pm-reqs-breakdown">
+      <div class="dash-col-6" id="dash-pm-reqs-breakdown">
         ${_renderRequestsBreakdown(hoaReqs)}
       </div>
-      <div class="dash-col-4" id="dash-pm-schedule">
-        ${_renderPMServiceSchedule(schedules)}
-      </div>
-      <div class="dash-col-4" id="dash-pm-layers">
+      <div class="dash-col-6" id="dash-pm-layers">
         ${_renderMapLayersPanel(mapLayers, activeCommunity.id)}
       </div>
     </div>
@@ -1200,7 +988,7 @@ async function renderPM(container, ctx) {
           return new Date(a.dueDate || '9999') - new Date(b.dueDate || '9999');
         }).slice(0, 5);
 
-        _updateStatsRow(container, [openR.length, od.length, compWk.length, nextSvcLabel]);
+        _updateStatsRow(container, [openR.length, od.length, compWk.length]);
         _patchListModule(container, '#dash-pm-completed-col', recentD, 'No completed tasks yet.');
         _patchListModule(container, '#dash-pm-upcoming-col', upSorted, 'No upcoming tasks scheduled.');
 

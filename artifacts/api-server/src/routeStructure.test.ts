@@ -232,7 +232,7 @@ describe("service schedule, notification and push route structure", () => {
       assert.deepEqual(registrations(source), expected);
       for (const path of expected) assert.equal(allRegistrations.filter(found => found === path).length, 1, path);
       assert.equal(main.split(`${module.register}(app);`).length - 1, 1);
-      const retiredCount = (source.match(/, requireAdmin, retired\(/g) ?? []).length;
+      const retiredCount = (source.match(/, require(?:Admin|Auth), retired\(/g) ?? []).length;
       const activeCount = expected.length - retiredCount;
       assert.equal((source.match(/route\(async /g) ?? []).length, activeCount);
       assert.equal((source.match(/^    try \{/gm) ?? []).length, activeCount);
@@ -294,7 +294,7 @@ describe("service schedule, notification and push route structure", () => {
     assert.match(push, /export const pushTokenLastReg = new Map/);
     const schedules = readFileSync(new URL("./routes/serviceSchedules.ts", import.meta.url), "utf8");
     assert.equal((schedules.match(/policy\.canViewServiceSchedules\(/g) ?? []).length, 3);
-    assert.equal((schedules.match(/policy\.canLogServiceVisit\(/g) ?? []).length, 1);
+    assert.equal((schedules.match(/policy\.canLogServiceVisit\(/g) ?? []).length, 0);
     assert.match(schedules, /policy\.actorFromUser\(req\.currentUser!\)/);
   });
 });

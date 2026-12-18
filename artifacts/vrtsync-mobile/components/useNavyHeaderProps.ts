@@ -3,14 +3,11 @@ import { useOffline } from '@/client/contexts/OfflineContext';
 
 export function useNavyHeaderProps() {
   const { activeCommunity, communities, setActiveCommunity } = useCommunity();
-  const { isOnline, pendingCompletions, pendingServiceVisits } = useOffline();
+  const { isOnline, pendingCompletions } = useOffline();
 
-  const queuedCount = pendingCompletions.filter(c => c.state === 'queued').length
-    + (pendingServiceVisits ? pendingServiceVisits.filter((v: any) => v.state === 'queued').length : 0);
-  const failedCount = pendingCompletions.filter(c => c.state === 'failed').length
-    + (pendingServiceVisits ? pendingServiceVisits.filter((v: any) => v.state === 'failed').length : 0);
-  const syncingCount = pendingCompletions.filter(c => c.state === 'syncing').length
-    + (pendingServiceVisits ? pendingServiceVisits.filter((v: any) => v.state === 'syncing').length : 0);
+  const queuedCount = pendingCompletions.filter(c => c.state === 'queued').length;
+  const failedCount = pendingCompletions.filter(c => c.state === 'failed').length;
+  const syncingCount = pendingCompletions.filter(c => c.state === 'syncing').length;
 
   let syncLabel = 'Synced';
   if (failedCount > 0) syncLabel = `Error (${failedCount})`;

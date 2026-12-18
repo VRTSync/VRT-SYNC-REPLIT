@@ -75,7 +75,6 @@ export function hasFixedTaskCompany(actor: Actor): boolean { return actor.role =
 export function canSetCompletedStatus(actor: Actor): boolean { return actor.role === "admin"; }
 export function canEditHoaTaskPriority(actor: Actor): boolean { return actor.role !== "contractor"; }
 export function canAcknowledgeHoaTask(actor: Actor): boolean { return ["contractor", "contractor_manager", "admin"].includes(actor.role); }
-export function canCompleteOutsideTaskWindow(actor: Actor): boolean { return actor.role === "admin"; }
 export function canAssignTaskTo(actor: Actor, assignee: { companyId: string | null }): boolean {
   return !hasFixedTaskCompany(actor) || assignee.companyId === actor.companyId;
 }

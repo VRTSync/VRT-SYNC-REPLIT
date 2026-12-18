@@ -8,6 +8,7 @@ import { ObjectStorageService, ObjectNotFoundError, ObjectForbiddenError, parseU
 import { buildCommunityAclPolicy } from "../objectAcl";
 import { upload } from "./upload";
 import { route } from "./handler";
+import { isRetiredContractTask } from "../retiredContractTasks";
 
 export function registerTaskRoutes(app: Express): void {
   app.get("/api/tasks/page-data", requireAuth, route(async (req: Request, res: Response) => {
@@ -252,6 +253,9 @@ export function registerTaskRoutes(app: Express): void {
       const actor = policy.actorFrom(req);
       const editLevel = await policy.taskEditLevel(actor, task);
       policy.assertCan(!!editLevel, "You cannot edit this task");
+      if (isRetiredContractTask(task)) {
+        return void res.status(410).json({ error: "This contract service moved to the Schedule.", retired: true });
+      }
       const isManager = editLevel === "manager" || editLevel === "manager_fixed_company";
       const { version, ...input } = req.body;
       if (typeof version !== "number") {
@@ -367,6 +371,9 @@ export function registerTaskRoutes(app: Express): void {
       const completingUser = await storage.getUserById(req.session.userId!);
       const actor = policy.actorFrom(req);
       policy.assertCan(await policy.canCompleteTask(actor, existingTask), "Only the assigned contractor can complete this task");
+      if (isRetiredContractTask(existingTask)) {
+        return void res.status(410).json({ error: "This contract service moved to the Schedule.", retired: true });
+      }
 
       if (existingTask.origin === "HOA" && existingTask.status !== "acknowledged" && existingTask.status !== "in_progress") {
         return void res.status(400).json({ error: "HOA requests must be acknowledged or in progress before completing" });
@@ -383,24 +390,6 @@ export function registerTaskRoutes(app: Express): void {
           code: "VERSION_CONFLICT",
           latestTask: storage.toTaskView(existingTask, completingUser!),
         });
-      }
-
-      if (!policy.canCompleteOutsideTaskWindow(actor) && existingTask.windowStart && existingTask.windowEnd) {
-        const now = new Date();
-        const todayStr = now.toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
-        const today = new Date(todayStr + 'T00:00:00');
-        const wsVal = typeof existingTask.windowStart === 'object' ? (existingTask.windowStart as Date).toISOString().split('T')[0] : String(existingTask.windowStart).split('T')[0];
-        const weVal = typeof existingTask.windowEnd === 'object' ? (existingTask.windowEnd as Date).toISOString().split('T')[0] : String(existingTask.windowEnd).split('T')[0];
-        const startDate = new Date(wsVal + 'T00:00:00');
-        const endDate = new Date(weVal + 'T00:00:00');
-        if (today < startDate || today > endDate) {
-          return void res.status(400).json({
-            error: "This task can only be completed within its execution window.",
-            code: "OUTSIDE_EXECUTION_WINDOW",
-            windowStart: existingTask.windowStart,
-            windowEnd: existingTask.windowEnd,
-          });
-        }
       }
 
       const result = await storage.completeTaskAtomically(req.params.id as string, parsed.data.version, {
@@ -440,6 +429,9 @@ export function registerTaskRoutes(app: Express): void {
       const allowed = !!accessTask && await policy.canReadTask(policy.actorFrom(req), accessTask);
       if (!allowed) {
         return void res.status(403).json({ error: "You do not have access to this task" });
+      }
+      if (isRetiredContractTask(accessTask)) {
+        return void res.status(410).json({ error: "This contract service moved to the Schedule.", retired: true });
       }
       const { taskCompletionId, uploadURL, idempotencyKey } = req.body;
       if (taskCompletionId) {

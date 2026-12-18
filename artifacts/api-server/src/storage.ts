@@ -5,6 +5,7 @@ import { db, pool } from "./db";
 import { actorFromUser, canReadTask, canHoldContract } from "./policy";
 import { isContractorSide } from "./auth";
 import { getAssetTypeCache } from "./assetTypeCache";
+import { notRetiredContractTask, isRetiredContractTask } from "./retiredContractTasks";
 import {
   users, communities, communityMembers, tasks, taskCompletions, attachments, pushTokens,
   assets, assetProperties, taskLinks, mapLayers, offlinePacks, taskTemplates, templateRuns,
@@ -246,18 +247,18 @@ export async function completeTaskAtomically(
   });
 }
 
-export async function getTaskById(id: string): Promise<Task | undefined> {
+export async function getTaskById(id: string): Promise<(Task & { retired: boolean }) | undefined> {
   const [task] = await db.select().from(tasks).where(eq(tasks.id, id));
-  return task;
+  return task ? { ...task, retired: isRetiredContractTask(task) } : undefined;
 }
 
 export async function getAllTasks(): Promise<Task[]> {
-  return db.select().from(tasks).orderBy(desc(tasks.createdAt));
+  return db.select().from(tasks).where(notRetiredContractTask).orderBy(desc(tasks.createdAt));
 }
 
 export async function getTasksByCommunity(communityId: string): Promise<Task[]> {
   return db.select().from(tasks)
-    .where(eq(tasks.communityId, communityId))
+    .where(and(eq(tasks.communityId, communityId), notRetiredContractTask))
     .orderBy(desc(tasks.createdAt));
 }
 
@@ -279,6 +280,7 @@ export async function enrichTasksWithAssigneeName(taskList: Task[]): Promise<(Ta
 export async function getTasksDueInRange(from: Date, to: Date): Promise<Task[]> {
   return db.select().from(tasks)
     .where(and(
+      notRetiredContractTask,
       gte(tasks.dueDate, from),
       lt(tasks.dueDate, to),
       ne(tasks.status, 'completed'),
@@ -311,6 +313,7 @@ export async function getTasksForUser(userId: string, communityId?: string): Pro
   const user = await getUserById(userId);
   if (user?.role === "contractor_manager") {
     return db.select().from(tasks).where(and(
+      notRetiredContractTask,
       await contractorTaskScope(userId),
       communityId ? eq(tasks.communityId, communityId) : undefined,
     )).orderBy(desc(tasks.createdAt));
@@ -321,6 +324,7 @@ export async function getTasksForUser(userId: string, communityId?: string): Pro
   if (communityId) {
     return db.select().from(tasks)
       .where(and(
+        notRetiredContractTask,
         eq(tasks.communityId, communityId),
         eq(tasks.assignedTo, userId),
         membership
@@ -328,7 +332,7 @@ export async function getTasksForUser(userId: string, communityId?: string): Pro
       .orderBy(desc(tasks.createdAt));
   }
   return db.select().from(tasks)
-    .where(and(eq(tasks.assignedTo, userId),
+    .where(and(notRetiredContractTask, eq(tasks.assignedTo, userId),
       membership))
     .orderBy(desc(tasks.createdAt));
 }
@@ -511,7 +515,7 @@ export async function pruneInvalidToken(token: string): Promise<void> {
 
 export async function getCompletedTasksWithDetails(communityId: string) {
   const completedTasks = await db.select().from(tasks)
-    .where(and(eq(tasks.communityId, communityId), eq(tasks.status, 'completed')))
+    .where(and(eq(tasks.communityId, communityId), eq(tasks.status, 'completed'), notRetiredContractTask))
     .orderBy(desc(tasks.updatedAt));
 
   const result = await Promise.all(
@@ -978,7 +982,7 @@ export async function getCommunityCardSummaries(): Promise<Record<string, {
       communityId: assets.communityId,
       count: sql<number>`count(*) filter (where ${assets.isArchived} = false)`.mapWith(Number),
     }).from(assets).groupBy(assets.communityId),
-    db.select({ communityId: tasks.communityId, count: count() }).from(tasks).groupBy(tasks.communityId),
+    db.select({ communityId: tasks.communityId, count: count() }).from(tasks).where(notRetiredContractTask).groupBy(tasks.communityId),
     db.select({ communityId: mapLayers.communityId, count: count() }).from(mapLayers).groupBy(mapLayers.communityId),
   ]);
   const assetCounts = new Map(assetRows.map(row => [row.communityId, row.count]));
@@ -1007,12 +1011,14 @@ export async function getAdminSummary(communityId?: string) {
   db.select({ count: count() }).from(assets).where(
     assetCommunityFilter ? and(assetCommunityFilter, eq(assets.isArchived, true)) : eq(assets.isArchived, true)
   ),
-  db.select({ count: count() }).from(tasks).where(taskCommunityFilter),
   db.select({ count: count() }).from(tasks).where(
-    taskCommunityFilter ? and(taskCommunityFilter, eq(tasks.status, 'pending')) : eq(tasks.status, 'pending')
+    taskCommunityFilter ? and(taskCommunityFilter, notRetiredContractTask) : notRetiredContractTask
   ),
   db.select({ count: count() }).from(tasks).where(
-    taskCommunityFilter ? and(taskCommunityFilter, eq(tasks.status, 'completed')) : eq(tasks.status, 'completed')
+    taskCommunityFilter ? and(taskCommunityFilter, notRetiredContractTask, eq(tasks.status, 'pending')) : and(notRetiredContractTask, eq(tasks.status, 'pending'))
+  ),
+  db.select({ count: count() }).from(tasks).where(
+    taskCommunityFilter ? and(taskCommunityFilter, notRetiredContractTask, eq(tasks.status, 'completed')) : and(notRetiredContractTask, eq(tasks.status, 'completed'))
   ),
   db.select({ count: count() }).from(mapLayers).where(layerCommunityFilter),
   ]);
@@ -1932,7 +1938,7 @@ export async function generateSearchIndex(communityId: string, userId?: string, 
     };
   });
 
-  const taskConditions: any[] = [eq(tasks.communityId, communityId)];
+  const taskConditions: any[] = [eq(tasks.communityId, communityId), notRetiredContractTask];
   if (!isAdmin && userId) {
     taskConditions.push(await contractorTaskScope(userId));
   }
@@ -2109,8 +2115,8 @@ export async function getDashboardData(userId: string, communityId: string, isAd
   weekEnd.setDate(weekEnd.getDate() + 7);
 
   const baseConditions = isAdmin
-    ? [eq(tasks.communityId, communityId), ne(tasks.status, "completed")]
-    : [eq(tasks.communityId, communityId), await contractorTaskScope(userId), ne(tasks.status, "completed")];
+    ? [eq(tasks.communityId, communityId), notRetiredContractTask, ne(tasks.status, "completed")]
+    : [eq(tasks.communityId, communityId), notRetiredContractTask, await contractorTaskScope(userId), ne(tasks.status, "completed")];
 
   const dueTodayTasks = await db.select().from(tasks)
     .where(and(
@@ -2143,6 +2149,7 @@ export async function getDashboardData(userId: string, communityId: string, isAd
     .innerJoin(tasks, eq(taskCompletions.taskId, tasks.id))
     .where(and(
       eq(tasks.communityId, communityId),
+      notRetiredContractTask,
       ne(tasks.status, "completed"),
       isNotNull(taskCompletions.followUpNeeded),
       ne(taskCompletions.followUpNeeded, ''),
@@ -2175,6 +2182,7 @@ export async function getDashboardData(userId: string, communityId: string, isAd
   }).from(tasks)
     .where(and(
       eq(tasks.communityId, communityId),
+      notRetiredContractTask,
       eq(tasks.origin, "HOA"),
       inArray(tasks.status, ["submitted", "acknowledged"]),
       ...(isAdmin ? [] : [await contractorTaskScope(userId)]),
@@ -2197,6 +2205,7 @@ export async function getDashboardData(userId: string, communityId: string, isAd
   }).from(tasks)
     .where(and(
       eq(tasks.communityId, communityId),
+      notRetiredContractTask,
       eq(tasks.origin, "HOA"),
       inArray(tasks.status, ["submitted", "acknowledged"]),
       ...(isAdmin ? [] : [await contractorTaskScope(userId)]),
@@ -2213,35 +2222,6 @@ export async function getDashboardData(userId: string, communityId: string, isAd
     }
   }
 
-  const todayDateStr = todayStart.toISOString().split("T")[0];
-  const inWindowTasks = await db.select().from(tasks)
-    .where(and(
-      eq(tasks.communityId, communityId),
-      ne(tasks.status, "completed"),
-      isNotNull(tasks.windowStart),
-      isNotNull(tasks.windowEnd),
-      // @ts-ignore – drizzle PgDate accepts Date at runtime despite string-mode TS types
-      lte(tasks.windowStart, new Date(todayDateStr + "T23:59:59.999Z")),
-      // @ts-ignore
-      gte(tasks.windowEnd, new Date(todayDateStr + "T00:00:00.000Z")),
-      ...(isAdmin ? [] : [await contractorTaskScope(userId)]),
-    ))
-    .orderBy(asc(tasks.windowEnd), asc(tasks.priority))
-    .limit(20);
-
-  const comingUpTasks = await db.select().from(tasks)
-    .where(and(
-      eq(tasks.communityId, communityId),
-      ne(tasks.status, "completed"),
-      isNotNull(tasks.windowStart),
-      isNotNull(tasks.windowEnd),
-      // @ts-ignore
-      gt(tasks.windowStart, new Date(todayDateStr + "T23:59:59.999Z")),
-      ...(isAdmin ? [] : [await contractorTaskScope(userId)]),
-    ))
-    .orderBy(asc(tasks.windowStart))
-    .limit(3);
-
   return {
     dueTodayTasks,
     upcomingTasks,
@@ -2250,8 +2230,8 @@ export async function getDashboardData(userId: string, communityId: string, isAd
     normalRequestCount,
     newRequestCount,
     acknowledgedRequestCount,
-    inWindowTasks,
-    comingUpTasks,
+    inWindowTasks: [] as Task[],
+    comingUpTasks: [] as Task[],
     followUpTasks: followUpResults.map(r => ({
       id: r.id,
       taskId: r.taskId,
@@ -2361,6 +2341,7 @@ export type DashboardViewModel = {
 async function buildRecentCompletions(communityId: string, limit = 8, assignedTo?: string): Promise<RecentCompletionSummary[]> {
   const conditions = [
     eq(tasks.communityId, communityId),
+    notRetiredContractTask,
     eq(tasks.status, "completed" as const),
     ...(assignedTo ? [await contractorTaskScope(assignedTo)] : []),
   ] as const;
@@ -2424,15 +2405,15 @@ export async function getDashboardDataForRole(
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const todayEnd = new Date(todayStart);
   todayEnd.setDate(todayEnd.getDate() + 1);
-  const todayDateStr = todayStart.toISOString().split("T")[0];
 
   const viewModel: DashboardViewModel = { role, communityId };
 
   if (isContractorSide(role)) {
-    const [assignedActiveTasks, overdueTasks, requestsNeedingAcknowledgment, followUpResults, inWindowTasks, comingUpTasks] = await Promise.all([
+    const [assignedActiveTasks, overdueTasks, requestsNeedingAcknowledgment, followUpResults] = await Promise.all([
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           await contractorTaskScope(userId),
           ne(tasks.status, "completed"),
         ))
@@ -2441,6 +2422,7 @@ export async function getDashboardDataForRole(
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           await contractorTaskScope(userId),
           ne(tasks.status, "completed"),
           lt(tasks.dueDate, todayStart),
@@ -2450,6 +2432,7 @@ export async function getDashboardDataForRole(
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           await contractorTaskScope(userId),
           eq(tasks.origin, "HOA"),
           eq(tasks.status, "submitted"),
@@ -2467,37 +2450,13 @@ export async function getDashboardDataForRole(
         .innerJoin(tasks, eq(taskCompletions.taskId, tasks.id))
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           await contractorTaskScope(userId),
           ne(tasks.status, "completed"),
           isNotNull(taskCompletions.followUpNeeded),
           ne(taskCompletions.followUpNeeded, ''),
         ))
         .orderBy(desc(taskCompletions.completedAt))
-        .limit(5),
-      db.select().from(tasks)
-        .where(and(
-          eq(tasks.communityId, communityId),
-          await contractorTaskScope(userId),
-          ne(tasks.status, "completed"),
-          isNotNull(tasks.windowStart),
-          isNotNull(tasks.windowEnd),
-          // @ts-ignore – drizzle PgDate accepts Date at runtime despite string-mode TS types
-          lte(tasks.windowStart, new Date(todayDateStr + "T23:59:59.999Z")),
-          // @ts-ignore
-          gte(tasks.windowEnd, new Date(todayDateStr + "T00:00:00.000Z")),
-        ))
-        .orderBy(asc(tasks.windowEnd), asc(tasks.priority))
-        .limit(20),
-      db.select().from(tasks)
-        .where(and(
-          eq(tasks.communityId, communityId),
-          await contractorTaskScope(userId),
-          ne(tasks.status, "completed"),
-          isNotNull(tasks.windowStart),
-          // @ts-ignore
-          gt(tasks.windowStart, new Date(todayDateStr + "T23:59:59.999Z")),
-        ))
-        .orderBy(asc(tasks.windowStart))
         .limit(5),
     ]);
 
@@ -2522,26 +2481,19 @@ export async function getDashboardDataForRole(
         followUpNeeded: r.followUpNeeded,
         completedAt: r.completedAt,
       })),
-      inWindowTasks: inWindowTasks.map(toSummary),
-      comingUpTasks: comingUpTasks.map(toSummary),
+      inWindowTasks: [],
+      comingUpTasks: [],
     };
 
   } else if (role === "hoa_admin") {
-    const [upcomingWorkWindows, hoaStatusCounts, mapLayerRows, mowingScheduleRows, recentCompletedCount] = await Promise.all([
-      db.select().from(tasks)
-        .where(and(
-          eq(tasks.communityId, communityId),
-          ne(tasks.status, "completed"),
-          isNotNull(tasks.windowStart),
-        ))
-        .orderBy(asc(tasks.windowStart), asc(tasks.dueDate))
-        .limit(10),
+    const [hoaStatusCounts, mapLayerRows, recentCompletedCount] = await Promise.all([
       db.select({
         status: tasks.status,
         cnt: sql<number>`count(*)::int`,
       }).from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           eq(tasks.origin, "HOA"),
           inArray(tasks.status, ["submitted", "acknowledged", "in_progress"]),
         ))
@@ -2555,14 +2507,10 @@ export async function getDashboardDataForRole(
           eq(mapLayers.communityId, communityId),
           eq(mapLayers.isEnabled, true),
         )),
-      db.select().from(serviceSchedules)
-        .where(and(
-          eq(serviceSchedules.communityId, communityId),
-          eq(serviceSchedules.isActive, true),
-        )),
       db.select({ cnt: sql<number>`count(*)::int` }).from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           eq(tasks.status, "completed"),
         )),
     ]);
@@ -2579,12 +2527,6 @@ export async function getDashboardDataForRole(
 
     const recentCompletions = await buildRecentCompletions(communityId, 8);
 
-    const toSummary = (t: typeof tasks.$inferSelect): TaskSummary => ({
-      id: t.id, title: t.title, status: t.status, priority: t.priority,
-      dueDate: t.dueDate, windowStart: t.windowStart, windowEnd: t.windowEnd,
-      origin: t.origin, assignedTo: t.assignedTo, communityId: t.communityId,
-    });
-
     viewModel.hoaRequests = {
       byLifecycleStatus: {
         submittedCount,
@@ -2593,32 +2535,20 @@ export async function getDashboardDataForRole(
         completedRecentCount,
       },
       recentCommunityCompletions: recentCompletions,
-      upcomingWorkWindows: upcomingWorkWindows.map(toSummary),
+      upcomingWorkWindows: [],
       mapLayerAvailability: mapLayerRows,
-      mowingSchedules: mowingScheduleRows.map(s => ({
-        id: s.id,
-        serviceType: s.serviceType,
-        dayOfWeek: s.dayOfWeek,
-        seasonStart: s.seasonStart,
-        seasonEnd: s.seasonEnd,
-      })),
+      mowingSchedules: [],
     };
 
   } else if (role === "hoa_member") {
-    const [upcomingCommunityWork, mowingScheduleRows] = await Promise.all([
-      db.select().from(tasks)
-        .where(and(
-          eq(tasks.communityId, communityId),
-          ne(tasks.status, "completed"),
-        ))
-        .orderBy(asc(tasks.windowStart), asc(tasks.dueDate))
-        .limit(10),
-      db.select().from(serviceSchedules)
-        .where(and(
-          eq(serviceSchedules.communityId, communityId),
-          eq(serviceSchedules.isActive, true),
-        )),
-    ]);
+    const upcomingCommunityWork = await db.select().from(tasks)
+      .where(and(
+        eq(tasks.communityId, communityId),
+        notRetiredContractTask,
+        ne(tasks.status, "completed"),
+      ))
+      .orderBy(asc(tasks.dueDate))
+      .limit(10);
 
     const recentCompletions = await buildRecentCompletions(communityId, 8);
 
@@ -2630,6 +2560,7 @@ export async function getDashboardDataForRole(
         .from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           eq(tasks.origin, "HOA"),
           inArray(tasks.status, ["submitted", "acknowledged"]),
         ))
@@ -2644,6 +2575,7 @@ export async function getDashboardDataForRole(
         .from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           eq(tasks.origin, "HOA"),
           inArray(tasks.status, ["submitted", "acknowledged"]),
         ))
@@ -2663,13 +2595,7 @@ export async function getDashboardDataForRole(
     viewModel.communityActivity = {
       recentCompletions,
       upcomingCommunityWork: upcomingCommunityWork.map(toSummary),
-      serviceSchedules: mowingScheduleRows.map(s => ({
-        id: s.id,
-        serviceType: s.serviceType,
-        dayOfWeek: s.dayOfWeek,
-        seasonStart: s.seasonStart,
-        seasonEnd: s.seasonEnd,
-      })),
+      serviceSchedules: [],
       requestsSummary: {
         submittedCount,
         acknowledgedCount,
@@ -2678,10 +2604,11 @@ export async function getDashboardDataForRole(
     };
 
   } else if (role === "property_manager" || role === "admin") {
-    const [openRequests, overdueItems, nextServiceWindows] = await Promise.all([
+    const [openRequests, overdueItems] = await Promise.all([
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           ne(tasks.status, "completed"),
           eq(tasks.origin, "HOA"),
           inArray(tasks.status, ["submitted", "acknowledged"]),
@@ -2691,21 +2618,12 @@ export async function getDashboardDataForRole(
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           ne(tasks.status, "completed"),
           lt(tasks.dueDate, todayStart),
         ))
         .orderBy(asc(tasks.dueDate))
         .limit(10),
-      db.select().from(tasks)
-        .where(and(
-          eq(tasks.communityId, communityId),
-          ne(tasks.status, "completed"),
-          isNotNull(tasks.windowStart),
-          // @ts-ignore – drizzle PgDate accepts Date at runtime despite string-mode TS types
-          gt(tasks.windowStart, new Date(todayDateStr + "T23:59:59.999Z")),
-        ))
-        .orderBy(asc(tasks.windowStart))
-        .limit(5),
     ]);
 
     const recentCompletions = await buildRecentCompletions(communityId, 10);
@@ -2720,7 +2638,7 @@ export async function getDashboardDataForRole(
       openRequests: openRequests.map(toSummary),
       overdueItems: overdueItems.map(toSummary),
       recentCompletions,
-      nextScheduledServiceWindows: nextServiceWindows.map(toSummary),
+      nextScheduledServiceWindows: [],
     };
   }
 
@@ -2791,10 +2709,11 @@ export async function getTaskPageDataForRole(
       };
     }
 
-    const [activeTasks, overdueTasks, pendingAcknowledgment, upcomingScheduled] = await Promise.all([
+    const [activeTasks, overdueTasks, pendingAcknowledgment] = await Promise.all([
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           await contractorTaskScope(userId),
           ne(tasks.status, "completed"),
         ))
@@ -2803,6 +2722,7 @@ export async function getTaskPageDataForRole(
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           await contractorTaskScope(userId),
           ne(tasks.status, "completed"),
           lt(tasks.dueDate, todayStart),
@@ -2812,23 +2732,13 @@ export async function getTaskPageDataForRole(
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           await contractorTaskScope(userId),
           eq(tasks.origin, "HOA"),
           eq(tasks.status, "submitted"),
         ))
         .orderBy(desc(tasks.createdAt))
         .limit(20),
-      db.select().from(tasks)
-        .where(and(
-          eq(tasks.communityId, communityId),
-          await contractorTaskScope(userId),
-          ne(tasks.status, "completed"),
-          isNotNull(tasks.windowStart),
-          // @ts-ignore – drizzle PgDate accepts Date at runtime despite string-mode TS types
-          gt(tasks.windowStart, now),
-        ))
-        .orderBy(asc(tasks.windowStart))
-        .limit(10),
     ]);
 
     const recentCompletions = await buildTaskPageCompletions(communityId, 10, userId);
@@ -2839,7 +2749,7 @@ export async function getTaskPageDataForRole(
       activeTasks: activeTasks.map(toTaskPageItem),
       overdueTasks: overdueTasks.map(toTaskPageItem),
       pendingAcknowledgment: pendingAcknowledgment.map(toTaskPageItem),
-      upcomingScheduled: upcomingScheduled.map(toTaskPageItem),
+      upcomingScheduled: [],
       recentCompletions,
     };
   }
@@ -2856,13 +2766,14 @@ export async function getTaskPageDataForRole(
       };
     }
 
-    const [statusCounts, topRequests, upcomingCommunityWork, contractorAssignments, completedRecentCountRows] = await Promise.all([
+    const [statusCounts, topRequests, contractorAssignments, completedRecentCountRows] = await Promise.all([
       db.select({
         status: tasks.status,
         cnt: sql<number>`count(*)::int`,
       }).from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           eq(tasks.origin, "HOA"),
           inArray(tasks.status, ["submitted", "acknowledged", "in_progress"]),
         ))
@@ -2876,6 +2787,7 @@ export async function getTaskPageDataForRole(
       }).from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           eq(tasks.origin, "HOA"),
           inArray(tasks.status, ["submitted", "acknowledged", "in_progress"]),
         ))
@@ -2884,14 +2796,7 @@ export async function getTaskPageDataForRole(
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
-          ne(tasks.status, "completed"),
-          isNotNull(tasks.windowStart),
-        ))
-        .orderBy(asc(tasks.windowStart), asc(tasks.dueDate))
-        .limit(20),
-      db.select().from(tasks)
-        .where(and(
-          eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           ne(tasks.status, "completed"),
           isNotNull(tasks.assignedTo),
         ))
@@ -2900,6 +2805,7 @@ export async function getTaskPageDataForRole(
       db.select({ cnt: sql<number>`count(*)::int` }).from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           eq(tasks.status, "completed"),
         )),
     ]);
@@ -2919,7 +2825,7 @@ export async function getTaskPageDataForRole(
       role: "hoa_admin",
       meta,
       requestsByStatus: { submittedCount, acknowledgedCount, inProgressCount, completedRecentCount, topRequests },
-      upcomingCommunityWork: upcomingCommunityWork.map(toTaskPageItem),
+      upcomingCommunityWork: [],
       completedCommunityWork,
       contractorAssignments: contractorAssignments.map(toTaskPageItem),
     };
@@ -2940,10 +2846,11 @@ export async function getTaskPageDataForRole(
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           ne(tasks.status, "completed"),
           inArray(tasks.status, ["pending", "in_progress", "acknowledged"]),
         ))
-        .orderBy(asc(tasks.windowStart), asc(tasks.dueDate))
+        .orderBy(asc(tasks.dueDate))
         .limit(20),
       db.select({
         id: tasks.id,
@@ -2954,6 +2861,7 @@ export async function getTaskPageDataForRole(
       }).from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           eq(tasks.createdBy, userId),
           eq(tasks.origin, "HOA"),
         ))
@@ -2988,6 +2896,7 @@ export async function getTaskPageDataForRole(
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           eq(tasks.origin, "HOA"),
           inArray(tasks.status, ["submitted", "acknowledged"]),
         ))
@@ -2996,6 +2905,7 @@ export async function getTaskPageDataForRole(
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           ne(tasks.status, "completed"),
           lt(tasks.dueDate, todayStart),
         ))
@@ -3004,6 +2914,7 @@ export async function getTaskPageDataForRole(
       db.select().from(tasks)
         .where(and(
           eq(tasks.communityId, communityId),
+          notRetiredContractTask,
           eq(tasks.status, "in_progress"),
         ))
         .orderBy(asc(tasks.dueDate))
@@ -3135,6 +3046,7 @@ export async function searchAll(
   if (searchTasks) {
     const taskConditions = [
       inArray(tasks.communityId, communityIds),
+      notRetiredContractTask,
       or(
         ilike(tasks.title, pattern),
         ilike(tasks.description, pattern),
@@ -3604,14 +3516,16 @@ export async function getHoaDashboardData(communityId: string) {
   const upcomingTasks = await db.select().from(tasks)
     .where(and(
       eq(tasks.communityId, communityId),
+      notRetiredContractTask,
       ne(tasks.status, "completed"),
     ))
-    .orderBy(asc(tasks.windowStart), asc(tasks.dueDate))
+    .orderBy(asc(tasks.dueDate))
     .limit(10);
 
   const completedTaskRows = await db.select().from(tasks)
     .where(and(
       eq(tasks.communityId, communityId),
+      notRetiredContractTask,
       eq(tasks.status, "completed"),
     ))
     .orderBy(desc(tasks.updatedAt))
@@ -3672,6 +3586,7 @@ export async function getHoaDashboardData(communityId: string) {
   const hoaRequests = await db.select().from(tasks)
     .where(and(
       eq(tasks.communityId, communityId),
+      notRetiredContractTask,
       eq(tasks.origin, "HOA"),
       or(eq(tasks.status, "submitted"), eq(tasks.status, "acknowledged")),
     ))
@@ -3686,12 +3601,6 @@ export async function getHoaDashboardData(communityId: string) {
     status: r.status,
     createdAt: r.createdAt,
   }));
-
-  const mowingSchedules = await db.select().from(serviceSchedules)
-    .where(and(
-      eq(serviceSchedules.communityId, communityId),
-      eq(serviceSchedules.isActive, true),
-    ));
 
   return {
     community: community ? { id: community.id, name: community.name } : null,
@@ -3712,13 +3621,7 @@ export async function getHoaDashboardData(communityId: string) {
       acknowledgedCount,
       topRequests,
     },
-    mowingSchedules: mowingSchedules.map(s => ({
-      id: s.id,
-      serviceType: s.serviceType,
-      dayOfWeek: s.dayOfWeek,
-      seasonStart: s.seasonStart,
-      seasonEnd: s.seasonEnd,
-    })),
+    mowingSchedules: [],
   };
 }
 

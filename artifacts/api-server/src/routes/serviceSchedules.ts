@@ -1,11 +1,11 @@
 import type { Express, Request, Response } from "express";
-import { logServiceVisitSchema } from "@workspace/db";
 import { requireAuth, requireAdmin } from "../auth";
 import * as storage from "../storage";
 import * as policy from "../policy";
 import { route, retired } from "./handler";
 
 const RETIRED_SERVICE_SCHEDULES = "Mowing & Service Days setup has been retired. Use the Schedule instead.";
+const RETIRED_VISIT_LOGGING = "Visit logging is retired. Contract services are tracked on the Schedule.";
 
 export function registerServiceScheduleRoutes(app: Express): void {
   app.get("/api/communities/:communityId/service-schedules", requireAuth, route(async (req: Request, res: Response) => {
@@ -59,33 +59,5 @@ export function registerServiceScheduleRoutes(app: Express): void {
     }
   }));
 
-  app.post("/api/service-schedules/:scheduleId/log", requireAuth, route(async (req: Request, res: Response) => {
-    try {
-      const parsed = logServiceVisitSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return void res.status(400).json({ error: "Invalid data", details: parsed.error.flatten() });
-      }
-      const schedule = await storage.getServiceScheduleById(req.params.scheduleId as string);
-      if (!schedule) {
-        return void res.status(404).json({ error: "Service schedule not found" });
-      }
-      const user = req.currentUser!;
-      if (!(await policy.canLogServiceVisit(policy.actorFromUser(user), schedule.communityId))) {
-        return void res.status(403).json({ error: "You do not have access to this community" });
-      }
-      const visit = await storage.upsertServiceVisit({
-        scheduleId: schedule.id,
-        communityId: schedule.communityId,
-        serviceDate: parsed.data.serviceDate,
-        completedAt: parsed.data.completedAt ? new Date(parsed.data.completedAt) : new Date(),
-        completedBy: user.id,
-        employeeSignOffName: parsed.data.employeeSignOffName,
-        notes: parsed.data.notes ?? null,
-      });
-      res.status(201).json(visit);
-    } catch (error) {
-      console.error("Log service visit error:", error);
-      res.status(500).json({ error: "Failed to log service visit" });
-    }
-  }));
+  app.post("/api/service-schedules/:scheduleId/log", requireAuth, retired(RETIRED_VISIT_LOGGING));
 }

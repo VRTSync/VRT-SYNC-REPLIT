@@ -118,38 +118,16 @@ describe("extracted service, notification and push handler compatibility", () =>
     });
   });
 
-  it("retains log validation, missing schedule and role-before-membership order, including PM and manager denial", async () => {
+  it("returns 410 retired for visit logging without calling storage", async () => {
     await withHandlers({}, async (request, calls) => {
-      assert.equal((await request("contractor_manager", "/api/service-schedules/missing/log", "POST", {})).status, 400);
+      const expected = {
+        status: 410,
+        body: { error: "Visit logging is retired. Contract services are tracked on the Schedule.", retired: true },
+      };
+      for (const role of roles) {
+        assert.deepEqual(await request(role, "/api/service-schedules/member/log", "POST", visit), expected);
+      }
       assert.deepEqual(calls, []);
-      assert.deepEqual(await request("contractor_manager", "/api/service-schedules/missing/log", "POST", visit),
-        { status: 404, body: { error: "Service schedule not found" } });
-      assert.deepEqual(calls, [["schedule", "missing"]]);
-      for (const role of roles.filter(role => role !== "admin" && role !== "contractor")) {
-        calls.length = 0;
-        assert.deepEqual(await request(role, "/api/service-schedules/member/log", "POST", visit), denial);
-        assert.deepEqual(calls, [["schedule", "member"]]);
-      }
-      calls.length = 0;
-      assert.deepEqual(await request("contractor", "/api/service-schedules/outside/log", "POST", visit), denial);
-      assert.deepEqual(calls, [["schedule", "outside"], ["member", "contractor", "outside"]]);
-      for (const [role, community] of [["admin", "outside"], ["contractor", "member"]]) {
-        const response = await request(role, `/api/service-schedules/${community}/log`, "POST", {
-          ...visit, completedBy: "forged", communityId: "forged", scheduleId: "forged", status: "skipped", skipReason: "legacy", extra: true,
-        });
-        assert.deepEqual(response, { status: 201, body: {
-          id: "visit", scheduleId: community, communityId: community, completedBy: role, ...visit,
-        } });
-      }
-      assert.deepEqual((calls as any[][]).filter(([name]) => name === "log"), [
-        ["log", { scheduleId: "outside", communityId: "outside", completedBy: "admin", ...visit, completedAt: new Date(visit.completedAt) }],
-        ["log", { scheduleId: "member", communityId: "member", completedBy: "contractor", ...visit, completedAt: new Date(visit.completedAt) }],
-      ]);
-      const response = await request("contractor", "/api/service-schedules/member/log", "POST", { serviceDate: "legacy" });
-      assert.equal(response.status, 201);
-      assert.equal(response.body.employeeSignOffName, "");
-      assert.equal(response.body.notes, null);
-      assert.ok(Number.isFinite(Date.parse(response.body.completedAt)));
     });
   });
 
@@ -259,7 +237,7 @@ describe("extracted service, notification and push handler compatibility", () =>
     });
   });
 
-  it("retains every one of the 13 active route-specific 500 bodies", async () => {
+  it("retains every one of the 12 active route-specific 500 bodies", async () => {
     const fail = async () => { throw Error("Expected isolated I/O failure"); };
     await withHandlers(Object.fromEntries([
       "getServiceSchedulesByCommunity", "getServiceScheduleById", "getServiceVisitsByCommunity",
@@ -271,7 +249,6 @@ describe("extracted service, notification and push handler compatibility", () =>
         ["GET", "/api/communities/member/service-schedules", undefined, "Failed to get service schedules"],
         ["GET", "/api/service-schedules/member/visits", undefined, "Failed to get service visits"],
         ["GET", "/api/communities/member/service-visits", undefined, "Failed to get service visits"],
-        ["POST", "/api/service-schedules/member/log", visit, "Failed to log service visit"],
         ["GET", "/api/notification-preferences", undefined, "Failed to fetch notification preferences"],
         ["PUT", "/api/notification-preferences", {}, "Failed to save notification preferences"],
         ["GET", "/api/notifications", undefined, "Failed to fetch notifications"],

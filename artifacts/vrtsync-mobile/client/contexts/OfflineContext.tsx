@@ -9,44 +9,11 @@ import { Directory as FSDirectory, File as FSFile, Paths as FSPaths } from 'expo
 
 const TASKS_CACHE_KEY = 'offline_tasks_cache';
 const PENDING_COMPLETIONS_KEY = 'offline_pending_completions';
-const SERVICE_SCHEDULES_CACHE_KEY = 'offline_service_schedules';
-const SERVICE_VISITS_CACHE_KEY = 'offline_service_visits';
-const PENDING_SERVICE_VISITS_KEY = 'offline_pending_service_visits';
+// Legacy SC4b keys removed on load:
+const LEGACY_SERVICE_SCHEDULES_CACHE_KEY = 'offline_service_schedules';
+const LEGACY_SERVICE_VISITS_CACHE_KEY = 'offline_service_visits';
+const LEGACY_PENDING_SERVICE_VISITS_KEY = 'offline_pending_service_visits';
 const PENDING_ASSET_NOTES_KEY = 'offline_pending_asset_notes';
-
-export type ServiceSchedule = {
-  id: string;
-  communityId: string;
-  serviceType: string;
-  dayOfWeek: number;
-  seasonStart: string | null;
-  seasonEnd: string | null;
-  notes: string | null;
-  isActive: boolean;
-};
-
-export type ServiceVisit = {
-  id: string;
-  scheduleId: string;
-  communityId: string;
-  serviceDate: string;
-  completedAt: string | null;
-  completedBy: string | null;
-  employeeSignOffName: string;
-  notes: string | null;
-};
-
-export type PendingServiceVisit = {
-  id: string;
-  scheduleId: string;
-  communityId: string;
-  serviceDate: string;
-  employeeSignOffName: string;
-  notes: string | null;
-  completedAt: string;
-  state: 'queued' | 'syncing' | 'synced' | 'failed';
-  lastError?: string;
-};
 
 export type PendingAssetNote = {
   id: string;
@@ -101,16 +68,6 @@ type OfflineContextType = {
   dismissCompletion: (completionId: string) => Promise<void>;
   getCompletionForTask: (taskId: string) => PendingCompletion | undefined;
   clearCache: () => Promise<void>;
-  cachedServiceSchedules: ServiceSchedule[];
-  cachedServiceVisits: ServiceVisit[];
-  pendingServiceVisits: PendingServiceVisit[];
-  cacheServiceSchedules: (communityId: string, schedules: ServiceSchedule[]) => Promise<void>;
-  cacheServiceVisits: (communityId: string, visits: ServiceVisit[]) => Promise<void>;
-  addPendingServiceVisit: (visit: Omit<PendingServiceVisit, 'state'>) => Promise<void>;
-  syncPendingServiceVisits: () => Promise<{ synced: number; failed: number }>;
-  retryServiceVisit: (visitId: string) => Promise<void>;
-  dismissServiceVisit: (visitId: string) => Promise<void>;
-  getPendingVisitForDate: (scheduleId: string, serviceDate: string) => PendingServiceVisit | undefined;
   pendingAssetNotes: PendingAssetNote[];
   addPendingAssetNote: (note: Omit<PendingAssetNote, 'state'>) => Promise<void>;
   syncPendingAssetNotes: () => Promise<{ synced: number; failed: number }>;
@@ -171,26 +128,17 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const [isOnline, setIsOnline] = useState(true);
   const [cachedTasks, setCachedTasks] = useState<any[]>([]);
   const [pendingCompletions, setPendingCompletions] = useState<PendingCompletion[]>([]);
-  const [cachedServiceSchedules, setCachedServiceSchedules] = useState<ServiceSchedule[]>([]);
-  const [cachedServiceVisits, setCachedServiceVisits] = useState<ServiceVisit[]>([]);
-  const [pendingServiceVisits, setPendingServiceVisits] = useState<PendingServiceVisit[]>([]);
   const [pendingAssetNotes, setPendingAssetNotes] = useState<PendingAssetNote[]>([]);
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const syncingRef = useRef(false);
-  const svcSyncingRef = useRef(false);
   const notesSyncingRef = useRef(false);
   const pendingRef = useRef(pendingCompletions);
-  const pendingSvcRef = useRef(pendingServiceVisits);
   const pendingNotesRef = useRef(pendingAssetNotes);
 
   useEffect(() => {
     pendingRef.current = pendingCompletions;
   }, [pendingCompletions]);
-
-  useEffect(() => {
-    pendingSvcRef.current = pendingServiceVisits;
-  }, [pendingServiceVisits]);
 
   useEffect(() => {
     pendingNotesRef.current = pendingAssetNotes;
@@ -229,10 +177,6 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       if (hasWork) {
         syncPendingCompletions();
       }
-      const hasSvcWork = pendingSvcRef.current.some(v => v.state === 'queued' || v.state === 'failed');
-      if (hasSvcWork) {
-        syncPendingServiceVisits();
-      }
       const hasNoteWork = pendingNotesRef.current.some(n => n.state === 'queued' || n.state === 'failed');
       if (hasNoteWork) {
         syncPendingAssetNotes();
@@ -242,13 +186,24 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
   const loadCachedData = async () => {
     try {
-      const [tasksJson, completionsJson, schedJson, visitsJson, pendingSvcJson, pendingNotesJson] = await Promise.all([
+      const [tasksJson, completionsJson, pendingSvcJson, pendingNotesJson] = await Promise.all([
         AsyncStorage.getItem(TASKS_CACHE_KEY),
         AsyncStorage.getItem(PENDING_COMPLETIONS_KEY),
-        AsyncStorage.getItem(SERVICE_SCHEDULES_CACHE_KEY),
-        AsyncStorage.getItem(SERVICE_VISITS_CACHE_KEY),
-        AsyncStorage.getItem(PENDING_SERVICE_VISITS_KEY),
+        AsyncStorage.getItem(LEGACY_PENDING_SERVICE_VISITS_KEY),
         AsyncStorage.getItem(PENDING_ASSET_NOTES_KEY),
+      ]);
+      if (pendingSvcJson) {
+        try {
+          const parsed = JSON.parse(pendingSvcJson);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            console.warn(`[OfflineContext] Dropping ${parsed.length} retired pending service visit(s); visit logging is retired.`);
+          }
+        } catch {}
+      }
+      await Promise.all([
+        AsyncStorage.removeItem(LEGACY_SERVICE_SCHEDULES_CACHE_KEY),
+        AsyncStorage.removeItem(LEGACY_SERVICE_VISITS_CACHE_KEY),
+        AsyncStorage.removeItem(LEGACY_PENDING_SERVICE_VISITS_KEY),
       ]);
       if (tasksJson) setCachedTasks(JSON.parse(tasksJson));
       if (completionsJson) {
@@ -258,16 +213,6 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         );
         setPendingCompletions(resetSyncing);
         pendingRef.current = resetSyncing;
-      }
-      if (schedJson) setCachedServiceSchedules(JSON.parse(schedJson));
-      if (visitsJson) setCachedServiceVisits(JSON.parse(visitsJson));
-      if (pendingSvcJson) {
-        const loaded = JSON.parse(pendingSvcJson);
-        const reset = loaded.map((v: PendingServiceVisit) =>
-          v.state === 'syncing' ? { ...v, state: 'queued' as const } : v
-        );
-        setPendingServiceVisits(reset);
-        pendingSvcRef.current = reset;
       }
       if (pendingNotesJson) {
         const loaded = JSON.parse(pendingNotesJson);
@@ -634,114 +579,6 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     return pendingRef.current.find(c => c.taskId === taskId && c.state !== 'synced');
   }, [pendingCompletions]);
 
-  const persistSvcQueue = async (list: PendingServiceVisit[]) => {
-    await AsyncStorage.setItem(PENDING_SERVICE_VISITS_KEY, JSON.stringify(list));
-  };
-
-  const cacheServiceSchedules = useCallback(async (communityId: string, schedules: ServiceSchedule[]) => {
-    try {
-      await AsyncStorage.setItem(SERVICE_SCHEDULES_CACHE_KEY, JSON.stringify(schedules));
-      setCachedServiceSchedules(schedules);
-    } catch (e) {
-      console.error('Failed to cache service schedules:', e);
-    }
-  }, []);
-
-  const cacheServiceVisits = useCallback(async (communityId: string, visits: ServiceVisit[]) => {
-    try {
-      await AsyncStorage.setItem(SERVICE_VISITS_CACHE_KEY, JSON.stringify(visits));
-      setCachedServiceVisits(visits);
-    } catch (e) {
-      console.error('Failed to cache service visits:', e);
-    }
-  }, []);
-
-  const addPendingServiceVisit = useCallback(async (input: Omit<PendingServiceVisit, 'state'>) => {
-    const visit: PendingServiceVisit = { ...input, state: 'queued' };
-    const updated = [...pendingSvcRef.current, visit];
-    await persistSvcQueue(updated);
-    setPendingServiceVisits(updated);
-    pendingSvcRef.current = updated;
-  }, []);
-
-  const syncPendingServiceVisits = useCallback(async () => {
-    if (svcSyncingRef.current) return { synced: 0, failed: 0 };
-
-    const currentQueue = [...pendingSvcRef.current];
-    const toSync = currentQueue.filter(v => v.state === 'queued' || v.state === 'failed');
-    if (toSync.length === 0) return { synced: 0, failed: 0 };
-
-    svcSyncingRef.current = true;
-    let synced = 0;
-    let failed = 0;
-    let updatedList = [...currentQueue];
-
-    for (let i = 0; i < updatedList.length; i++) {
-      const visit = updatedList[i];
-      if (visit.state !== 'queued' && visit.state !== 'failed') continue;
-
-      updatedList[i] = { ...visit, state: 'syncing', lastError: undefined };
-      setPendingServiceVisits([...updatedList]);
-      pendingSvcRef.current = [...updatedList];
-
-      try {
-        await apiRequest('POST', `/api/service-schedules/${visit.scheduleId}/log`, {
-          serviceDate: visit.serviceDate,
-          employeeSignOffName: visit.employeeSignOffName,
-          notes: visit.notes,
-          completedAt: visit.completedAt,
-        });
-        updatedList[i] = { ...updatedList[i], state: 'synced' };
-        synced++;
-      } catch (e: any) {
-        updatedList[i] = { ...updatedList[i], state: 'failed', lastError: e.message || 'Sync failed' };
-        failed++;
-      }
-
-      setPendingServiceVisits([...updatedList]);
-      pendingSvcRef.current = [...updatedList];
-    }
-
-    try {
-      const remaining = updatedList.filter(v => v.state !== 'synced');
-      await persistSvcQueue(remaining);
-      setPendingServiceVisits(remaining);
-      pendingSvcRef.current = remaining;
-
-      if (synced > 0) {
-        queryClient.invalidateQueries({ queryKey: ['service-visits'] });
-        queryClient.invalidateQueries({ queryKey: ['service-schedules'] });
-      }
-    } finally {
-      svcSyncingRef.current = false;
-    }
-
-    return { synced, failed };
-  }, [queryClient]);
-
-  const retryServiceVisit = useCallback(async (visitId: string) => {
-    const updated = pendingSvcRef.current.map(v =>
-      v.id === visitId ? { ...v, state: 'queued' as const, lastError: undefined } : v
-    );
-    await persistSvcQueue(updated);
-    setPendingServiceVisits(updated);
-    pendingSvcRef.current = updated;
-    syncPendingServiceVisits();
-  }, [syncPendingServiceVisits]);
-
-  const dismissServiceVisit = useCallback(async (visitId: string) => {
-    const updated = pendingSvcRef.current.filter(v => v.id !== visitId);
-    await persistSvcQueue(updated);
-    setPendingServiceVisits(updated);
-    pendingSvcRef.current = updated;
-  }, []);
-
-  const getPendingVisitForDate = useCallback((scheduleId: string, serviceDate: string) => {
-    return pendingSvcRef.current.find(v =>
-      v.scheduleId === scheduleId && v.serviceDate === serviceDate && v.state !== 'synced'
-    );
-  }, [pendingServiceVisits]);
-
   const persistNotesQueue = async (list: PendingAssetNote[]) => {
     await AsyncStorage.setItem(PENDING_ASSET_NOTES_KEY, JSON.stringify(list));
   };
@@ -831,18 +668,14 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     await Promise.all([
       AsyncStorage.removeItem(TASKS_CACHE_KEY),
       AsyncStorage.removeItem(PENDING_COMPLETIONS_KEY),
-      AsyncStorage.removeItem(SERVICE_SCHEDULES_CACHE_KEY),
-      AsyncStorage.removeItem(SERVICE_VISITS_CACHE_KEY),
-      AsyncStorage.removeItem(PENDING_SERVICE_VISITS_KEY),
+      AsyncStorage.removeItem(LEGACY_SERVICE_SCHEDULES_CACHE_KEY),
+      AsyncStorage.removeItem(LEGACY_SERVICE_VISITS_CACHE_KEY),
+      AsyncStorage.removeItem(LEGACY_PENDING_SERVICE_VISITS_KEY),
       AsyncStorage.removeItem(PENDING_ASSET_NOTES_KEY),
     ]);
     setCachedTasks([]);
     setPendingCompletions([]);
     pendingRef.current = [];
-    setCachedServiceSchedules([]);
-    setCachedServiceVisits([]);
-    setPendingServiceVisits([]);
-    pendingSvcRef.current = [];
     setPendingAssetNotes([]);
     pendingNotesRef.current = [];
   }, []);
@@ -860,16 +693,6 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         dismissCompletion,
         getCompletionForTask,
         clearCache,
-        cachedServiceSchedules,
-        cachedServiceVisits,
-        pendingServiceVisits,
-        cacheServiceSchedules,
-        cacheServiceVisits,
-        addPendingServiceVisit,
-        syncPendingServiceVisits,
-        retryServiceVisit,
-        dismissServiceVisit,
-        getPendingVisitForDate,
         pendingAssetNotes,
         addPendingAssetNote,
         syncPendingAssetNotes,

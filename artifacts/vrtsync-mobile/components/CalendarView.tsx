@@ -5,7 +5,6 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ServiceSchedule, ServiceVisit, PendingServiceVisit } from '@/client/contexts/OfflineContext';
 import { getCalendarRoleConfig } from '@/constants/calendarRoleConfig';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -39,11 +38,7 @@ export type CalendarActiveFilter = 'all' | 'overdue' | 'requests' | 'completed';
 
 type Props = {
   tasks: Task[];
-  schedules: ServiceSchedule[];
-  visits: ServiceVisit[];
-  pendingVisits: PendingServiceVisit[];
   onTaskPress: (taskId: string) => void;
-  onLogVisit: (schedule: ServiceSchedule, dateStr: string) => void;
   onDayPress?: (dateStr: string) => void;
   onViewDayOnMap?: (taskIds: string[], label: string) => void;
   isOffline: boolean;
@@ -82,19 +77,6 @@ function getTodayStr(): string {
   const now = new Date();
   const todayStr = now.toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
   return todayStr;
-}
-
-function isInSeason(schedule: ServiceSchedule, date: Date): boolean {
-  if (!schedule.seasonStart || !schedule.seasonEnd) return true;
-  const mm = date.getMonth() + 1;
-  const dd = date.getDate();
-  const current = mm * 100 + dd;
-  const [sm, sd] = schedule.seasonStart.split('-').map(Number);
-  const [em, ed] = schedule.seasonEnd.split('-').map(Number);
-  const start = sm * 100 + sd;
-  const end = em * 100 + ed;
-  if (start <= end) return current >= start && current <= end;
-  return current >= start || current <= end;
 }
 
 function getMonthGrid(year: number, month: number): Date[][] {
@@ -185,41 +167,6 @@ function computeBarSegments(tasks: Task[], weekDates: Date[]): BarSegment[] {
   return segments;
 }
 
-type MowingDay = {
-  schedule: ServiceSchedule;
-  dateStr: string;
-  logged: boolean;
-};
-
-function getMowingDaysForWeek(
-  weekDates: Date[],
-  schedules: ServiceSchedule[],
-  visits: ServiceVisit[],
-  pendingVisits: PendingServiceVisit[],
-): Map<string, MowingDay[]> {
-  const map = new Map<string, MowingDay[]>();
-  const activeSchedules = schedules.filter(s => s.isActive);
-
-  for (const date of weekDates) {
-    const dateStr = toDateStr(date);
-    const dayOfWeek = date.getDay();
-    const entries: MowingDay[] = [];
-
-    for (const sched of activeSchedules) {
-      if (sched.dayOfWeek !== dayOfWeek) continue;
-      if (!isInSeason(sched, date)) continue;
-
-      const logged = visits.some(v => v.scheduleId === sched.id && v.serviceDate === dateStr)
-        || pendingVisits.some(v => v.scheduleId === sched.id && v.serviceDate === dateStr && v.state !== 'synced');
-
-      entries.push({ schedule: sched, dateStr, logged });
-    }
-
-    if (entries.length > 0) map.set(dateStr, entries);
-  }
-  return map;
-}
-
 function getTaskCategory(task: Task, todayStr: string): 'requests' | 'scheduled' | 'completed' | 'overdue' {
   if (task.status === 'completed') return 'completed';
   const isRequest = task.origin === 'HOA';
@@ -259,8 +206,8 @@ function getBarColors(task: Task, todayStr: string): { backgroundColor: string; 
 }
 
 export default function CalendarView({
-  tasks: rawTasks, schedules, visits, pendingVisits,
-  onTaskPress, onLogVisit, onDayPress, onViewDayOnMap, isOffline, role, scope = 'week',
+  tasks: rawTasks,
+  onTaskPress, onDayPress, onViewDayOnMap, isOffline, role, scope = 'week',
   activeFilter = 'all',
 }: Props) {
   const todayStr = getTodayStr();
@@ -286,7 +233,6 @@ export default function CalendarView({
   const [currentMonth, setCurrentMonth] = useState(todayDate.getMonth());
   const [weekModalData, setWeekModalData] = useState<{
     bars: BarSegment[];
-    mowing: MowingDay[];
     weekLabel: string;
   } | null>(null);
 
@@ -332,30 +278,19 @@ export default function CalendarView({
   const hasAnyContentForMonth = useMemo(() => {
     const monthStart = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-01`;
     const lastDay = new Date(currentYear, currentMonth + 1, 0).getDate();
-    const monthEnd = `${currentYear}-${String(currentMonth + 1).padStart(2, '00')}-${String(lastDay).padStart(2, '0')}`;
+    const monthEnd = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
     const hasTaskBars = windowedTasks.some(
       t => t.windowStart! <= monthEnd && t.windowEnd! >= monthStart
     );
     if (hasTaskBars) return true;
 
-    if (!roleConfig.showMowingDots) return false;
-
-    const activeSchedules = schedules.filter(s => s.isActive);
-    if (activeSchedules.length === 0) return false;
-
-    for (const week of weeks) {
-      for (const date of week) {
-        if (date.getMonth() !== currentMonth) continue;
-        const dayOfWeek = date.getDay();
-        const hasSchedule = activeSchedules.some(
-          s => s.dayOfWeek === dayOfWeek && isInSeason(s, date)
-        );
-        if (hasSchedule) return true;
-      }
-    }
-    return false;
-  }, [windowedTasks, schedules, weeks, currentYear, currentMonth, roleConfig.showMowingDots]);
+    return tasks.some(t => {
+      if (!t.dueDate) return false;
+      const dd = t.dueDate.includes('T') ? t.dueDate.split('T')[0] : t.dueDate;
+      return dd >= monthStart && dd <= monthEnd;
+    });
+  }, [windowedTasks, tasks, currentYear, currentMonth]);
 
   const overdueDueDateTasks = useMemo(() => {
     return tasks.filter(t =>
@@ -404,18 +339,12 @@ export default function CalendarView({
     const allSegments = computeBarSegments(windowedTasks, weekDates);
     const visibleSegments = allSegments.filter(s => s.lane < MAX_LANES);
     const overflowSegments = allSegments.filter(s => s.lane >= MAX_LANES);
-    const mowingMap = roleConfig.showMowingDots
-      ? getMowingDaysForWeek(weekDates, schedules, visits, pendingVisits)
-      : new Map<string, MowingDay[]>();
 
     const barsAreaHeight = Math.min(allSegments.length > 0 ? (Math.min(
       Math.max(...allSegments.map(s => s.lane)) + 1, MAX_LANES
     )) : 0, MAX_LANES) * (BAR_HEIGHT + BAR_GAP);
 
     const overflowCount = overflowSegments.length;
-
-    const allMowingDays: MowingDay[] = [];
-    mowingMap.forEach(days => allMowingDays.push(...days));
 
     return (
       <View key={`week-${weekIndex}`} style={styles.weekRow}>
@@ -424,7 +353,6 @@ export default function CalendarView({
             const dateStr = toDateStr(date);
             const isCurrentMonth = date.getMonth() === currentMonth;
             const isToday = dateStr === todayStr;
-            const mowingDays = mowingMap.get(dateStr) || [];
 
             const overdueCountForDots = tasks.filter(t => {
               if (!t.dueDate || t.status === 'completed') return false;
@@ -444,14 +372,10 @@ export default function CalendarView({
                 t.windowStart <= dateStr && t.windowEnd >= dateStr;
             }).length;
 
-            const visitCount = (visits.filter(v => v.serviceDate === dateStr).length) +
-              (pendingVisits.filter(v => v.serviceDate === dateStr && v.state !== 'synced').length);
-
             const dots: { color: string }[] = [];
             for (let i = 0; i < overdueCountForDots; i++) dots.push({ color: '#f44336' });
             for (let i = 0; i < windowCount; i++) dots.push({ color: '#ff9800' });
             for (let i = 0; i < hoaCount; i++) dots.push({ color: '#1565C0' });
-            for (let i = 0; i < visitCount; i++) dots.push({ color: '#27ae60' });
 
             const extraDots = dots.length > MAX_DOTS ? dots.length - (MAX_DOTS - 1) : 0;
             const visibleDots = extraDots > 0 ? dots.slice(0, MAX_DOTS - 1) : dots.slice(0, MAX_DOTS);
@@ -536,25 +460,6 @@ export default function CalendarView({
                     <Text style={styles.requestDensityBadgeText}>{requestCount}</Text>
                   </View>
                 )}
-
-                {roleConfig.showMowingDots && mowingDays.map((md, i) => (
-                  <TouchableOpacity
-                    key={`mow-${md.schedule.id}-${i}`}
-                    onPress={(e) => {
-                      e.stopPropagation?.();
-                      if (isContractor) onLogVisit(md.schedule, md.dateStr);
-                    }}
-                    style={[styles.mowDot, md.logged && styles.mowDotLogged]}
-                    activeOpacity={isContractor ? 0.6 : 1}
-                    disabled={!isContractor}
-                  >
-                    {md.logged ? (
-                      <Ionicons name="checkmark" size={8} color="#fff" />
-                    ) : (
-                      <View style={styles.mowDotInner} />
-                    )}
-                  </TouchableOpacity>
-                ))}
               </TouchableOpacity>
             );
           })}
@@ -612,7 +517,6 @@ export default function CalendarView({
               const label = `${weekDates[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${weekDates[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
               setWeekModalData({
                 bars: allSegments,
-                mowing: allMowingDays,
                 weekLabel: label,
               });
             }}
@@ -623,7 +527,7 @@ export default function CalendarView({
         )}
       </View>
     );
-  }, [tasks, windowedTasks, schedules, visits, pendingVisits, currentMonth, todayStr, cellWidth, onTaskPress, onLogVisit, onDayPress, overdueDueDateTasks, isContractor, roleConfig, openRequestsByDate, overdueCountByDate]);
+  }, [tasks, windowedTasks, currentMonth, todayStr, cellWidth, onTaskPress, onDayPress, overdueDueDateTasks, roleConfig, openRequestsByDate, overdueCountByDate]);
 
   const showRequestsCategory = roleConfig.showCategories.includes('requests');
   const showScheduledCategory = roleConfig.showCategories.includes('scheduled');
@@ -694,12 +598,6 @@ export default function CalendarView({
                 </View>
               </>
             )}
-            {roleConfig.showMowingDots && (
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: '#27ae60' }]} />
-                <Text style={styles.legendText}>Service Visit</Text>
-              </View>
-            )}
             {roleConfig.showOverdueDotPerDay && (
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: '#f44336' }]} />
@@ -760,10 +658,7 @@ export default function CalendarView({
         data={weekModalData}
         onClose={() => setWeekModalData(null)}
         onTaskPress={onTaskPress}
-        onLogVisit={onLogVisit}
         onViewDayOnMap={onViewDayOnMap}
-        isContractor={isContractor}
-        showMowingDots={roleConfig.showMowingDots}
         todayStr={todayStr}
       />
     </View>
@@ -773,19 +668,15 @@ export default function CalendarView({
 type WeekItemsModalProps = {
   data: {
     bars: BarSegment[];
-    mowing: MowingDay[];
     weekLabel: string;
   } | null;
   onClose: () => void;
   onTaskPress: (taskId: string) => void;
-  onLogVisit: (schedule: ServiceSchedule, dateStr: string) => void;
   onViewDayOnMap?: (taskIds: string[], label: string) => void;
-  isContractor: boolean;
-  showMowingDots: boolean;
   todayStr: string;
 };
 
-function WeekItemsModal({ data, onClose, onTaskPress, onLogVisit, onViewDayOnMap, isContractor, showMowingDots, todayStr }: WeekItemsModalProps) {
+function WeekItemsModal({ data, onClose, onTaskPress, onViewDayOnMap, todayStr }: WeekItemsModalProps) {
   if (!data) return null;
 
   const uniqueTasks = Array.from(new Map(data.bars.map(b => [b.task.id, b.task])).values());
@@ -856,41 +747,6 @@ function WeekItemsModal({ data, onClose, onTaskPress, onLogVisit, onViewDayOnMap
                     </TouchableOpacity>
                   );
                 })}
-              </>
-            )}
-
-            {isContractor && showMowingDots && data.mowing.length > 0 && (
-              <>
-                <Text style={[modalStyles.sectionTitle, { marginTop: 16 }]}>Service Schedule</Text>
-                {data.mowing.map((md, i) => (
-                  <TouchableOpacity
-                    key={`mow-${i}`}
-                    style={modalStyles.mowRow}
-                    onPress={() => { onClose(); onLogVisit(md.schedule, md.dateStr); }}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[modalStyles.mowIcon, md.logged && modalStyles.mowIconLogged]}>
-                      <Ionicons name="leaf" size={14} color={md.logged ? '#fff' : '#27ae60'} />
-                    </View>
-                    <View style={modalStyles.taskInfo}>
-                      <Text style={modalStyles.taskTitle}>
-                        {md.schedule.serviceType === 'mowing' ? 'Mowing' : md.schedule.serviceType}
-                      </Text>
-                      <Text style={modalStyles.taskDates}>
-                        {parseDate(md.dateStr).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                      </Text>
-                    </View>
-                    {md.logged ? (
-                      <View style={modalStyles.loggedBadge}>
-                        <Text style={modalStyles.loggedBadgeText}>Logged</Text>
-                      </View>
-                    ) : (
-                      <View style={modalStyles.logBadge}>
-                        <Text style={modalStyles.logBadgeText}>Log</Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                ))}
               </>
             )}
           </ScrollView>

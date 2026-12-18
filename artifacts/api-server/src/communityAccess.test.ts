@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { before, beforeEach, afterEach, describe, it } from "node:test";
-import { readFileSync } from "node:fs";
 import { readRouteFixtureSource } from "./testUtils/routeFixtureSource";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -30,11 +29,6 @@ const visitBody = {
   serviceDate: "2026-11-16", completedAt: "2026-11-16T12:00:00.000Z",
   employeeSignOffName: "Crew fixture", notes: "Queued offline",
 };
-const offlineSource = readFileSync(new URL("../../vrtsync-mobile/client/contexts/OfflineContext.tsx", import.meta.url), "utf8");
-const offlineStart = offlineSource.indexOf("const syncPendingServiceVisits = useCallback(");
-const offlineEnd = offlineSource.indexOf("const retryServiceVisit =", offlineStart);
-assert.ok(offlineStart >= 0 && offlineEnd > offlineStart, "Missing offline visit queue boundary");
-const offlineSync = offlineSource.slice(offlineStart, offlineEnd);
 function reads(community: string) {
   return [
     `/api/communities/${community}/bounds`,
@@ -66,20 +60,13 @@ describe("community access (isolated production-handler HTTP matrix)", () => {
       stdin: {
         contents: `
           import * as policy from "./policy";
-          import { route } from "./routes/handler";
+          import { route, retired } from "./routes/handler";
           import { loadCurrentUser, requireAuth, enforceHoaScoping, enforceOrgScoping, isHoaRole } from "./auth";
           import * as storage from "./storage";
-          import { logServiceVisitSchema } from "@workspace/db";
+          const RETIRED_VISIT_LOGGING = "Visit logging is retired. Contract services are tracked on the Schedule.";
           // Preserve the existing test API while exercising the real central policy.
           export const userCanAccessCommunity = (user: any, communityId: string) =>
             policy.canAccessCommunity(policy.actorFromUser(user), communityId);
-          export function createVisitSync(fixture: any) {
-            const useCallback = (callback: any) => callback;
-            const { svcSyncingRef, pendingSvcRef, setPendingServiceVisits,
-              apiRequest, persistSvcQueue, queryClient } = fixture;
-            ${offlineSync}
-            return syncPendingServiceVisits;
-          }
           export function setup(app: any) {
             app.use(loadCurrentUser);
             app.use("/api", enforceHoaScoping);
@@ -255,11 +242,9 @@ describe("community access (isolated production-handler HTTP matrix)", () => {
     assert.deepEqual(await request("contractor", "/api/map-layers/missing/summary"), {
       status: 404, body: { error: "Layer not found" },
     });
-    for (const body of [undefined, visitBody]) {
-      assert.deepEqual(await request("contractor", `/api/service-schedules/missing/${body ? "log" : "visits"}`, body), {
-        status: 404, body: { error: "Service schedule not found" },
-      });
-    }
+    assert.deepEqual(await request("contractor", "/api/service-schedules/missing/visits"), {
+      status: 404, body: { error: "Service schedule not found" },
+    });
     assert.deepEqual(visits, []);
     noProtectedReads();
   });
@@ -276,35 +261,16 @@ describe("community access (isolated production-handler HTTP matrix)", () => {
     }
   });
 
-  it("denies non-crew roles and outsider contractors without creating any visit", async () => {
+  it("returns 410 retired for authenticated visit logging without creating any visit", async () => {
     for (const role of Object.keys(users)) {
       for (const community of ["a", "b"]) {
-        if (role === "admin" || (role === "contractor" && community === "a")) continue;
         assert.deepEqual(await request(role, `/api/service-schedules/${community}/log`, visitBody), {
-          status: 403, body: denial,
+          status: 410,
+          body: { error: "Visit logging is retired. Contract services are tracked on the Schedule.", retired: true },
         });
         assert.deepEqual(visits, []);
       }
     }
-  });
-
-  it("preserves crew online/offline and admin payloads, stripping unknown and forged ownership fields", async () => {
-    for (const [role, community] of [["contractor", "a"], ["admin", "b"]]) {
-      const response = await request(role, `/api/service-schedules/${community}/log`, {
-        ...visitBody, id: "injected", communityId: "c", scheduleId: "c", completedBy: "other", installedClientExtra: true,
-      });
-      assert.equal(response.status, 201);
-      assert.deepEqual(response.body, {
-        id: "visit", ...visitBody, completedBy: role, communityId: community, scheduleId: community,
-      });
-      assert.deepEqual(visits.at(-1), {
-        ...visitBody, completedAt: new Date(visitBody.completedAt),
-        completedBy: role, communityId: community, scheduleId: community,
-      });
-    }
-    assert.equal(visits.length, 2);
-    assert.equal((await request("contractor", "/api/service-schedules/a/log", {})).status, 400);
-    assert.equal(visits.length, 2);
   });
 
   it("retains date filters and successful map/schedule/visit response shapes", async () => {
@@ -331,41 +297,6 @@ describe("community access (isolated production-handler HTTP matrix)", () => {
         assert.equal(response.status, allowed ? 200 : 403, `${role}: drive ${community}`);
         if (allowed) assert.deepEqual(response.body, { folders: [{ id: "folder" }], files: [{ id: "file" }] });
         else noProtectedReads();
-      }
-    }
-  });
-
-  it("syncs the real mobile offline visit queue and retains rejected visits for retry", async () => {
-    for (const role of ["contractor", "hoa_member"]) {
-      const queued = { id: "queued", scheduleId: "a", communityId: "a", ...visitBody, state: "queued" };
-      const pendingSvcRef = { current: [queued] };
-      const svcSyncingRef = { current: false };
-      let persisted: any;
-      const invalidated: any[] = [];
-      const sync = api.createVisitSync({
-        pendingSvcRef, svcSyncingRef, setPendingServiceVisits: () => {},
-        persistSvcQueue: async (queue: any) => { persisted = queue; },
-        queryClient: { invalidateQueries: (key: any) => invalidated.push(key) },
-        apiRequest: async (method: string, path: string, body: any) => {
-          assert.equal(method, "POST");
-          const response = await request(role, path, body);
-          if (response.status !== 201) throw new Error(`HTTP ${response.status}`);
-          return response;
-        },
-      });
-      const allowed = role === "contractor";
-      assert.deepEqual(await sync(), allowed ? { synced: 1, failed: 0 } : { synced: 0, failed: 1 });
-      assert.equal(svcSyncingRef.current, false);
-      assert.deepEqual(pendingSvcRef.current, persisted);
-      if (allowed) {
-        assert.deepEqual(persisted, []);
-        assert.deepEqual(invalidated, [{ queryKey: ["service-visits"] }, { queryKey: ["service-schedules"] }]);
-        assert.equal(visits.length, 1);
-        assert.equal(visits[0].completedBy, "contractor");
-      } else {
-        assert.deepEqual(persisted, [{ ...queued, state: "failed", lastError: "HTTP 403" }]);
-        assert.deepEqual(invalidated, []);
-        assert.equal(visits.length, 1, "rejected queue replay must create nothing");
       }
     }
   });

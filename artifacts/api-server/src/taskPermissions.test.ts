@@ -308,8 +308,9 @@ describe("task permissions and compatibility (transactional PostgreSQL)", {
       approvedBy: users.other.id, id: "injected", version: 999,
       acknowledgedAt: new Date("2000-01-01"), updatedAt: new Date("2000-01-01"),
     });
+    const { retired: _retired, ...taskRow } = task;
     assert.deepEqual(updated, {
-      ...task, status: "acknowledged", version: task.version + 1,
+      ...taskRow, status: "acknowledged", version: task.version + 1,
       updatedAt: updated.updatedAt, acknowledgedAt: updated.acknowledgedAt,
     });
     assert.ok(updated.acknowledgedAt.getFullYear() > 2000);

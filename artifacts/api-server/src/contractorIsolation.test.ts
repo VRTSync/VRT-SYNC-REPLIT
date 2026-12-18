@@ -44,7 +44,6 @@ describe("contractor work isolation (production handlers and rollback-only Postg
         contents: `
           ${taskFixtureImports}
           import * as storage from "./storage";
-          import { commitImport } from "./contractImporter";
           import { requireAuth, requireAdmin, loadCurrentUser, isHoaRole } from "./auth";
           import { insertTaskSchema, updateTaskManagerSchema, updateTaskFieldSchema, completeTaskSchema,
             createHoaRequestSchema, insertInvoiceSchema, updateInvoiceSchema,
@@ -65,7 +64,7 @@ describe("contractor work isolation (production handlers and rollback-only Postg
           const buildCommunityAclPolicy = () => ({});
           const parseUploadURL = () => ({valid: true});
           const isUniqueViolation = () => false;
-          export { storage, commitImport };
+          export { storage };
           export function setup(app: any) { app.use(loadCurrentUser); ${handlers} }
         `, resolveDir: fileURLToPath(new URL(".", import.meta.url)), loader: "ts",
       },
@@ -299,11 +298,8 @@ describe("contractor work isolation (production handlers and rollback-only Postg
     const imported = await request("POST", "/api/tasks/import-csv", csv());
     assert.equal(imported.status, 200);
     assert.equal((await api.storage.getTaskById(imported.body.created[0].id)).contractorCompanyId, x.id);
-    const fingerprint = randomUUID();
-    const importResult = await api.commitImport([{ action: "create", title: "Direct import", priority: "medium",
-      windowStart: "2026-01-01", windowEnd: "2026-12-31", fingerprint }], null, a, admin.id, "medium");
-    assert.equal(importResult.createdCount, 1);
-    assert.equal((await client.query("SELECT contractor_company_id FROM tasks WHERE import_fingerprint=$1", [fingerprint])).rows[0].contractor_company_id, x.id);
+    const directTask = await api.storage.createTask({ communityId: a, title: "Direct create", priority: "medium", createdBy: admin.id });
+    assert.equal(directTask.contractorCompanyId, x.id);
     const explicit = await request("POST", "/api/tasks", { communityId: a, title: "Explicit", contractorCompanyId: y.id });
     assert.equal(explicit.body.contractorCompanyId, y.id);
     const assigned = await request("POST", "/api/tasks", { communityId: a, title: "Assignee first", assignedTo: other.id, contractorCompanyId: x.id });
@@ -320,18 +316,6 @@ describe("contractor work isolation (production handlers and rollback-only Postg
     assert.equal(await api.storage.resolveTaskContractorCompany(b), null);
     await assert.rejects(api.storage.resolveTaskContractorCompany(a, noCompany.id), { message: "Assignee must be a contractor with a company" });
     await assert.rejects(api.storage.resolveTaskContractorCompany(a, admin.id), { message: "Assignee must be a contractor with a company" });
-  });
-
-  it("keeps importer partial success with nested savepoints and rolls back schedule and task writes on an outer failure", async () => {
-    await api.storage.createContract(contractBody());
-    const preview = (title: string, action = "create") => ({ action, title, priority: "medium", fingerprint: randomUUID(),
-      windowStart: "2026-01-01", windowEnd: "2026-12-31" });
-    const result = await api.commitImport([preview("Good"), { ...preview("Bad"), priority: "invalid_enum" }, preview("Good after error")],
-      { action: "create", dayOfWeek: 1, seasonStart: null, seasonEnd: null }, a, admin.id, "medium");
-    assert.equal(result.createdCount, 2); assert.equal(result.errorCount, 1);
-    assert.equal((await client.query("SELECT count(*) FROM service_schedules WHERE id=$1", [result.scheduleResult.id])).rows[0].count, "1");
-    await assert.rejects(api.commitImport([null], { action: "create", dayOfWeek: 2, seasonStart: null, seasonEnd: null }, a, admin.id, "medium"));
-    assert.equal((await client.query("SELECT count(*) FROM service_schedules WHERE community_id=$1", [a])).rows[0].count, "1");
   });
 
   it("rejects inactive and management companies on task and invoice writes without granting crew company control", async () => {

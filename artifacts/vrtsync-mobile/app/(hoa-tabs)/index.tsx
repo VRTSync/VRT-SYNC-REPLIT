@@ -19,6 +19,9 @@ import Toast from '@/components/Toast';
 import NotificationBell from '@/components/NotificationBell';
 import SyncBar from '@/components/SyncBar';
 import { getRoleCopy } from '@/constants/roleCopy';
+import { getSchedule, scheduleKey, type ScheduleResponse } from '@/lib/schedule/api';
+import { groupForList } from '@/lib/schedule/model';
+import ServiceRow from '@/components/schedule/ServiceRow';
 
 type UpcomingTask = {
   id: string;
@@ -53,14 +56,6 @@ type RequestsSummary = {
   }[];
 };
 
-type MowingSchedule = {
-  id: string;
-  serviceType: string;
-  dayOfWeek: number;
-  seasonStart: string | null;
-  seasonEnd: string | null;
-};
-
 type WaterUsageRow = {
   year: number;
   month: number;
@@ -85,17 +80,11 @@ type AttentionItem = {
   type: 'task' | 'request';
 };
 
-type ServiceVisit = {
-  id: string;
-  serviceDate: string;
-};
-
 type DashboardData = {
   community: { id: string; name: string } | null;
   upcomingTasks: UpcomingTask[];
   recentCompletions: RecentCompletion[];
   requestsSummary: RequestsSummary;
-  mowingSchedules: MowingSchedule[];
 };
 
 type RoleDashboardViewModel = {
@@ -111,18 +100,13 @@ type RoleDashboardViewModel = {
     recentCommunityCompletions: RecentCompletion[];
     upcomingWorkWindows: UpcomingTask[];
     mapLayerAvailability: { layerKey: string; subLayerKey: string; displayName: string }[];
-    mowingSchedules: MowingSchedule[];
   };
   communityActivity?: {
     recentCompletions: RecentCompletion[];
     upcomingCommunityWork: UpcomingTask[];
-    serviceSchedules: MowingSchedule[];
     requestsSummary: RequestsSummary;
   };
 };
-
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
   pending: { bg: '#F3E5F5', text: '#7B1FA2' },
@@ -130,14 +114,6 @@ const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
   completed: { bg: '#E8F5E9', text: '#2E7D32' },
   submitted: { bg: '#E3F2FD', text: '#1565C0' },
   acknowledged: { bg: '#FFF3E0', text: '#E65100' },
-};
-
-const SERVICE_TYPE_LABELS: Record<string, string> = {
-  mowing_visit: 'Mowing',
-  mowing: 'Mowing',
-  fertilization: 'Fertilization',
-  irrigation_check: 'Irrigation Check',
-  snow_removal: 'Snow Removal',
 };
 
 const QUICK_MAP_BUTTONS = [
@@ -158,40 +134,6 @@ function formatDateTime(dateStr: string): string {
   return d.toLocaleDateString('en-US', {
     month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
   });
-}
-
-function formatSeasonRange(start: string | null, end: string | null): string | null {
-  if (!start || !end) return null;
-  const [sm, sd] = start.split('-').map(Number);
-  const [em, ed] = end.split('-').map(Number);
-  return `${MONTH_SHORT[sm - 1]} ${sd} - ${MONTH_SHORT[em - 1]} ${ed}`;
-}
-
-function isInSeason(schedule: MowingSchedule, date: Date): boolean {
-  if (!schedule.seasonStart || !schedule.seasonEnd) return true;
-  const mm = date.getMonth() + 1;
-  const dd = date.getDate();
-  const current = mm * 100 + dd;
-  const [sm, sd] = schedule.seasonStart.split('-').map(Number);
-  const [em, ed] = schedule.seasonEnd.split('-').map(Number);
-  const startVal = sm * 100 + sd;
-  const endVal = em * 100 + ed;
-  if (startVal <= endVal) return current >= startVal && current <= endVal;
-  return current >= startVal || current <= endVal;
-}
-
-function getNextServiceDate(schedule: MowingSchedule): Date | null {
-  const today = new Date();
-  for (let i = 0; i < 14; i++) {
-    const d = new Date(today);
-    d.setDate(d.getDate() + i);
-    if (d.getDay() === schedule.dayOfWeek && isInSeason(schedule, d)) return d;
-  }
-  return null;
-}
-
-function formatServiceType(type: string): string {
-  return SERVICE_TYPE_LABELS[type] || type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
 
 export default function HoaDashboardScreen() {
@@ -231,7 +173,6 @@ export default function HoaDashboardScreen() {
           acknowledgedCount: hr.byLifecycleStatus.acknowledgedCount,
           topRequests: [],
         },
-        mowingSchedules: hr.mowingSchedules,
       };
     }
     if (roleData.communityActivity) {
@@ -241,28 +182,31 @@ export default function HoaDashboardScreen() {
         upcomingTasks: ca.upcomingCommunityWork,
         recentCompletions: ca.recentCompletions,
         requestsSummary: ca.requestsSummary,
-        mowingSchedules: ca.serviceSchedules,
       };
     }
     return undefined;
   }, [roleData, activeCommunity?.name]);
 
-  const weekRange = React.useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const sun = new Date(today);
-    sun.setDate(today.getDate() - today.getDay());
-    const sat = new Date(sun);
-    sat.setDate(sun.getDate() + 6);
-    return { from: sun.toISOString().slice(0, 10), to: sat.toISOString().slice(0, 10) };
-  }, []);
-
   const communityId = activeCommunity?.id;
 
-  const { data: serviceVisits = [] } = useQuery<ServiceVisit[]>({
-    queryKey: [`/api/communities/${communityId}/service-visits?from=${weekRange.from}&to=${weekRange.to}`],
+  const { data: scheduleData } = useQuery<ScheduleResponse>({
+    queryKey: scheduleKey(communityId ?? ''),
+    queryFn: ({ signal }) => getSchedule(communityId!, signal),
     enabled: !!communityId,
   });
+
+  const contractServices = React.useMemo(() => {
+    if (!scheduleData || scheduleData.contracts.length === 0) return null;
+    const firstContract = scheduleData.contracts[0];
+    const grouped = groupForList(firstContract.services, scheduleData.today, user?.role);
+    const nowItems = [...grouped.need.late, ...grouped.need.open];
+    return {
+      today: scheduleData.today,
+      openCount: grouped.need.open.length,
+      pastWindowCount: grouped.need.late.length,
+      rows: nowItems.slice(0, 3),
+    };
+  }, [scheduleData, user?.role]);
 
   const { data: waterUsage = [] } = useQuery<WaterUsageRow[]>({
     queryKey: [`/api/reports/water-usage?communityId=${communityId}`],
@@ -281,8 +225,8 @@ export default function HoaDashboardScreen() {
 
     (data?.upcomingTasks ?? []).forEach(t => {
       if (t.status === 'completed') return;
-      const end = t.windowEnd ? new Date(t.windowEnd).getTime() : null;
-      if (end && end < todayTs) {
+      const due = t.dueDate ? new Date(t.dueDate).getTime() : null;
+      if (due && due < todayTs) {
         items.push({ id: t.id, label: t.title || 'Untitled task', reason: 'Overdue', color: '#e74c3c', type: 'task' });
       }
     });
@@ -372,20 +316,8 @@ export default function HoaDashboardScreen() {
     );
   }
 
-  const { upcomingTasks, recentCompletions, requestsSummary, mowingSchedules } = data;
+  const { upcomingTasks, recentCompletions, requestsSummary } = data;
   const inProgressCount = hoaRequests.filter(r => r.status === 'in_progress').length;
-  const today = new Date();
-
-  const activeMowingSchedule = mowingSchedules.length > 0 ? mowingSchedules[0] : null;
-  const thisWeekServiceDate = activeMowingSchedule ? (() => {
-    const d = new Date(today);
-    const sundayOffset = today.getDay();
-    d.setDate(today.getDate() - sundayOffset + activeMowingSchedule.dayOfWeek);
-    return d.toISOString().slice(0, 10);
-  })() : null;
-  const visitLoggedThisWeek = thisWeekServiceDate
-    ? serviceVisits.some(v => v.serviceDate === thisWeekServiceDate)
-    : false;
 
   return (
     <View style={styles.container}>
@@ -577,13 +509,11 @@ export default function HoaDashboardScreen() {
                       {task.status.replace('_', ' ')}
                     </Text>
                   </View>
-                  {(task.windowStart || task.dueDate) && (
+                  {task.dueDate && (
                     <View style={styles.taskDateRow}>
                       <Ionicons name="time-outline" size={12} color="#999" />
                       <Text style={styles.taskDateText}>
-                        {task.windowStart
-                          ? `${formatDate(task.windowStart)}${task.windowEnd ? ` - ${formatDate(task.windowEnd)}` : ''}`
-                          : formatDate(task.dueDate)}
+                        {formatDate(task.dueDate)}
                       </Text>
                     </View>
                   )}
@@ -650,69 +580,56 @@ export default function HoaDashboardScreen() {
           )}
         </View>
 
-        {/* ── 6. Service Schedule (consolidated) ── */}
+        {/* ── 6. Contract services ── */}
         <View style={styles.sectionBlock}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Service Schedule</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+              <Text style={styles.sectionTitle}>Contract services</Text>
+              {contractServices && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ backgroundColor: '#eef2f7', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: '#475569' }}>
+                      {contractServices.openCount} open
+                    </Text>
+                  </View>
+                  {contractServices.pastWindowCount > 0 && (
+                    <View style={{ backgroundColor: '#fef3c7', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#92400e' }}>
+                        {contractServices.pastWindowCount} past window
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+            <TouchableOpacity onPress={() => router.push('/(hoa-tabs)/calendar')} testID="see-schedule-link">
+              <Text style={styles.viewAllText}>See schedule ›</Text>
+            </TouchableOpacity>
           </View>
-          {mowingSchedules.length === 0 ? (
+          {!contractServices ? (
             <View style={styles.emptyCard}>
-              <Ionicons name="leaf-outline" size={28} color="#ccc" />
-              <Text style={styles.emptyText}>No service schedules configured</Text>
+              <Ionicons name="calendar-outline" size={28} color="#ccc" />
+              <Text style={styles.emptyText}>No contract schedule yet.</Text>
+            </View>
+          ) : contractServices.rows.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Ionicons name="checkmark-circle-outline" size={28} color="#25C1AC" />
+              <Text style={styles.emptyText}>No open contract services right now.</Text>
             </View>
           ) : (
-            <View style={styles.mowingCard}>
-              <View style={styles.mowingHeaderRow}>
-                <View style={styles.mowingIconCircle}>
-                  <Ionicons name="leaf" size={18} color="#27ae60" />
-                </View>
-                <Text style={styles.mowingCardTitle}>Service Schedule</Text>
-              </View>
-              {activeMowingSchedule && (
-                <Text style={[styles.ccVisitLabel, visitLoggedThisWeek ? styles.ccVisitLogged : styles.ccVisitPending, { marginBottom: 4 }]}>
-                  {visitLoggedThisWeek ? 'This week: Logged ✓' : 'This week: Not yet logged'}
-                </Text>
-              )}
-              {mowingSchedules.map((schedule) => {
-                const inSeason = isInSeason(schedule, today);
-                const nextDate = getNextServiceDate(schedule);
-                const isToday = nextDate && nextDate.toDateString() === today.toDateString();
-                const seasonRange = formatSeasonRange(schedule.seasonStart, schedule.seasonEnd);
-
-                return (
-                  <View key={schedule.id} style={styles.mowingRow}>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.mowingDayRow}>
-                        <Text style={styles.mowingServiceType}>
-                          {formatServiceType(schedule.serviceType)}
-                        </Text>
-                        <View style={[styles.dayBadge, isToday && styles.dayBadgeToday]}>
-                          <Text style={[styles.dayBadgeText, isToday && styles.dayBadgeTodayText]}>
-                            {DAY_NAMES[schedule.dayOfWeek]}s
-                          </Text>
-                        </View>
-                        <View style={[styles.ccBadge, inSeason ? styles.ccBadgeGreen : styles.ccBadgeGray]}>
-                          <Text style={[styles.ccBadgeText, inSeason ? styles.ccBadgeTextGreen : styles.ccBadgeTextGray]}>
-                            {inSeason ? 'In Season' : 'Off Season'}
-                          </Text>
-                        </View>
-                      </View>
-                      {!inSeason ? (
-                        <Text style={styles.offSeason}>
-                          Off season{seasonRange ? ` · Season: ${seasonRange}` : ''}
-                        </Text>
-                      ) : nextDate ? (
-                        <View>
-                          <Text style={styles.nextDate}>
-                            {isToday ? 'Today' : `Next: ${nextDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`}
-                          </Text>
-                          {seasonRange && <Text style={styles.seasonRange}>Season: {seasonRange}</Text>}
-                        </View>
-                      ) : null}
-                    </View>
-                  </View>
-                );
-              })}
+            <View style={{ gap: 0 }}>
+              {contractServices.rows.map((row) => (
+                <ServiceRow
+                  key={row.service.id}
+                  item={row}
+                  today={contractServices.today}
+                  role={user?.role}
+                  canMark={false}
+                  showCheckButton={false}
+                  onPress={() => router.push('/(hoa-tabs)/calendar')}
+                  onMarkDone={() => {}}
+                />
+              ))}
             </View>
           )}
         </View>

@@ -1,6 +1,5 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useToast } from '@/hooks/useToast';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity, RefreshControl, Alert, Linking, Platform,
 } from 'react-native';
@@ -12,8 +11,6 @@ import NavyHeader, { subtitleStyles as ss } from '@/components/NavyHeader';
 import { useNavyHeaderProps } from '@/components/useNavyHeaderProps';
 import SearchModal from '@/components/SearchModal';
 import CalendarView from '@/components/CalendarView';
-import LogVisitModal from '@/components/LogVisitModal';
-import Toast from '@/components/Toast';
 import SyncBar from '@/components/SyncBar';
 import TaskSectionHeader from '@/components/TaskSectionHeader';
 import ModeSwitch, { type TasksMode } from '@/components/schedule/ModeSwitch';
@@ -23,7 +20,7 @@ import { getSchedule, scheduleKey, type ScheduleResponse } from '@/lib/schedule/
 import { canSeeScheduleSwitch, groupForList } from '@/lib/schedule/model';
 import { useCommunity } from '@/client/contexts/CommunityContext';
 import { useAuth } from '@/client/contexts/AuthContext';
-import { useOffline, ServiceSchedule } from '@/client/contexts/OfflineContext';
+import { useOffline } from '@/client/contexts/OfflineContext';
 import { useScheduleQueue } from '@/client/contexts/ScheduleQueueContext';
 import { useMapFilter } from '@/client/contexts/MapFilterContext';
 import { getTaskPageConfigForRole } from '@/constants/taskPageRoleConfig';
@@ -161,9 +158,6 @@ export default function TasksScreen() {
   const { pending: pendingScheduleMarks } = useScheduleQueue();
   const {
     isOnline, cachedTasks, cacheTasks, pendingCompletions, syncPendingCompletions,
-    cachedServiceSchedules, cachedServiceVisits, pendingServiceVisits,
-    cacheServiceSchedules, cacheServiceVisits, addPendingServiceVisit,
-    syncPendingServiceVisits,
   } = useOffline();
   const [tasksMode, setTasksMode] = React.useState<TasksMode>('schedule');
   const [syncing, setSyncing] = React.useState(false);
@@ -171,9 +165,6 @@ export default function TasksScreen() {
   const [searchVisible, setSearchVisible] = React.useState(false);
   const [viewMode, setViewMode] = React.useState<ViewMode>('list');
   const [contractorViewMode, setContractorViewMode] = React.useState<ContractorViewMode>('today');
-  const [logVisitSchedule, setLogVisitSchedule] = React.useState<ServiceSchedule | null>(null);
-  const [logVisitDate, setLogVisitDate] = React.useState<string | undefined>(undefined);
-  const { showToast, toastProps } = useToast();
   const [acknowledgingId, setAcknowledgingId] = React.useState<string | null>(null);
   const [markingInProgressId, setMarkingInProgressId] = React.useState<string | null>(null);
   const [completedExpanded, setCompletedExpanded] = React.useState(false);
@@ -283,30 +274,6 @@ export default function TasksScreen() {
     }
   }, [dataUpdatedAt]);
 
-  const { data: schedules, refetch: refetchSchedules } = useQuery({
-    queryKey: ['service-schedules', communityId],
-    queryFn: async () => {
-      const res = await apiRequest('GET', `/api/communities/${communityId}/service-schedules`);
-      const data = await res.json();
-      if (communityId) cacheServiceSchedules(communityId, data);
-      return data as ServiceSchedule[];
-    },
-    enabled: !!communityId && isOnline,
-  });
-
-  const { data: recentVisits, refetch: refetchVisits } = useQuery({
-    queryKey: ['service-visits', communityId],
-    queryFn: async () => {
-      const today = new Date().toISOString().split('T')[0];
-      const monthAgo = new Date(Date.now() - 60 * 86400000).toISOString().split('T')[0];
-      const res = await apiRequest('GET', `/api/communities/${communityId}/service-visits?from=${monthAgo}&to=${today}`);
-      const data = await res.json();
-      if (communityId) cacheServiceVisits(communityId, data);
-      return data;
-    },
-    enabled: !!communityId && isOnline,
-  });
-
   React.useEffect(() => {
     if (serverTasks && serverTasks.length > 0) {
       cacheTasks(serverTasks);
@@ -321,30 +288,7 @@ export default function TasksScreen() {
     () => tasks.filter(t => t.status !== 'completed').length,
     [tasks],
   );
-  const displaySchedules = schedules || cachedServiceSchedules;
-  const displayVisits = recentVisits || cachedServiceVisits;
   const today = getTodayDenver();
-
-  const handleLogVisit = async (data: any) => {
-    if (isOnline) {
-      try {
-        await apiRequest('POST', `/api/service-schedules/${data.scheduleId}/log`, {
-          serviceDate: data.serviceDate,
-          employeeSignOffName: data.employeeSignOffName,
-          notes: data.notes,
-          completedAt: data.completedAt,
-        });
-        refetchVisits();
-        refetchSchedules();
-      } catch (e: any) {
-        await addPendingServiceVisit(data);
-        Alert.alert('Queued Offline', 'Visit logged offline and will sync when connected.');
-      }
-    } else {
-      await addPendingServiceVisit(data);
-      Alert.alert('Queued Offline', 'Visit logged offline and will sync when connected.');
-    }
-  };
 
   const handleAcknowledge = async (task: Task) => {
     setAcknowledgingId(task.id);
@@ -872,14 +816,7 @@ export default function TasksScreen() {
         contractorViewMode === 'calendar' ? (
           <CalendarView
             tasks={tasks}
-            schedules={displaySchedules || []}
-            visits={displayVisits || []}
-            pendingVisits={pendingServiceVisits}
             onTaskPress={(taskId) => router.push(`/task/${taskId}`)}
-            onLogVisit={(schedule, dateStr) => {
-              setLogVisitSchedule(schedule);
-              setLogVisitDate(dateStr);
-            }}
             onViewDayOnMap={handleViewDayOnMap}
             isOffline={!isOnline}
           />
@@ -910,14 +847,7 @@ export default function TasksScreen() {
       ) : viewMode === 'calendar' ? (
         <CalendarView
           tasks={tasks}
-          schedules={displaySchedules || []}
-          visits={displayVisits || []}
-          pendingVisits={pendingServiceVisits}
           onTaskPress={(taskId) => router.push(`/task/${taskId}`)}
-          onLogVisit={(schedule, dateStr) => {
-            setLogVisitSchedule(schedule);
-            setLogVisitDate(dateStr);
-          }}
           onViewDayOnMap={handleViewDayOnMap}
           isOffline={!isOnline}
           role={user?.role as any}
@@ -1010,16 +940,6 @@ export default function TasksScreen() {
         </View>
       )}
 
-      <LogVisitModal
-        visible={!!logVisitSchedule}
-        schedule={logVisitSchedule}
-        onClose={() => { setLogVisitSchedule(null); setLogVisitDate(undefined); }}
-        onSubmit={handleLogVisit}
-        onSuccess={() => showToast('Visit logged')}
-        userName={user?.displayName || ''}
-        prefillDate={logVisitDate}
-      />
-
       {undoStartEarly && (
         <View style={styles.undoToast} testID="undo-start-early-toast">
           <Text style={styles.undoToastText}>Task started early</Text>
@@ -1033,7 +953,6 @@ export default function TasksScreen() {
           </TouchableOpacity>
         </View>
       )}
-      <Toast {...toastProps} />
     </View>
   );
 }

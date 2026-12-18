@@ -78,4 +78,5 @@ export const taskFixtureImports = `
   import * as policy from "./policy";
   import { route } from "./routes/handler";
   import { targetHasHoaRole } from "./routes/userRules";
+  import { isRetiredContractTask } from "./retiredContractTasks";
 `;

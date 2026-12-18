@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { useToast } from '@/hooks/useToast';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, RefreshControl,
   ActivityIndicator, Alert,
@@ -10,14 +9,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { apiRequest } from '@/lib/query-client';
 import { useCommunity } from '@/client/contexts/CommunityContext';
 import { useAuth } from '@/client/contexts/AuthContext';
-import { useOffline, ServiceSchedule } from '@/client/contexts/OfflineContext';
+import { useOffline } from '@/client/contexts/OfflineContext';
 import StatusBarFill from '@/components/StatusBarFill';
 import NavyHeader, { subtitleStyles as ss } from '@/components/NavyHeader';
 import { useNavyHeaderProps } from '@/components/useNavyHeaderProps';
 import SearchModal from '@/components/SearchModal';
-import MowingDayCard from '@/components/MowingDayCard';
-import LogVisitModal from '@/components/LogVisitModal';
-import Toast from '@/components/Toast';
 import NotificationBell from '@/components/NotificationBell';
 import SyncBar from '@/components/SyncBar';
 import { getRoleCopy } from '@/constants/roleCopy';
@@ -125,15 +121,10 @@ export default function DashboardScreen() {
   const navyHeaderProps = useNavyHeaderProps();
   const {
     isOnline, pendingCompletions, syncPendingCompletions,
-    cachedServiceSchedules, cachedServiceVisits, pendingServiceVisits,
-    cacheServiceSchedules, cacheServiceVisits, addPendingServiceVisit,
-    syncPendingServiceVisits,
   } = useOffline();
-  const { showToast, toastProps } = useToast();
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [searchVisible, setSearchVisible] = useState(false);
-  const [logVisitSchedule, setLogVisitSchedule] = useState<ServiceSchedule | null>(null);
 
   const communityId = activeCommunity?.id;
 
@@ -192,66 +183,15 @@ export default function DashboardScreen() {
     }
   }, [dataUpdatedAt]);
 
-  const { data: schedules, isLoading: schedulesLoading, refetch: refetchSchedules } = useQuery({
-    queryKey: ['service-schedules', communityId],
-    queryFn: async () => {
-      const res = await apiRequest('GET', `/api/communities/${communityId}/service-schedules`);
-      const data = await res.json();
-      if (communityId) cacheServiceSchedules(communityId, data);
-      return data as ServiceSchedule[];
-    },
-    enabled: !!communityId && isOnline,
-  });
-
-  const { data: recentVisits, refetch: refetchVisits } = useQuery({
-    queryKey: ['service-visits', communityId],
-    queryFn: async () => {
-      const today = new Date().toISOString().split('T')[0];
-      const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().split('T')[0];
-      const res = await apiRequest('GET', `/api/communities/${communityId}/service-visits?from=${weekAgo}&to=${today}`);
-      const data = await res.json();
-      if (communityId) cacheServiceVisits(communityId, data);
-      return data;
-    },
-    enabled: !!communityId && isOnline,
-  });
-
-  const displaySchedules = schedules || cachedServiceSchedules;
-  const displayVisits = recentVisits || cachedServiceVisits;
-
   const queryClient = useQueryClient();
-
-  const handleLogVisit = async (data: any) => {
-    if (isOnline) {
-      try {
-        await apiRequest('POST', `/api/service-schedules/${data.scheduleId}/log`, {
-          serviceDate: data.serviceDate,
-          employeeSignOffName: data.employeeSignOffName,
-          notes: data.notes,
-          completedAt: data.completedAt,
-        });
-        refetchVisits();
-        refetchSchedules();
-      } catch (e: any) {
-        await addPendingServiceVisit(data);
-        Alert.alert('Queued Offline', 'Visit logged offline and will sync when connected.');
-      }
-    } else {
-      await addPendingServiceVisit(data);
-      Alert.alert('Queued Offline', 'Visit logged offline and will sync when connected.');
-    }
-  };
 
   const handleSyncNow = async () => {
     setSyncing(true);
     try {
-      const [syncResult, serviceResult] = await Promise.all([
-        syncPendingCompletions(),
-        syncPendingServiceVisits(),
-      ]);
-      const [dashResult] = await Promise.all([refetch(), refetchVisits(), refetchSchedules()]);
+      const syncResult = await syncPendingCompletions();
+      const dashResult = await refetch();
       if (dashResult.error) throw dashResult.error;
-      if ((syncResult?.failed ?? 0) > 0 || (serviceResult?.failed ?? 0) > 0) {
+      if ((syncResult?.failed ?? 0) > 0) {
         throw new Error('Some items failed to upload');
       }
       setLastSyncedAt(new Date());
@@ -453,14 +393,6 @@ export default function DashboardScreen() {
               );
             })()}
 
-            <MowingDayCard
-              schedules={displaySchedules || []}
-              visits={displayVisits || []}
-              pendingVisits={pendingServiceVisits}
-              onLogVisit={(schedule) => setLogVisitSchedule(schedule)}
-              loading={schedulesLoading}
-            />
-
             <View style={styles.section}>
               <View style={styles.sectionHeaderRow}>
                 <Ionicons name="calendar-outline" size={18} color="#0C1D31" />
@@ -571,15 +503,6 @@ export default function DashboardScreen() {
           }
         }}
       />
-      <LogVisitModal
-        visible={!!logVisitSchedule}
-        schedule={logVisitSchedule}
-        onClose={() => setLogVisitSchedule(null)}
-        onSubmit={handleLogVisit}
-        onSuccess={() => showToast('Visit logged')}
-        userName={user?.displayName || ''}
-      />
-      <Toast {...toastProps} />
     </View>
   );
 }

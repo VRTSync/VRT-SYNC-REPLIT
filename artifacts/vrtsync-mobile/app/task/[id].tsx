@@ -38,6 +38,7 @@ type Task = {
   origin: string | null;
   category: string | null;
   acknowledgedAt: string | null;
+  retired?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -93,25 +94,9 @@ const statusLabels: Record<string, string> = {
   acknowledged: 'Acknowledged',
 };
 
-function getTodayDenver(): Date {
-  const now = new Date();
-  const todayStr = now.toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
-  return new Date(todayStr + 'T00:00:00');
-}
-
 function toDateOnly(s: string): Date {
   const d = s.includes('T') ? s.split('T')[0] : s;
   return new Date(d + 'T00:00:00');
-}
-
-function isInWindow(task: Task): 'before' | 'in' | 'after' | null {
-  if (!task.windowStart || !task.windowEnd) return null;
-  const today = getTodayDenver();
-  const start = toDateOnly(task.windowStart);
-  const end = toDateOnly(task.windowEnd);
-  if (today < start) return 'before';
-  if (today > end) return 'after';
-  return 'in';
 }
 
 function LifecycleTimeline({ task, completions }: { task: Task; completions: Completion[] }) {
@@ -437,7 +422,7 @@ export default function TaskDetailScreen() {
     );
   }
 
-  if (!task && !isLoading) {
+  if (!task) {
     const msg = anyError?.message ?? '';
     const errorMessage = !isError
       ? 'Task not found.'
@@ -473,6 +458,7 @@ export default function TaskDetailScreen() {
   }
 
   const pendingForTask = pendingCompletions.find(c => c.taskId === id && c.state !== 'synced');
+  const isRetired = !!task.retired;
 
   return (
     <View style={styles.container}>
@@ -482,7 +468,7 @@ export default function TaskDetailScreen() {
           <Ionicons name="arrow-back" size={22} color="#0C1D31" />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{task.title}</Text>
-        {isContractor && task.status === 'in_progress' && !pendingForTask ? (
+        {isContractor && !isRetired && task.status === 'in_progress' && !pendingForTask ? (
           <TouchableOpacity onPress={() => setShowCompleteForm(true)} style={styles.headerActionBtn}>
             <Ionicons name="checkmark-circle-outline" size={24} color="#25C1AC" />
           </TouchableOpacity>
@@ -491,6 +477,15 @@ export default function TaskDetailScreen() {
         )}
       </View>
       <KeyboardAwareScrollViewCompat style={{ flex: 1 }} contentContainerStyle={styles.content} bottomOffset={60}>
+
+      {isRetired && (
+        <View style={styles.retiredBanner} testID="retired-task-banner">
+          <Ionicons name="information-circle-outline" size={18} color="#1565c0" />
+          <Text style={styles.retiredBannerText}>
+            This contract service moved to the Schedule.
+          </Text>
+        </View>
+      )}
 
       {pendingForTask && (
         <View style={[styles.offlineBanner, {
@@ -664,21 +659,11 @@ export default function TaskDetailScreen() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Details</Text>
             {task.windowStart && task.windowEnd ? (
-              <View style={styles.windowRow}>
-                <Ionicons name="time-outline" size={16} color={
-                  isInWindow(task) === 'after' ? '#c62828' :
-                  isInWindow(task) === 'in' ? '#25C1AC' : '#1565c0'
-                } />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.detailText}>
-                    Window: {toDateOnly(task.windowStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – {toDateOnly(task.windowEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                  </Text>
-                  {isInWindow(task) === 'after' && task.status !== 'completed' ? (
-                    <Text style={styles.windowWarning}>Window has passed</Text>
-                  ) : isInWindow(task) === 'before' && task.status !== 'completed' ? (
-                    <Text style={styles.windowUpcoming}>Not yet in window</Text>
-                  ) : null}
-                </View>
+              <View style={styles.detailRow}>
+                <Ionicons name="time-outline" size={16} color="#666" />
+                <Text style={styles.detailText}>
+                  Window: {toDateOnly(task.windowStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – {toDateOnly(task.windowEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                </Text>
               </View>
             ) : null}
             {task.address ? (
@@ -720,26 +705,6 @@ export default function TaskDetailScreen() {
               </View>
             )}
           </View>
-
-          {task.windowStart && task.windowEnd && isInWindow(task) !== 'in' && task.status !== 'completed' && (
-            user?.role === 'admin' ? (
-              <View style={styles.adminOverrideBanner}>
-                <Ionicons name="shield-checkmark-outline" size={16} color="#e65100" />
-                <Text style={styles.adminOverrideText}>
-                  Admin override: You can complete this task outside its execution window.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.windowBlockBanner}>
-                <Ionicons name="lock-closed-outline" size={16} color="#c62828" />
-                <Text style={styles.windowBlockText}>
-                  {isInWindow(task) === 'before'
-                    ? `This task cannot be completed until ${toDateOnly(task.windowStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.`
-                    : `This task's execution window ended on ${toDateOnly(task.windowEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.`}
-                </Text>
-              </View>
-            )
-          )}
         </>
       )}
 
@@ -976,7 +941,7 @@ export default function TaskDetailScreen() {
         </View>
       </Modal>
 
-      {isContractor && !pendingForTask && task.status !== 'completed'
+      {isContractor && !isRetired && !pendingForTask && task.status !== 'completed'
         && (task.status === 'pending' || task.status === 'acknowledged') && !showCompleteForm && (
         <TouchableOpacity
           style={styles.markInProgressButton}
@@ -998,7 +963,7 @@ export default function TaskDetailScreen() {
         </TouchableOpacity>
       )}
 
-      {isContractor && showCompleteForm && task.status === 'in_progress' && !pendingForTask && (
+      {isContractor && !isRetired && showCompleteForm && task.status === 'in_progress' && !pendingForTask && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Complete Task</Text>
 
@@ -1095,19 +1060,14 @@ export default function TaskDetailScreen() {
         </View>
       )}
 
-      {isContractor && !showCompleteForm && task.status === 'in_progress' && !pendingForTask && (() => {
-        const windowStatus = isInWindow(task);
-        const blocked = windowStatus !== null && windowStatus !== 'in' && user?.role !== 'admin';
-        if (blocked) return null;
-        return (
-          <TouchableOpacity
-            style={styles.completeButton}
-            onPress={() => setShowCompleteForm(true)}
-          >
-            <Text style={styles.completeButtonText}>Complete This Task</Text>
-          </TouchableOpacity>
-        );
-      })()}
+      {isContractor && !isRetired && !showCompleteForm && task.status === 'in_progress' && !pendingForTask && (
+        <TouchableOpacity
+          style={styles.completeButton}
+          onPress={() => setShowCompleteForm(true)}
+        >
+          <Text style={styles.completeButtonText}>Complete This Task</Text>
+        </TouchableOpacity>
+      )}
       </KeyboardAwareScrollViewCompat>
       <Toast visible={toastVisible} message={toastMessage} type={toastType} />
     </View>
@@ -1125,6 +1085,19 @@ const styles = StyleSheet.create({
   },
   staleBannerText: { flex: 1, fontSize: 13, color: '#92400e' },
   staleBannerRetry: { fontSize: 13, fontWeight: '600' as const, color: '#b45309' },
+  retiredBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#e3f2fd',
+    borderColor: '#90caf9',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 12,
+  },
+  retiredBannerText: { flex: 1, fontSize: 14, fontWeight: '500' as const, color: '#1565c0' },
   errorContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32, gap: 16 },
   errorText: { fontSize: 16, color: '#555', textAlign: 'center', lineHeight: 24 },
   retryBtn: { backgroundColor: '#25C1AC', borderRadius: 8, paddingHorizontal: 24, paddingVertical: 12 },
