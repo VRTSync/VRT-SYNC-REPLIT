@@ -1,4 +1,7 @@
-import type { Company, HubEvent, HubItem, HubItemCompany } from "@workspace/db";
+import { sql } from "drizzle-orm";
+import { hubItemCompanies } from "@workspace/db";
+import { money } from "../synchub/history";
+import type { HubChange, User, Company, HubEvent, HubItem, HubItemCompany } from "@workspace/db";
 import type { Actor } from "./actor";
 import * as flow from "../synchub/flow";
 
@@ -44,6 +47,12 @@ export function communityViewer(actor: Actor, access: boolean, company: Company 
 export function crewFeaturesOff(v: HubViewer, company?: Company) {
   return v.kind === "crew" && (!v.companyId || !company?.crewFeatures);
 }
+// A returned assignment is audit history, not a former-view grant. The removal and
+// its not_ours event share one database timestamp. Explicit reassignment clears it.
+export function visibleHubLink() {
+  return sql`(${hubItemCompanies.removedAt} is null or not exists (
+ select from hub_events e where e.item_id=${hubItemCompanies.itemId} and e.kind='not_ours' and e.at=${hubItemCompanies.removedAt}))`;
+}
 export function hubViewer(actor: Actor, item: HubItem, ctx: HubContext): HubViewer | null {
   const v = communityViewer(actor, ctx.access, ctx.company);
   if (!v) return null;
@@ -69,7 +78,8 @@ export function hubViewer(actor: Actor, item: HubItem, ctx: HubContext): HubView
 }
 export const seesPrices = (v: HubViewer) => v.kind !== "crew";
 export const seesHistory = (v: HubViewer) => v.kind !== "crew";
-export const canCreateHubItem = (v: HubViewer) => !v.former && ["staff", "pm", "hoa_admin", "am"].includes(v.kind);
+export const canCreateHubItem = (v: HubViewer) =>
+  !v.former && (v.kind === "am" ? !!v.companyId : ["staff", "pm", "hoa_admin"].includes(v.kind));
 export const offersNeedsMe = (v: HubViewer) => !v.former && !["board", "staff"].includes(v.kind);
 export function seesLane(v: HubViewer, key: string) {
   if (v.kind === "crew") return false;
@@ -189,6 +199,124 @@ export function seesHubPhoto(v: HubViewer, item: HubItem, events: HubEvent[], ki
     (kind === "completion_photo" &&
       (v.former
         ? events.some((e) => e.kind === "completed" || e.kind === "crew_done")
-        : ["completed", "work_done"].includes(item.status)))
+        : !!item.completedAt || ["completed", "work_done"].includes(item.status)))
   );
+}
+
+type Key = HubChange["key"];
+type DecisionContext = { limit: number; crewFeatures: boolean };
+export function hubAccess(a: Actor, communityId: string, member: boolean) {
+  return (
+    a.role === "admin" ||
+    (a.role === "hoa_admin" || a.role === "hoa_member" ? a.hoaCommunityId === communityId : member)
+  );
+}
+export const canChangeHubItem = (v: HubViewer) => !v.former;
+export const canStartHubFollowUp = (v: HubViewer | null) => !!v && !v.former && canCreateHubItem(v);
+export const hubRouter = (v: HubViewer) => ["staff", "pm", "hoa_admin"].includes(v.kind);
+export const isHubCrew = (u: User | undefined, member: boolean, i: HubItem) =>
+  !!u?.isActive && member && u.role === "contractor" && u.companyId === i.contractorCompanyId;
+export function hubAuthorizer(u: Actor, member: boolean, communityId: string, over?: boolean) {
+  return (
+    (over !== false && u.role === "hoa_admin" && u.hoaCommunityId === communityId) ||
+    (over !== true && u.role === "property_manager" && member)
+  );
+}
+export const canAnswerHub = (v: HubViewer, id: string) => v.userId === id && canSeeReopenDeadline(v);
+export function hubDenial(k: Key, v: HubViewer, i: HubItem, c: DecisionContext) {
+  const hoa = canSeeReopenDeadline(v),
+    am = v.kind === "am" && !v.former && v.companyId === i.contractorCompanyId,
+    own = i.createdSide === "hoa" ? hoa : am,
+    extra = i.type === "extra_work",
+    over = flow.overLimit(i, c.limit);
+  const ack = "Only the contractor's Account Manager acknowledges.";
+  switch (k) {
+    case "route":
+    case "reroute":
+    case "handled_outside":
+      return hubRouter(v) ? null : "Only the Property Manager, HOA Admin or VRTSync staff route work.";
+    case "not_ours":
+      return am ? null : "Only the contractor's Account Manager can send it back.";
+    case "acknowledge":
+    case "plan":
+      return am ? null : ack;
+    case "assign_crew":
+      return !am ? ack : c.crewFeatures ? null : "Crew features aren't on for your company.";
+    case "send_price":
+      return am && extra && !i.approvedAt ? null : "Only the contractor's Account Manager sends prices.";
+    case "screen":
+      return v.kind === "pm" ? null : "Only the Property Manager screens.";
+    case "approve":
+    case "decline":
+      return v.kind === (over ? "hoa_admin" : "pm")
+        ? null
+        : over
+          ? `Over the ${money(c.limit)} limit, the HOA Admin decides.`
+          : "At or under the limit, the Property Manager decides.";
+    case "override":
+      return v.kind === "staff" ? null : "Only VRTSync staff can record an override.";
+    case "crew_done":
+      return v.kind === "crew" && extra ? null : "Only assigned crew can mark work done.";
+    case "complete":
+      return am || (!extra && v.kind === "crew") ? null : "Only the contractor marks work completed.";
+    case "reopen":
+      return hoa ? null : "Only the Property Manager or HOA Admin can reopen.";
+    case "cancel":
+      return own &&
+        (!am || !extra || (!i.approvedAt && ["submitted", "acknowledged", "price_sent"].includes(i.status)))
+        ? null
+        : "Only the side that sent it can cancel it.";
+    case "add_item_photos":
+      return own || v.kind === "staff"
+        ? null
+        : "Photos on the item come from the side that sent it. Add yours in the conversation.";
+  }
+}
+export function canPlanOnAcknowledgement(i: HubItem) {
+  return i.type === "service_request" || flow.acknowledgeTarget(i) === "approved";
+}
+export function hubMoment(k: Key, i: HubItem, c: DecisionContext, now: Date, revise = false) {
+  if (k === "plan" || k === "assign_crew")
+    return i.status === "approved" || (i.type === "service_request" && i.status === "acknowledged");
+  if (k === "add_item_photos") return !flow.isFinished(i);
+  if (k === "screen" && (i.screenedAt || i.approvedAt || i.declinedAt)) return false;
+  return flow.canTransition(
+    k === "override" ? "approve" : k === "decline" ? (revise ? "ask_revision" : "decline_close") : k,
+    i,
+    now,
+    c.limit,
+  );
+}
+export function actionsFor(v: HubViewer, i: HubItem, c: DecisionContext, now: Date) {
+  const actions: { key: Key | "follow_up"; label: string; style: "primary" | "secondary" | "danger" | "menu" }[] =
+    [];
+  function add(key: Key, label: string, style: (typeof actions)[number]["style"] = "primary") {
+    if (!hubDenial(key, v, i, c) && hubMoment(key, i, c, now)) actions.push({ key, label, style });
+  }
+  if (v.former || v.kind === "board") return actions;
+  if (canSeeReopenDeadline(v) && flow.isClosed(i, now))
+    actions.push({ key: "follow_up", label: "Start a follow-up", style: "secondary" });
+  add("route", "Route");
+  add("approve", "Approve");
+  add("decline", "Decline", "secondary");
+  add("screen", "Screen it");
+  add("reopen", "Reopen", "secondary");
+  add("acknowledge", "Acknowledge");
+  add(
+    "send_price",
+    i.status === "price_sent" ? "Change price" : "Send a price",
+    i.status === "acknowledged" ? "primary" : "secondary",
+  );
+  add("complete", i.status === "work_done" ? "Add the invoice" : "Mark completed");
+  add("crew_done", "Mark done");
+  if (i.type === "service_request" || i.status === "approved") {
+    add("plan", "Plan a date", "secondary");
+    add("assign_crew", "Assign crew", "secondary");
+  }
+  add("override", "Staff override", "danger");
+  add("not_ours", "Not ours", "menu");
+  add("reroute", "Reroute", "menu");
+  add("handled_outside", "Handled outside VRTSync", "menu");
+  add("cancel", "Cancel", "menu");
+  return actions;
 }

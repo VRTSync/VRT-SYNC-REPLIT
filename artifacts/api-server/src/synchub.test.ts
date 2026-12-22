@@ -82,6 +82,16 @@ describe("SyncHub migration 0031", () => {
   });
   const message = `INSERT INTO hub_messages (item_id,author_user_id,body,lane,lane_company_id,client_key)
     VALUES ($1,'author','hello',$2,NULLIF($3,''),'retry') RETURNING id`;
+  it("allows only the two additional unrouted terminal statuses on replay", async () => {
+    const change = readFileSync(
+      new URL("../../../lib/db/migrations/0032_synchub_unrouted_closure.sql", import.meta.url),
+      "utf8",
+    );
+    await query(change);
+    await query(change);
+    for (const state of ["handled_outside", "cancelled"]) await query(insert, ["service_request", state]);
+    await refused(insert, "23514", ["service_request", "submitted"]);
+  });
   it("enforces lane scope and message retry uniqueness", async () => {
     const { id } = await newItem();
     await refused(message, "23514", [id, "company", ""]);
@@ -118,9 +128,27 @@ import { fileURLToPath } from "node:url";
 import type { Server } from "node:http";
 import express from "express";
 import { build } from "esbuild";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 
-describe("SyncHub property reads", () => {
+describe("SyncHub property reads and actions", () => {
+  const claims: unknown[] = [];
+  const tables = [
+    "contracts",
+    "contract_services",
+    "communities",
+    "users",
+    "companies",
+    "community_members",
+    "organizations",
+    "hub_items",
+    "hub_item_companies",
+    "hub_messages",
+    "hub_reads",
+    "hub_events",
+    "hub_overrides",
+    "hub_files",
+    "hub_banner_seen",
+  ];
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   let client: pg.PoolClient, server: Server, base: string, bundle: string;
   let queries: { sql: string; params: unknown[] }[];
@@ -155,6 +183,16 @@ describe("SyncHub property reads", () => {
         {
           name: "hub-fixtures",
           setup(b) {
+            b.onResolve({ filter: /\/objectStorage$/ }, () => ({ path: "storage", namespace: "mock-storage" }));
+            b.onLoad({ filter: /.*/, namespace: "mock-storage" }, () => ({
+              contents: `
+            export const parseUploadURL=url=>({valid:url.startsWith('mock:')});
+            export class ObjectForbiddenError extends Error{} export class ObjectNotFoundError extends Error{}
+            export class ObjectStorageService{
+              async claimObjectForCaller(url,id,acl){__claims.push(acl);return url}
+              async getObjectEntityFile(url){return {getMetadata:async()=>[{contentType:url.includes('pdf')?'application/pdf':'image/jpeg',size:url.includes('big')?22000000:1234}]}}
+            }`,
+            }));
             b.onResolve({ filter: /^@workspace\/db$/ }, () => ({
               path: fileURLToPath(new URL("../../../lib/db/src/schema/schema.ts", import.meta.url)),
             }));
@@ -173,22 +211,12 @@ describe("SyncHub property reads", () => {
     queries = [];
     await run("BEGIN");
     // Temporary copies preserve indexes, without touching real rows or sequence numbers.
-    for (const table of [
-      "communities",
-      "users",
-      "companies",
-      "community_members",
-      "organizations",
-      "hub_items",
-      "hub_item_companies",
-      "hub_messages",
-      "hub_reads",
-      "hub_events",
-      "hub_overrides",
-      "hub_files",
-      "hub_banner_seen",
-    ])
+    claims.length = 0;
+    for (const table of tables)
       await run(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING ALL) ON COMMIT DROP`);
+    await run(
+      `CREATE TEMP SEQUENCE test_hub_seq START 6000; ALTER TABLE hub_items ALTER COLUMN number SET DEFAULT nextval('test_hub_seq')`,
+    );
     await run(`INSERT INTO communities(id,name) VALUES ('home','Villas'),('away','Other');
  INSERT INTO companies(id,name,normalized_name,kind,crew_features) VALUES ('hp','High Plains','hp','contractor',true),('other','Other','other','contractor',true),('west','Westwind','west','management_company',false);
  INSERT INTO users(id,username,password,display_name,role,company_id,hoa_community_id,organization_id)
@@ -217,13 +245,17 @@ describe("SyncHub property reads", () => {
         await run("RELEASE hub");
       }
     }) as typeof database.transaction;
+    await start(database);
+  });
+  async function start(database: NodePgDatabase) {
     const mod = { exports: {} as any };
-    new Function("require", "module", "exports", "__db", "__pool", bundle)(
+    new Function("require", "module", "exports", "__db", "__pool", "__claims", bundle)(
       createRequire(import.meta.url),
       mod,
       mod.exports,
       database,
       client,
+      claims,
     );
     const app = express();
     app.use(express.json());
@@ -238,7 +270,7 @@ describe("SyncHub property reads", () => {
     server = app.listen(0, "127.0.0.1");
     await new Promise<void>((resolve) => server.on("listening", resolve));
     base = `http://127.0.0.1:${(server.address() as any).port}/api/synchub`;
-  });
+  }
   afterEach(async () => {
     server?.close();
     await run("ROLLBACK");
@@ -538,5 +570,415 @@ describe("SyncHub property reads", () => {
     });
     assert(!JSON.stringify(events).includes("DELETED TEXT"));
     assert(!JSON.stringify(events).includes("<img>"));
+  });
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" });
+  const day = (offset: number) => new Date(Date.parse(today) + offset * 86400000).toISOString().slice(0, 10);
+  const create = (u = "hoa", data: object = {}, code = 201) =>
+    api(u, list, code, {
+      type: "service_request",
+      category: "irrigation",
+      locationText: "North entrance",
+      title: "Leak",
+      clientKey: randomUUID(),
+      unknown: "ignored",
+      ...data,
+    });
+  const act = (u: string, x: any, path: string, data: object = {}, code = 200) =>
+    api(u, `/items/${x.id}/${path}`, code, { version: x.version, ...data });
+  const keys = (x: any) => x.actions.map((b: any) => b.key);
+  const file = (idempotencyKey: string) => ({
+    uploadURL: "mock:" + idempotencyKey,
+    idempotencyKey,
+    fileName: idempotencyKey,
+  });
+  const photo = file("jpg"),
+    pdf = file("pdf"),
+    reason = "Different contractor",
+    note = "Please review",
+    decision = { round: 1, note };
+  const extra = (priceCents = 126000) => create("am", { type: "extra_work", priceCents });
+  const second = () =>
+    run(
+      `INSERT INTO users(id,username,password,display_name,role,company_id) VALUES ('second','second','x','Second','contractor_manager','other');INSERT INTO community_members(user_id,community_id) VALUES('second','home')`,
+    );
+  const holder = (company: string) =>
+    run(
+      `INSERT INTO contracts(id,community_id,contractor_company_id,contract_type,start_date,end_date,extra_contractor_reason) VALUES ('${company}','home','${company}','Year',current_date-3,current_date+3,'split'); INSERT INTO contract_services(contract_id,name,category,kind) VALUES('${company}','Repair','irrigation','on_request')`,
+    );
+  async function history(x: any, expected: Record<string, object>) {
+    const events = (await run("SELECT kind,data FROM hub_events WHERE item_id=$1 ORDER BY at", [x.id])).rows;
+    for (const [kind, data] of Object.entries(expected))
+      assert(
+        events.some((e) => e.kind === kind && Object.entries(data).every(([k, v]) => e.data[k] === v)),
+        JSON.stringify({ kind, events }),
+      );
+    const h = await api("staff", `/items/${x.id}/history`);
+    assert.equal(h.events.length, events.length);
+    for (const e of h.events) assert.doesNotMatch(e.text, /NaN|undefined|Item updated/);
+  }
+  it("selects only live category holders, requires a choice for two and deduplicates client retries", async () => {
+    for (const u of ["board", "crew", "outsider"]) await create(u, {}, 403);
+    const held = await create();
+    assert.equal(held.status.key, "needs_routing");
+    assert(held.requireCompletionPhoto);
+    await holder("hp");
+    const x = await create("hoa", { clientKey: "retry" });
+    assert.equal(x.status.key, "submitted");
+    assert.equal(x.contractor.companyId, "hp");
+    assert.equal((await create("hoa", { clientKey: "retry" })).id, x.id);
+    await second();
+    await holder("other");
+    assert.equal((await create("hoa", {}, 400)).options.length, 2);
+    const opts = await api("pm", "/communities/home/route-options?category=irrigation");
+    assert(opts.options.every((o: any) => o.holdsCategory && o.extraContractorReason === "split"));
+    const y = await create("hoa", { routeTo: "other" });
+    await history(y, { sent: { toCompanyId: "other" }, routed: { toCompanyId: "other" } });
+    await run("UPDATE contract_services SET archived_at=now() WHERE contract_id='hp'");
+    assert.equal((await create()).contractor.companyId, "other");
+    await create("pm", { routeTo: "west" }, 400);
+  });
+  it("validates creation, links closed follow-ups and limits manager creation to their company", async () => {
+    for (const k of ["title", "category", "locationText"]) await create("pm", { [k]: undefined }, 400);
+    const x = await create("am", { routeTo: "hold" });
+    assert.equal(x.status.key, "acknowledged");
+    assert.equal(x.contractor.companyId, "hp");
+    await create("am", { type: "extra_work" }, 400);
+    const y = await extra();
+    assert.equal(y.price.round, 1);
+    assert.equal(y.status.key, "price_sent");
+    await create("hoa", { followUpOfItemId: x.id }, 400);
+    await run("UPDATE hub_items SET status='completed',completed_at=now()-interval '16 days' WHERE id=$1", [x.id]);
+    const z = await create("pm", { followUpOfItemId: x.id });
+    assert.equal(z.followUpOf.id, x.id);
+    await history(x, { follow_up: { itemId: z.id, number: z.number } });
+  });
+  it("routes, changes contractors, confirms accepted work and freezes former access", async () => {
+    await second();
+    const x = await create();
+    const y = await act("pm", x, "route", { companyId: "other", note });
+    await act("pm", y, "route", { companyId: "hp" }, 409);
+    const z = await act("staff", y, "reroute", { companyId: "hp", reason });
+    assert.equal(z.status.key, "submitted");
+    const ack = await act("am", z, "acknowledge", {
+      plannedDate: today,
+      crewUserId: "crew",
+      crewInstructions: "Find valve",
+      note,
+    });
+    assert.equal((await api("crew", "/items/" + x.id)).instructions[0].body, "Find valve");
+    const move = { companyId: "other", reason };
+    const needs = await act("hoa", ack, "reroute", move, 409);
+    assert(needs.needsConfirm);
+    assert.equal(needs.alreadyDone.length, 3);
+    const moved = await act("hoa", ack, "reroute", { ...move, confirmAfterAcceptance: true });
+    assert(!moved.crew && !moved.plannedDate && !moved.price);
+    const former = await api("am", "/items/" + x.id);
+    assert(former.former.removedAt);
+    assert.deepEqual(keys(former), []);
+    await api("crew", "/items/" + x.id, 404);
+    await history(x, {
+      routed: { toCompanyId: "other" },
+      rerouted: { fromCompanyId: "hp", toCompanyId: "other", reason, afterAcceptance: true },
+      acknowledged: { plannedDate: today },
+      crew_assigned: { crewUserId: "crew" },
+    });
+  });
+  it("sends back with a receipt only and closes unrouted items without inventing a contractor", async () => {
+    const x = await create("hoa", { routeTo: "hp" });
+    await act("am", x, "not-ours", { reason: "other" }, 400);
+    const y = await act("am", x, "not-ours", { reason: "other", note });
+    assert.deepEqual(y, { id: x.id, status: "needs_routing", version: 2 });
+    await api("am", "/items/" + x.id, 404);
+    const data = { reason: "urgent", vendor: "Shop" };
+    await act("pm", y, "handled-outside", data, 400);
+    const z = await act("pm", y, "handled-outside", { ...data, note, photos: [photo], pdf });
+    assert.equal(z.finish.vendor, "Shop");
+    await history(x, { not_ours: { reason: "other", note }, handled_outside: { ...data, note } });
+    assert.equal(
+      (await act("pm", await create(), "cancel", { reason: "duplicate", note })).status.key,
+      "cancelled",
+    );
+  });
+  it("keeps both acknowledgement messages without assigning a crew", async () => {
+    const x = await create("pm", { routeTo: "hp" });
+    await act("am", x, "acknowledge", { note, crewInstructions: "Look here" });
+    assert.deepEqual((await run("SELECT lane,body FROM hub_messages ORDER BY lane::text")).rows, [
+      { lane: "company", body: "Look here" },
+      { lane: "everyone", body: note },
+    ]);
+  });
+  it("allows a new contractor to send their first price in a later round", async () => {
+    await second();
+    const x = await extra();
+    const y = await act("pm", x, "reroute", { reason, companyId: "other", confirmAfterAcceptance: true });
+    assert.equal(y.price, null);
+    const z = await act("second", y, "price", { priceCents: 44000 });
+    assert.equal(z.price.round, 2);
+    assert.match((await api("pm", `/items/${z.id}/history`)).events.at(-1).text, /sent a price: \$440/);
+  });
+  it("prevents scheduling and crew exposure until Extra Work is approved", async () => {
+    const x = await create("pm", { routeTo: "hp", type: "extra_work" });
+    for (const fields of [{ plannedDate: today }, { crewUserId: "crew" }, { crewInstructions: "Start now" }])
+      await act("am", x, "acknowledge", fields, 409);
+    const y = await act("am", x, "acknowledge");
+    await act("am", y, "plan", { plannedDate: today }, 409);
+    await act("am", y, "crew", { crewUserId: "crew" }, 409);
+    await api("crew", "/items/" + x.id, 404);
+  });
+  it("keeps returned items hidden after routing elsewhere, cancellation or outside closure", async () => {
+    await second();
+    for (const [path, data] of [
+      ["route", { companyId: "other" }],
+      ["cancel", { reason: "mistake", note }],
+      ["handled-outside", { reason: "urgent", vendor: "External", note }],
+    ] as const) {
+      const x = await create("pm", { routeTo: "hp" });
+      const y = await act("am", x, "not-ours", { reason: "wrong_property", note });
+      await act("pm", y, path, data);
+      await api("am", "/items/" + x.id, 404);
+      await api("am", "/items/" + x.id + "/history", 404);
+      assert(!(await api("am", list + "?filter=open")).items.some((r: any) => r.id === x.id));
+      assert(
+        (await run("SELECT removed_at FROM hub_item_companies WHERE company_id='hp' AND item_id=$1", [x.id]))
+          .rows[0].removed_at,
+      );
+    }
+  });
+  it("guards crew assignment, notes, planning and stale versions", async () => {
+    const x = await create("pm", { routeTo: "hp" });
+    const ack = { crewUserId: "crew" };
+    await run("UPDATE companies SET crew_features=false WHERE id='hp'");
+    await act("am", x, "acknowledge", ack, 403);
+    await run(
+      "UPDATE companies SET crew_features=true WHERE id='hp';UPDATE users SET company_id='other' WHERE id='othercrew'",
+    );
+    await act("am", x, "acknowledge", { crewUserId: "othercrew" }, 403);
+    await act("am", x, "acknowledge", { ...ack, crewInstructions: "Pay $480" }, 400);
+    const y = await act("am", x, "acknowledge");
+    assert.equal((await act("am", x, "plan", { plannedDate: today }, 409)).version, y.version);
+    await act("am", y, "plan", { plannedDate: day(366) }, 400);
+    const z = await act("am", y, "plan", { plannedDate: day(1) });
+    const w = await act("am", z, "crew", { ...ack, instructions: "Go now" });
+    assert(w.crew);
+    await act("am", w, "price", { priceCents: 1 }, 403);
+    await history(w, { planned: { plannedDate: day(1) }, crew_assigned: ack });
+  });
+  it("restarts screening on a changed quote and enforces the current approval limit and round", async () => {
+    const x = await extra();
+    await act("pm", x, "approve", decision, 403);
+    const y = await act("pm", x, "screen", { ...decision, rec: "approve" });
+    await act("pm", y, "screen", { ...decision, rec: "approve" }, 409);
+    await act("am", y, "price", { priceCents: 48000 }, 400);
+    const z = await act("am", y, "price", { priceCents: 48000, reason, quotePdf: pdf });
+    assert.equal(z.price.round, 2);
+    assert(!z.screening && !z.approval);
+    await act("pm", z, "approve", decision, 409);
+    await act("hoa", z, "approve", { round: 2, note }, 403);
+    const approved = await act("pm", z, "approve", { round: 2, note });
+    assert(approved.approval);
+    await history(x, {
+      price_sent: { round: 2, cents: 48000, reason },
+      screened: { rec: "approve", note },
+      approved: { cents: 48000, note },
+      alerted: { who: "hoa_admin", why: "pm_approved_alone" },
+    });
+    const screened = await act("pm", await extra(), "screen", { ...decision, rec: "none" });
+    await act("hoa", screened, "approve", decision);
+    const low = await extra(48000);
+    await run("UPDATE communities SET approval_limit_cents=40000 WHERE id='home'");
+    await act("pm", low, "approve", decision, 403);
+    await act("hoa", low, "approve", decision);
+    await history(low, { alerted: { who: "pm", why: "hoa_decided_unscreened" } });
+  });
+  it("requests a revision or declines with a note", async () => {
+    const x = await extra();
+    await act("hoa", x, "decline", { round: 1, mode: "close" }, 400);
+    const y = await act("hoa", x, "decline", { ...decision, mode: "revise" });
+    assert.equal(y.status.key, "submitted");
+    assert.equal(y.price.cents, 126000);
+    const z = await act("am", y, "price", { priceCents: 99000, reason });
+    assert.equal((await act("hoa", z, "decline", { round: 2, note, mode: "close" })).status.key, "declined");
+    await history(x, { revision_asked: { note }, declined: { note } });
+  });
+  it("records and answers staff decisions once, undoing only before work starts", async () => {
+    const data = {
+      round: 1,
+      action: "approve",
+      authorizedByUserId: "hoa",
+      authorizedVia: "phone",
+      authorizedAt: new Date().toISOString(),
+      reason: "Owner explicitly authorized this",
+      confirm: true,
+      proof: pdf,
+    };
+    const pending = "/overrides/pending";
+    const x = await extra();
+    await act("staff", x, "override", { ...data, confirm: false }, 400);
+    await act("staff", x, "override", { ...data, authorizedByUserId: "board" }, 400);
+    const wrong = { answer: "wrong", note: "Did not authorize" };
+    for (const mode of ["before", "started", "decline", "confirm"]) {
+      const approved = await act("staff", mode === "before" ? x : await extra(), "override", {
+        ...data,
+        action: mode === "decline" ? "decline" : "approve",
+      });
+      if (mode !== "decline") assert(approved.approval.byOverride);
+      const [o] = (await api("hoa", pending)).overrides;
+      assert(o.proofFileId);
+      assert.deepEqual((await api("pm", pending)).overrides, []);
+      const answer = `/overrides/${o.overrideId}/answer`;
+      await api("pm", answer, 403, wrong);
+      if (mode === "started") await act("am", approved, "crew", { crewUserId: "crew" });
+      const result = await api("hoa", answer, 200, mode === "confirm" ? { answer: "confirm" } : wrong);
+      await api("hoa", answer, 409, wrong);
+      const state = mode === "started" ? "disputed" : mode === "confirm" ? "confirmed" : "taken_back";
+      assert.equal(result.override.state, state);
+      assert.equal(result.status.key, state === "taken_back" ? "price_sent" : "approved");
+      await history(result, {
+        ["override_" + state]: { overrideId: o.overrideId },
+        ...(mode === "before" ? { override_disputed: { overrideId: o.overrideId, note: wrong.note } } : {}),
+      });
+    }
+  });
+  it("validates completion evidence and preserves crew date when invoicing", async () => {
+    const x = await create("am", { requireCompletionPhoto: false });
+    for (const n of [-31, 1]) await act("am", x, "complete", { completedOn: day(n) }, 400);
+    await act("am", x, "complete", { completedOn: day(-30) });
+    const approved = await act("pm", await extra(48000), "approve", decision);
+    const done = { completedOn: today, photos: [photo] };
+    await act("am", approved, "complete", done, 400);
+    await act("am", approved, "complete", { completedOn: today, invoicePdf: pdf }, 400);
+    const crew = await act("am", approved, "crew", { crewUserId: "crew" });
+    const marked = await act("crew", crew, "crew-done", done);
+    assert.equal(marked.status.key, "work_done");
+    const finished = await act("am", marked, "complete", { invoicePdf: pdf });
+    assert.equal(finished.status.key, "completed");
+    assert.equal(finished.completion.on, today);
+    assert.equal(finished.completion.photoCount, 1);
+    await history(crew, {
+      crew_done: { photoCount: 1 },
+      completed: { photoCount: 1, completedOn: today, invoice: true },
+    });
+  });
+  it("reopens for fourteen days and requires reacknowledgement at the approved price", async () => {
+    const data = { reason: "damage", note };
+    await run(
+      "UPDATE hub_items SET status='completed',approved_at=now()-interval '18 days',completed_at=now()-interval '15 days' WHERE id='a'",
+    );
+    const x = await api("pm");
+    await act("pm", x, "reopen", data, 409);
+    await run("UPDATE hub_items SET completed_at=now()-interval '13 days' WHERE id='a'");
+    await act("am", x, "reopen", data, 403);
+    const reopened = await act("hoa", x, "reopen", data);
+    assert.equal(reopened.status.key, "reopened");
+    assert.equal(reopened.waitingOn.label, "High Plains");
+    assert(!reopened.crew);
+    await act("am", reopened, "price", { priceCents: 10 }, 403);
+    const y = await act("am", reopened, "acknowledge");
+    assert.equal(y.status.key, "approved");
+    const z = await act("am", y, "complete", { completedOn: today, invoicePdf: pdf, photos: [photo] });
+    assert.equal(z.price.cents, 48000);
+    await history(x, { reopened: data });
+  });
+  it("restricts cancellation to the sender side and checks acknowledgement", async () => {
+    const data = { reason: "mistake", note };
+    const x = await act("am", await create("pm", { routeTo: "hp" }), "acknowledge");
+    await act("staff", x, "cancel", data, 403);
+    assert((await act("pm", x, "cancel", data, 409)).needsConfirm);
+    await act("pm", x, "cancel", { ...data, confirmAcknowledged: true });
+    await history(x, { cancelled: data });
+    await act("am", await extra(), "cancel", data);
+    const y = await act("hoa", await extra(), "approve", decision);
+    await act("am", y, "cancel", data, 403);
+  });
+  it("rolls back failed uploads, deduplicates photos and claims only owner-private ACLs", async () => {
+    await create("am", { type: "extra_work", priceCents: 100, quotePdf: file("big.pdf") }, 400);
+    await create("hoa", { photos: [photo, pdf] }, 400);
+    assert.equal((await run("SELECT * FROM hub_files")).rowCount, 0);
+    assert.equal((await run("SELECT * FROM hub_items")).rowCount, 4);
+    const x = await create("hoa", { routeTo: "hp" });
+    assert(x.canAddItemPhotos);
+    await act("am", x, "photos", { photos: [photo] }, 403);
+    await act("hoa", x, "photos", { photos: Array(11).fill(photo) }, 400);
+    claims.length = 0;
+    let y = await act("hoa", x, "photos", { photos: [photo, photo] });
+    assert.deepEqual(claims, [{ owner: "hoa", visibility: "private" }]);
+    assert.equal(y.photos.length, 1);
+    for (const n of [0, 10, 20])
+      y = await act("staff", y, "photos", {
+        photos: Array.from({ length: n === 20 ? 9 : 10 }, (_, j) => file(String(n + j))),
+      });
+    assert.equal(y.photos.length, 30);
+    await act("hoa", y, "photos", { photos: [file("overflow")] }, 400);
+    assert.equal((await run("SELECT * FROM hub_events WHERE kind NOT IN ('sent','routed')")).rowCount, 0);
+  });
+  it("offers actions in display order across the button matrix", async () => {
+    const check = async (u: string, expected: string[], id = "a") =>
+      assert.deepEqual(keys(await api(u, "/items/" + id)), expected);
+    const menus = ["reroute", "handled_outside", "cancel"];
+    await check("pm", ["route", "handled_outside", "cancel"], "c");
+    await check("hoa", menus);
+    await check("staff", menus.slice(0, 2));
+    await check("board", []);
+    await check("am", ["complete", "plan", "assign_crew"]);
+    await check("crew", ["crew_done"]);
+    const set = (fields: string) => run(`UPDATE hub_items SET ${fields} WHERE id='a'`);
+    await set("status='work_done'");
+    await check("am", ["complete"]);
+    await set("status='price_sent'");
+    await check("pm", ["approve", "decline", ...menus]);
+    await check("staff", ["override", ...menus.slice(0, 2)]);
+    await set("price_cents=126000");
+    await check("pm", ["screen", ...menus]);
+    await check("hoa", ["approve", "decline", ...menus]);
+    await set("created_side='contractor'");
+    await check("am", ["send_price", "cancel"]);
+    await set("created_side='hoa',status='submitted',price_cents=null");
+    await check("am", ["acknowledge", "send_price", "not_ours"]);
+    await set("status='acknowledged'");
+    await check("am", ["send_price", "not_ours"]);
+    await set("type='service_request'");
+    await check("am", ["complete", "plan", "assign_crew", "not_ours"]);
+    await check("crew", ["complete"]);
+    await run("UPDATE companies SET crew_features=false WHERE id='hp'");
+    await check("am", ["complete", "plan", "not_ours"]);
+    await set("status='completed',completed_at=now()");
+    await check("pm", ["reopen"]);
+    await set("completed_at=now()-interval '15 days'");
+    await check("hoa", ["follow_up"]);
+  });
+  it("serializes racing approvals and duplicate creates on independent PostgreSQL connections", async () => {
+    // A connection-local temp table cannot exercise real lock contention. Clone the fixture into a disposable private schema.
+    const schema = "race_" + randomUUID().replaceAll("-", "");
+    const race = new pg.Pool({
+      connectionString: process.env.DATABASE_URL,
+      options: `-c search_path=${schema},public`,
+    });
+    await pool.query(`CREATE SCHEMA ${schema}`);
+    try {
+      assert.equal((await race.query("SELECT current_schema() AS s")).rows[0].s, schema);
+      for (const t of tables) await race.query(`CREATE TABLE ${schema}.${t} (LIKE public.${t} INCLUDING ALL)`);
+      await race.query(
+        `CREATE SEQUENCE ${schema}.local_seq START 8000; ALTER TABLE ${schema}.hub_items ALTER COLUMN number SET DEFAULT nextval('${schema}.local_seq');INSERT INTO communities(id,name) VALUES('home','Home');INSERT INTO users(id,username,password,display_name,role,hoa_community_id) VALUES ('hoa','hoa','-','Admin','hoa_admin','home');INSERT INTO hub_items(id,community_id,type,category,title,created_side,created_by,status,contractor_company_id,price_cents,price_round) VALUES ('a','home','extra_work','tree','Work','hoa','hoa','price_sent','hp',126000,1)`,
+      );
+      server.close();
+      await start(drizzle(race));
+      const send = () =>
+        fetch(base + item + "/approve", {
+          method: "POST",
+          headers: { "x-user": "hoa", "content-type": "application/json" },
+          body: JSON.stringify({ version: 1, ...decision }),
+        });
+      const responses = await Promise.all([send(), send()]);
+      assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+      assert.equal((await race.query("SELECT * FROM hub_events WHERE kind='approved'")).rowCount, 1);
+      const [first, retry] = await Promise.all([
+        create("hoa", { clientKey: "same" }),
+        create("hoa", { clientKey: "same" }),
+      ]);
+      assert.equal(first.id, retry.id);
+    } finally {
+      await race.end();
+      await pool.query(`DROP SCHEMA ${schema} CASCADE`);
+    }
   });
 });

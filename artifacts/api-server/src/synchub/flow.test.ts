@@ -125,3 +125,9 @@ it("enforces contextual restrictions beyond status", () => {
   );
   assert(!flow.canTransition("screen", item("price_sent", { priceCents: 126000 }), now, 126000));
 });
+it("preserves approval only for reopened approved Extra Work", () => {
+  const redo = item("submitted", { reopenedAt, completedAt, approvedAt: completedAt });
+  assert.equal(flow.acknowledgeTarget(redo), "approved");
+  for (const change of [{ approvedAt: null }, { reopenedAt: null }, { type: "service_request" as const }])
+    assert.equal(flow.acknowledgeTarget({ ...redo, ...change }), "acknowledged");
+});

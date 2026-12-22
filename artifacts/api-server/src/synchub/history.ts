@@ -97,7 +97,7 @@ export function eventText(e: HubEvent, _viewer: HubViewer, n: Names) {
     case "price_sent":
       return text(
         `${who} ` +
-          (Number(d.round) > 1
+          (Number(d.round) > 1 && d.reason
             ? `changed the price to ${amount}: “${escape(d.reason)}”`
             : `sent a price: ${amount}`),
         "p",

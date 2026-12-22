@@ -136,3 +136,7 @@ export function canTransition(action: Action, item: ItemState, now: Date, limitC
       return true;
   }
 }
+
+export function acknowledgeTarget(item: ItemState) {
+  return item.type === "extra_work" && isReopened(item) && item.approvedAt ? "approved" : "acknowledged";
+}

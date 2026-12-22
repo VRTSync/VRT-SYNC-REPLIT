@@ -225,6 +225,13 @@
       "when": 1797974323538,
       "tag": "0031_synchub",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797975092909,
+      "tag": "0032_synchub_unrouted_closure",
+      "breakpoints": true
     }
   ]
 }

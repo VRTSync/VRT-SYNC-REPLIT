@@ -1704,7 +1704,7 @@ export const hubItems = pgTable("hub_items", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [
-  check("hub_items_routing_check", sql`${t.status} = 'needs_routing' OR ${t.contractorCompanyId} IS NOT NULL`),
+  check("hub_items_routing_check", sql`${t.status} IN ('needs_routing','cancelled','handled_outside') OR ${t.contractorCompanyId} IS NOT NULL`),
   check("hub_items_project_check", sql`${t.type} <> 'project'`),
   check("hub_items_price_check", sql`${t.priceCents} >= 0`),
   uniqueIndex("hub_items_number_idx").on(t.number),
@@ -1849,3 +1849,5 @@ export const hubAlertBundles = pgTable("hub_alert_bundles", {
 export const insertHubAlertBundleSchema = createInsertSchema(hubAlertBundles);
 export type HubAlertBundle = typeof hubAlertBundles.$inferSelect;
 export type InsertHubAlertBundle = z.infer<typeof insertHubAlertBundleSchema>;
+
+export * from './hubBodies';
