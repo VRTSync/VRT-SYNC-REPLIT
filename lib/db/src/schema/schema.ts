@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, integer, timestamp, date, doublePrecision, pgEnum, uniqueIndex, index, boolean, jsonb, check, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, primaryKey, pgSequence, text, varchar, integer, timestamp, date, doublePrecision, pgEnum, uniqueIndex, index, boolean, jsonb, check, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -34,11 +34,14 @@ export const companies = pgTable("companies", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   normalizedName: text("normalized_name").notNull(),
+  crewFeatures: boolean("crew_features").notNull().default(false),
+  crewFeaturesRequestedAt: timestamp("crew_features_requested_at"),
+  crewFeaturesRequestedBy: varchar("crew_features_requested_by").references((): AnyPgColumn => users.id),
   kind: companyKindEnum("kind").notNull(),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [uniqueIndex("companies_normalized_name_idx").on(table.normalizedName)]);
-export const insertCompanySchema = createInsertSchema(companies).omit({ id: true, createdAt: true });
+export const insertCompanySchema = createInsertSchema(companies).omit({ crewFeatures: true, crewFeaturesRequestedAt: true, crewFeaturesRequestedBy: true, id: true, createdAt: true });
 export type Company = typeof companies.$inferSelect;
 
 /** Keep these operations in the same order as the company seed migration. */
@@ -72,6 +75,7 @@ export const communities = pgTable("communities", {
     .default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   description: text("description"),
+  approvalLimitCents: integer("approval_limit_cents").notNull().default(50000),
   isMapCreatorLocked: boolean("is_map_creator_locked").notNull().default(false),
   mapCreatorLockedAt: timestamp("map_creator_locked_at"),
   mapCreatorLockedBy: varchar("map_creator_locked_by").references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
@@ -81,6 +85,7 @@ export const communities = pgTable("communities", {
   city: text("city"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
+  check("communities_approval_limit_check", sql`${table.approvalLimitCents} >= 0`),
   index("communities_organization_id_idx").on(table.organizationId),
 ]);
 
@@ -1182,6 +1187,7 @@ export const invoicesRelations = relations(invoices, ({ one }) => ({
 }));
 
 export const contracts = pgTable("contracts", {
+  extraContractorReason: text("extra_contractor_reason"),
   contractorCompanyId: varchar("contractor_company_id").references(() => companies.id, { onDelete: "restrict" }),
   id: varchar("id")
     .primaryKey()
@@ -1620,3 +1626,226 @@ export const importBatches = pgTable("import_batches", {
 ]);
 
 export type ImportBatch = typeof importBatches.$inferSelect;
+
+// SyncHub — independent of legacy tasks and requests.
+export const hubItemTypeEnum = pgEnum("hub_item_type", ["service_request", "extra_work", "project"]);
+export const hubStatusEnum = pgEnum("hub_status", ["needs_routing", "submitted", "acknowledged", "price_sent", "approved", "work_done", "completed", "cancelled", "declined", "handled_outside"]);
+export const hubSideEnum = pgEnum("hub_side", ["hoa", "contractor"]);
+export const hubLaneEnum = pgEnum("hub_lane", ["everyone", "board", "company"]);
+export const hubFileKindEnum = pgEnum("hub_file_kind", ["item_photo", "completion_photo", "message_photo", "reopen_photo", "outside_photo", "quote_pdf", "invoice_pdf", "outside_pdf", "override_proof"]);
+export const hubScreenRecEnum = pgEnum("hub_screen_rec", ["approve", "none", "decline"]);
+export const hubOverrideStateEnum = pgEnum("hub_override_state", ["pending", "confirmed", "disputed", "taken_back"]);
+export const hubItemNumberSeq = pgSequence("hub_item_number_seq", { startWith: 1001 });
+
+export const hubItems = pgTable("hub_items", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  number: integer("number").notNull().default(sql`nextval('hub_item_number_seq')`),
+  communityId: varchar("community_id").notNull().references(() => communities.id, { onDelete: "cascade" }),
+  type: hubItemTypeEnum("type").notNull(),
+  category: serviceCategoryEnum("category").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  safety: boolean("safety").notNull().default(false),
+  latitude: doublePrecision("latitude"),
+  longitude: doublePrecision("longitude"),
+  locationText: text("location_text"),
+  requireCompletionPhoto: boolean("require_completion_photo").notNull().default(true),
+  createdSide: hubSideEnum("created_side").notNull(),
+  createdBy: varchar("created_by").notNull().references(() => users.id),
+  status: hubStatusEnum("status").notNull(),
+  contractorCompanyId: varchar("contractor_company_id").references(() => companies.id, { onDelete: "restrict" }),
+  routedAt: timestamp("routed_at"),
+  routedBy: varchar("routed_by").references(() => users.id),
+  acknowledgedAt: timestamp("acknowledged_at"),
+  acknowledgedBy: varchar("acknowledged_by").references(() => users.id),
+  plannedDate: date("planned_date"),
+  crewUserId: varchar("crew_user_id").references(() => users.id, { onDelete: "set null" }),
+  priceCents: integer("price_cents"),
+  priceSentAt: timestamp("price_sent_at"),
+  priceSentBy: varchar("price_sent_by").references(() => users.id),
+  priceRound: integer("price_round").notNull().default(0),
+  screenedAt: timestamp("screened_at"),
+  screenedBy: varchar("screened_by").references(() => users.id),
+  screenRec: hubScreenRecEnum("screen_rec"),
+  screenNote: text("screen_note"),
+  approvedAt: timestamp("approved_at"),
+  approvedBy: varchar("approved_by").references(() => users.id),
+  approvalNote: text("approval_note"),
+  approvedByOverrideId: varchar("approved_by_override_id").references((): AnyPgColumn => hubOverrides.id),
+  declinedAt: timestamp("declined_at"),
+  declinedBy: varchar("declined_by").references(() => users.id),
+  declineNote: text("decline_note"),
+  revisionRequestedAt: timestamp("revision_requested_at"),
+  revisionRequestedBy: varchar("revision_requested_by").references(() => users.id),
+  revisionNote: text("revision_note"),
+  workDoneAt: timestamp("work_done_at"),
+  workDoneBy: varchar("work_done_by").references(() => users.id),
+  completedOn: date("completed_on"),
+  completedAt: timestamp("completed_at"),
+  completedBy: varchar("completed_by").references(() => users.id),
+  completionNote: text("completion_note"),
+  reopenedAt: timestamp("reopened_at"),
+  reopenedBy: varchar("reopened_by").references(() => users.id),
+  reopenReason: varchar("reopen_reason"),
+  reopenNote: text("reopen_note"),
+  reopenCount: integer("reopen_count").notNull().default(0),
+  cancelledAt: timestamp("cancelled_at"),
+  cancelledBy: varchar("cancelled_by").references(() => users.id),
+  cancelReason: varchar("cancel_reason"),
+  cancelNote: text("cancel_note"),
+  outsideAt: timestamp("outside_at"),
+  outsideBy: varchar("outside_by").references(() => users.id),
+  outsideReason: varchar("outside_reason"),
+  outsideVendor: text("outside_vendor"),
+  outsideNote: text("outside_note"),
+  outsideDoneOn: date("outside_done_on"),
+  followUpOfItemId: varchar("follow_up_of_item_id").references((): AnyPgColumn => hubItems.id, { onDelete: "set null" }),
+  version: integer("version").notNull().default(1),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  check("hub_items_routing_check", sql`${t.status} = 'needs_routing' OR ${t.contractorCompanyId} IS NOT NULL`),
+  check("hub_items_project_check", sql`${t.type} <> 'project'`),
+  check("hub_items_price_check", sql`${t.priceCents} >= 0`),
+  uniqueIndex("hub_items_number_idx").on(t.number),
+  index("hub_items_community_id_status_idx").on(t.communityId, t.status),
+  index("hub_items_contractor_company_id_status_idx").on(t.contractorCompanyId, t.status),
+  index("hub_items_crew_user_id_idx").on(t.crewUserId).where(sql`${t.crewUserId} IS NOT NULL`),
+  index("hub_items_follow_up_of_item_id_idx").on(t.followUpOfItemId),
+]);
+export const insertHubItemSchema = createInsertSchema(hubItems).omit({ id: true, number: true, createdAt: true, updatedAt: true });
+export type HubItem = typeof hubItems.$inferSelect;
+export type InsertHubItem = z.infer<typeof insertHubItemSchema>;
+
+export const hubItemCompanies = pgTable("hub_item_companies", {
+  itemId: varchar("item_id").notNull().references(() => hubItems.id, { onDelete: "cascade" }),
+  companyId: varchar("company_id").notNull().references(() => companies.id),
+  addedAt: timestamp("added_at").notNull().defaultNow(),
+  removedAt: timestamp("removed_at"),
+}, (t) => [
+  primaryKey({ columns: [t.itemId, t.companyId] }),
+  index("hub_item_companies_company_id_idx").on(t.companyId),
+]);
+export const insertHubItemCompanySchema = createInsertSchema(hubItemCompanies).omit({ addedAt: true });
+export type HubItemCompany = typeof hubItemCompanies.$inferSelect;
+export type InsertHubItemCompany = z.infer<typeof insertHubItemCompanySchema>;
+
+export const hubEvents = pgTable("hub_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  itemId: varchar("item_id").notNull().references(() => hubItems.id, { onDelete: "cascade" }),
+  at: timestamp("at").notNull().defaultNow(),
+  actorUserId: varchar("actor_user_id").references(() => users.id),
+  kind: varchar("kind", { length: 40 }).notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  showsInEveryone: boolean("shows_in_everyone").notNull().default(false),
+}, (t) => [
+  index("hub_events_item_id_at_idx").on(t.itemId, t.at),
+]);
+export const insertHubEventSchema = createInsertSchema(hubEvents).omit({ id: true, at: true });
+export type HubEvent = typeof hubEvents.$inferSelect;
+export type InsertHubEvent = z.infer<typeof insertHubEventSchema>;
+
+export const hubMessages = pgTable("hub_messages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  itemId: varchar("item_id").notNull().references(() => hubItems.id, { onDelete: "cascade" }),
+  lane: hubLaneEnum("lane").notNull(),
+  laneCompanyId: varchar("lane_company_id").references(() => companies.id),
+  authorUserId: varchar("author_user_id").notNull().references(() => users.id),
+  authorAsSupport: boolean("author_as_support").notNull().default(false),
+  body: text("body").notNull(),
+  replyToMessageId: varchar("reply_to_message_id").references((): AnyPgColumn => hubMessages.id, { onDelete: "set null" }),
+  mentions: jsonb("mentions").$type<string[]>().notNull().default([]),
+  crewVisible: boolean("crew_visible").notNull().default(false),
+  clientKey: varchar("client_key", { length: 64 }).notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  editedAt: timestamp("edited_at"),
+  deletedAt: timestamp("deleted_at"),
+  deletedBy: varchar("deleted_by").references(() => users.id),
+  deleteReason: text("delete_reason"),
+}, (t) => [
+  check("hub_messages_lane_check", sql`(${t.lane} = 'company') = (${t.laneCompanyId} IS NOT NULL)`),
+  uniqueIndex("hub_messages_item_id_author_user_id_client_key_idx").on(t.itemId, t.authorUserId, t.clientKey),
+  index("hub_messages_item_id_lane_lane_company_id_created_at_idx").on(t.itemId, t.lane, t.laneCompanyId, t.createdAt),
+]);
+export const insertHubMessageSchema = createInsertSchema(hubMessages).omit({ id: true, createdAt: true });
+export type HubMessage = typeof hubMessages.$inferSelect;
+export type InsertHubMessage = z.infer<typeof insertHubMessageSchema>;
+
+export const hubOverrides = pgTable("hub_overrides", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  itemId: varchar("item_id").notNull().references(() => hubItems.id, { onDelete: "cascade" }),
+  staffUserId: varchar("staff_user_id").notNull().references(() => users.id),
+  action: varchar("action", { length: 20 }).notNull(),
+  priceRound: integer("price_round").notNull(),
+  authorizedByUserId: varchar("authorized_by_user_id").notNull().references(() => users.id),
+  authorizedVia: varchar("authorized_via", { length: 20 }).notNull(),
+  authorizedAt: timestamp("authorized_at").notNull(),
+  reason: text("reason").notNull(),
+  state: hubOverrideStateEnum("state").notNull().default("pending"),
+  answeredAt: timestamp("answered_at"),
+  answerNote: text("answer_note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("hub_overrides_authorized_by_user_id_state_idx").on(t.authorizedByUserId, t.state),
+  index("hub_overrides_created_at_idx").on(t.createdAt),
+]);
+export const insertHubOverrideSchema = createInsertSchema(hubOverrides).omit({ id: true, createdAt: true });
+export type HubOverride = typeof hubOverrides.$inferSelect;
+export type InsertHubOverride = z.infer<typeof insertHubOverrideSchema>;
+
+export const hubFiles = pgTable("hub_files", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  itemId: varchar("item_id").notNull().references(() => hubItems.id, { onDelete: "cascade" }),
+  messageId: varchar("message_id").references(() => hubMessages.id, { onDelete: "cascade" }),
+  overrideId: varchar("override_id").references(() => hubOverrides.id),
+  kind: hubFileKindEnum("kind").notNull(),
+  objectPath: text("object_path").notNull(),
+  contentType: varchar("content_type", { length: 100 }).notNull(),
+  fileName: text("file_name"),
+  priceRound: integer("price_round"),
+  uploadedBy: varchar("uploaded_by").notNull().references(() => users.id),
+  idempotencyKey: varchar("idempotency_key", { length: 64 }).notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("hub_files_item_id_idempotency_key_idx").on(t.itemId, t.idempotencyKey),
+  index("hub_files_item_id_kind_idx").on(t.itemId, t.kind),
+]);
+export const insertHubFileSchema = createInsertSchema(hubFiles).omit({ id: true, createdAt: true });
+export type HubFile = typeof hubFiles.$inferSelect;
+export type InsertHubFile = z.infer<typeof insertHubFileSchema>;
+
+export const hubReads = pgTable("hub_reads", {
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  itemId: varchar("item_id").notNull().references(() => hubItems.id, { onDelete: "cascade" }),
+  laneKey: varchar("lane_key", { length: 60 }).notNull(),
+  lastReadAt: timestamp("last_read_at").notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.itemId, t.laneKey] }),
+]);
+export const insertHubReadSchema = createInsertSchema(hubReads);
+export type HubRead = typeof hubReads.$inferSelect;
+export type InsertHubRead = z.infer<typeof insertHubReadSchema>;
+
+export const hubBannerSeen = pgTable("hub_banner_seen", {
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  eventId: varchar("event_id").notNull().references(() => hubEvents.id, { onDelete: "cascade" }),
+  seenAt: timestamp("seen_at").notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.eventId] }),
+]);
+export const insertHubBannerSeenSchema = createInsertSchema(hubBannerSeen).omit({ seenAt: true });
+export type HubBannerSeen = typeof hubBannerSeen.$inferSelect;
+export type InsertHubBannerSeen = z.infer<typeof insertHubBannerSeenSchema>;
+
+export const hubAlertBundles = pgTable("hub_alert_bundles", {
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  itemId: varchar("item_id").notNull().references(() => hubItems.id, { onDelete: "cascade" }),
+  lastAlertAt: timestamp("last_alert_at").notNull(),
+  notificationId: varchar("notification_id").references(() => notifications.id, { onDelete: "set null" }),
+  countSince: integer("count_since").notNull().default(1),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.itemId] }),
+]);
+export const insertHubAlertBundleSchema = createInsertSchema(hubAlertBundles);
+export type HubAlertBundle = typeof hubAlertBundles.$inferSelect;
+export type InsertHubAlertBundle = z.infer<typeof insertHubAlertBundleSchema>;

@@ -218,6 +218,13 @@
       "when": 1797445355994,
       "tag": "0030_contract_service_photo_required",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797974323538,
+      "tag": "0031_synchub",
+      "breakpoints": true
     }
   ]
 }
