@@ -12,6 +12,7 @@ import { registerInvoiceRoutes } from "./invoices";
 import { registerReportRoutes } from "./reports";
 import { registerContractRoutes } from "./contracts";
 import { registerScheduleRoutes } from "./schedule";
+import { registerSyncHubRoutes } from "./synchub";
 import { registerAppDashboardRoutes } from "./appDashboard";
 import { registerObjectRoutes } from "./objects";
 import { registerDriveRoutes } from "./drive";
@@ -98,6 +99,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   registerOrganizationRoutes(app);
   registerScheduleRoutes(app);
+  registerSyncHubRoutes(app);
   registerAppDashboardRoutes(app);
 
   const httpServer = createServer(app);

@@ -17,6 +17,7 @@
  * users: user administration and portal-user scope.
  * schedules: service schedule reads and visit logging.
  * schedule: SC1 contract schedules and completions.
+ * synchub: SyncHub items, lanes and actions.
  * dashboard: /app role-aware dashboard access, scoping and wording.
  */
 export * from "./actor";
@@ -35,3 +36,4 @@ export * from "./users";
 export * from "./schedules";
 export * from "./schedule";
 export * from "./dashboard";
+export * from "./synchub";
