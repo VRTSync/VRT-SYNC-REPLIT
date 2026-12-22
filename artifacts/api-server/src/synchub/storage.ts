@@ -1,3 +1,5 @@
+import { alias } from "drizzle-orm/pg-core";
+import { containsPrice } from "./priceGuard";
 import { and, eq, desc, asc, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
@@ -19,6 +21,7 @@ import {
   hubOverrides,
   hubReads,
   hubBannerSeen,
+  type HubMessage,
   type HubItem,
   type HubEvent,
   type HubFile,
@@ -307,7 +310,7 @@ async function loadItem(tx: Tx, a: Actor, id: string, communityId: string) {
   const pending = overrides.find((o) => o.state === "pending" && o.authorizedByUserId === a.id);
   const v = policy.hubViewer(a, item, { ...ctx, companies: links, pendingOverride: !!pending });
   if (!v) throw missing();
-  return { item, v, ctx, overrides, pending };
+  return { item, v, ctx, overrides, pending, links };
 }
 async function eventsFor(tx: Tx, v: HubViewer, id: string) {
   const events = await tx
@@ -398,11 +401,12 @@ export async function getItem(a: Actor, id: string) {
   return db.transaction((tx) => itemView(tx, a, id, communityId), readonlySnapshot);
 }
 async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
-  const { item: i, v, ctx, overrides, pending } = await loadItem(tx, a, id, communityId);
+  const { item: i, v, ctx, overrides, pending, links } = await loadItem(tx, a, id, communityId);
   const { events, move } = await eventsFor(tx, v, id);
   const stats = (await activity(tx, a, new Map([[id, v]]))).get(id) ?? [];
   const laneIds = [
     ...ctx.managers.map((m) => m.id),
+    ...links.map((l) => l.companyId),
     ...stats.filter((l) => l.key.startsWith("company:")).map((l) => l.key.slice(8)),
   ];
   const files = (
@@ -487,7 +491,7 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
   };
   if (policy.seesCrewInstructions(v)) {
     const messages = await tx
-      .select({ body: hubMessages.body, at: hubMessages.createdAt })
+      .select({ id: hubMessages.id, body: hubMessages.body, at: hubMessages.createdAt })
       .from(hubMessages)
       .where(
         and(
@@ -499,7 +503,16 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
         ),
       )
       .orderBy(hubMessages.createdAt);
-    return { ...base, instructions: messages.map((m) => ({ ...m, author: "From " + names.contractor })) };
+    return {
+      ...base,
+      instructions: messages.map(({ id, ...m }) => ({
+        ...m,
+        author: "From " + names.contractor,
+        photos: files
+          .filter((f) => f.kind === "message_photo" && f.messageId === id)
+          .map((f) => ({ fileId: f.id })),
+      })),
+    };
   }
   return {
     ...base,
@@ -534,8 +547,9 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
 export async function markRead(a: Actor, id: string, laneKey: string) {
   const communityId = await itemCommunity(a, id);
   return db.transaction(async (tx) => {
-    const { v } = await loadItem(tx, a, id, communityId);
-    if (!policy.seesLane(v, laneKey)) throw denied();
+    const c = await loadItem(tx, a, id, communityId);
+    checkLane(c, laneKey);
+    if (!policy.seesLane(c.v, laneKey)) throw denied();
     const lastReadAt = sql`clock_timestamp() at time zone 'UTC'`;
     await tx
       .insert(hubReads)
@@ -919,7 +933,7 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
           if (!policy.isHubCrew(user, member, i))
             throw new SyncHubError(403, "That person isn't on your crew here.");
         }
-        if (instructions && /\$\d/.test(instructions)) throw invalid("Leave prices out of crew instructions.");
+        if (instructions && containsPrice(instructions)) throw invalid("Leave prices out of crew instructions.");
         if (d.key === "acknowledge") {
           Object.assign(patch, {
             status: flow.acknowledgeTarget(i),
@@ -1164,5 +1178,457 @@ export function answerOverride(a: Actor, overrideId: string, input: unknown) {
       await record(tx, b, actor, confirm ? "override_confirmed" : "override_disputed", data);
     if (undo) await record(tx, b, actor, "override_taken_back", data);
     return itemView(tx, actor, i.id, i.communityId);
+  });
+}
+
+// Conversations. Authorization is resolved once per request, not per message.
+type Conversation = Pick<Awaited<ReturnType<typeof loadItem>>, "item" | "v" | "links"> & {
+  ctx: { managers: { id: string }[]; management: string };
+};
+// One policy lookup for the live actor, property, eligible companies, and removal cutoff.
+// Message data is then fetched in two statements, plus steps for Everyone.
+async function conversationScope(tx: Tx, a: Actor, id: string): Promise<Conversation> {
+  const rows = await tx
+    .select({
+      item: hubItems,
+      actor: users,
+      member: communityMembers.id,
+      company: companies,
+      link: hubItemCompanies,
+      managers: sql<
+        { id: string; name: string }[]
+      >`coalesce((select jsonb_agg(jsonb_build_object('id',org.id,'name',org.name) order by org.name,org.id) from community_members cm join users pm on pm.id=cm.user_id join companies org on org.id=pm.company_id where cm.community_id=${hubItems.communityId} and pm.role='property_manager' and pm.is_active and org.kind='management_company'),'[]'::jsonb)`,
+    })
+    .from(hubItems)
+    .innerJoin(users, and(eq(users.id, a.id), eq(users.isActive, true)))
+    .leftJoin(companies, eq(companies.id, users.companyId))
+    .leftJoin(
+      communityMembers,
+      and(eq(communityMembers.userId, users.id), eq(communityMembers.communityId, hubItems.communityId)),
+    )
+    .leftJoin(hubItemCompanies, and(eq(hubItemCompanies.itemId, hubItems.id), policy.visibleHubLink()))
+    .where(eq(hubItems.id, id));
+  if (!rows.length) throw missing();
+  const { item, actor, member, company, managers } = rows[0];
+  const links = rows.flatMap((r) => (r.link ? [r.link] : []));
+  const v = policy.hubViewer(actor, item, {
+    company: company ?? undefined,
+    companies: links,
+    access: policy.hubAccess(actor, item.communityId, !!member),
+  });
+  if (!v) throw missing();
+  return { item, v, links, ctx: { managers, management: managers[0]?.name ?? "Property Manager" } };
+}
+function checkLane(c: Conversation, key: string) {
+  const ids = [...c.ctx.managers.map((m) => m.id), ...c.links.map((l) => l.companyId)];
+  if (!policy.validHubLane(key, ids)) throw new SyncHubError(404, "Lane not found");
+}
+const laneFields = (key: string) =>
+  key === "everyone" || key === "board"
+    ? ({ lane: key, laneCompanyId: null } as const)
+    : ({ lane: "company", laneCompanyId: key.slice(8) } as const);
+const stepKinds = [
+  "sent",
+  "routed",
+  "rerouted",
+  "not_ours",
+  "acknowledged",
+  "price_sent",
+  "approved",
+  "declined",
+  "revision_asked",
+  "crew_done",
+  "completed",
+  "reopened",
+  "cancelled",
+  "handled_outside",
+  "override_confirmed",
+  "override_disputed",
+  "override_taken_back",
+];
+// A text key keeps PostgreSQL microseconds (Date rounds to milliseconds) and breaks ties across tables.
+const msgOrder = sql<string>`(to_char(${hubMessages.createdAt},'YYYYMMDDHH24MISSUS') || 'm' || ${hubMessages.id}) collate "C"`;
+const stepOrder = sql<string>`(to_char(${hubEvents.at},'YYYYMMDDHH24MISSUS') || 'e' || ${hubEvents.id}) collate "C"`;
+const support = "VRTSync Support";
+function authorTag(role: string | null, company: string | null) {
+  return role === "hoa_admin"
+    ? "HOA Admin"
+    : role === "hoa_member"
+      ? "Board"
+      : role === "admin"
+        ? support
+        : (company ?? "");
+}
+async function pageMessages(tx: Tx, c: Conversation, key: string, before?: string, single?: string) {
+  const { item: i, v } = c,
+    { lane, laneCompanyId } = laneFields(key);
+  const reply = alias(hubMessages, "reply"),
+    sender = alias(users, "sender"),
+    deleter = alias(users, "deleter"),
+    org = alias(companies, "org");
+  const rows = await tx
+    .select({
+      order: msgOrder,
+      m: hubMessages,
+      name: users.displayName,
+      role: users.role,
+      company: companies.name,
+      replyId: reply.id,
+      replyBody: reply.body,
+      replyDeleted: reply.deletedAt,
+      replySupport: reply.authorAsSupport,
+      replyName: sender.displayName,
+      delName: deleter.displayName,
+      delRole: deleter.role,
+      delOrg: org.name,
+      mentions: sql<
+        { userId: string; name: string }[]
+      >`coalesce((select jsonb_agg(jsonb_build_object('userId',u.id,'name',u.display_name) order by x.n) from jsonb_array_elements_text(${hubMessages.mentions}) with ordinality x(id,n) join users u on u.id=x.id),'[]'::jsonb)`,
+    })
+    .from(hubMessages)
+    .innerJoin(users, eq(users.id, hubMessages.authorUserId))
+    .leftJoin(companies, eq(companies.id, users.companyId))
+    .leftJoin(
+      reply,
+      and(
+        eq(reply.id, hubMessages.replyToMessageId),
+        eq(reply.itemId, i.id),
+        eq(reply.lane, lane),
+        laneCompanyId ? eq(reply.laneCompanyId, laneCompanyId) : isNull(reply.laneCompanyId),
+        sql`${reply.createdAt}<=${hubMessages.createdAt}`,
+      ),
+    )
+    .leftJoin(sender, eq(sender.id, reply.authorUserId))
+    .leftJoin(deleter, eq(deleter.id, hubMessages.deletedBy))
+    .leftJoin(org, eq(org.id, deleter.companyId))
+    .where(
+      and(
+        eq(hubMessages.itemId, i.id),
+        eq(hubMessages.lane, lane),
+        laneCompanyId ? eq(hubMessages.laneCompanyId, laneCompanyId) : isNull(hubMessages.laneCompanyId),
+        v.removedAt ? sql`${hubMessages.createdAt}<=${v.removedAt}` : undefined,
+        before ? sql`${msgOrder}<${before}` : undefined,
+        single ? eq(hubMessages.id, single) : undefined,
+      ),
+    )
+    .orderBy(desc(msgOrder))
+    .limit(51);
+  const files = await tx
+    .select({ fileId: hubFiles.id, messageId: hubFiles.messageId })
+    .from(hubFiles)
+    .where(
+      and(
+        eq(hubFiles.itemId, i.id),
+        eq(hubFiles.kind, "message_photo"),
+        inArray(
+          hubFiles.messageId,
+          rows.map((r) => r.m.id),
+        ),
+        v.removedAt ? sql`${hubFiles.createdAt}<=${v.removedAt}` : undefined,
+      ),
+    )
+    .orderBy(hubFiles.createdAt, hubFiles.id);
+  const now = new Date();
+  return rows.map((r) => {
+    const m = r.m,
+      asSupport = m.authorAsSupport,
+      name = asSupport ? support : r.name,
+      tag = asSupport ? support : authorTag(r.role, r.company),
+      byTag = authorTag(r.delRole, r.delOrg);
+    return {
+      order: r.order,
+      value: {
+        kind: "message",
+        id: m.id,
+        at: m.createdAt,
+        author: {
+          name,
+          tag,
+          initials: name
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((s) => s[0])
+            .join("")
+            .toUpperCase(),
+          isYou: m.authorUserId === v.userId,
+          asSupport,
+        },
+        body: m.deletedAt ? null : m.body,
+        edited: !!m.editedAt,
+        crewVisible: m.crewVisible,
+        replyTo:
+          !m.deletedAt && r.replyId
+            ? {
+                id: r.replyId,
+                authorName: r.replySupport ? support : r.replyName,
+                deleted: !!r.replyDeleted,
+                ...(!r.replyDeleted
+                  ? {
+                      excerpt: Array.from(r.replyBody ?? "")
+                        .slice(0, 120)
+                        .join(""),
+                    }
+                  : {}),
+              }
+            : null,
+        photos: m.deletedAt ? [] : files.filter((f) => f.messageId === m.id).map(({ fileId }) => ({ fileId })),
+        mentions: m.deletedAt ? [] : r.mentions,
+        canReply: !m.deletedAt && policy.canWriteLane(v, key),
+        canEdit: policy.canEditMessage(v, m, i, now),
+        canDelete: policy.canDeleteMessage(v, m, i, now),
+        deleted: m.deletedAt ? { by: `${r.delName}${byTag ? " (" + byTag + ")" : ""}`, at: m.deletedAt } : null,
+        ...(m.deletedAt && policy.hubSupport(v) ? { original: { body: m.body, reason: m.deleteReason } } : {}),
+      },
+    };
+  });
+}
+async function pageSteps(tx: Tx, c: Conversation, before?: string) {
+  const from = alias(companies, "previous"),
+    to = alias(companies, "destination"),
+    auth = alias(users, "authorized");
+  const rows = await tx
+    .select({
+      order: stepOrder,
+      e: hubEvents,
+      name: users.displayName,
+      role: users.role,
+      company: companies.name,
+      from: from.name,
+      to: to.name,
+      authorized: auth.displayName,
+      authId: auth.id,
+      authRole: auth.role,
+    })
+    .from(hubEvents)
+    .leftJoin(users, eq(users.id, hubEvents.actorUserId))
+    .leftJoin(companies, eq(companies.id, users.companyId))
+    .leftJoin(from, sql`${from.id}=${hubEvents.data}->>'fromCompanyId'`)
+    .leftJoin(to, sql`${to.id}=${hubEvents.data}->>'toCompanyId'`)
+    .leftJoin(
+      hubOverrides,
+      sql`${hubOverrides.id}=${hubEvents.data}->>'overrideId' and ${hubOverrides.itemId}=${hubEvents.itemId}`,
+    )
+    .leftJoin(auth, eq(auth.id, hubOverrides.authorizedByUserId))
+    .where(
+      and(
+        eq(hubEvents.itemId, c.item.id),
+        inArray(hubEvents.kind, stepKinds),
+        before ? sql`${stepOrder}<${before}` : undefined,
+      ),
+    )
+    .orderBy(desc(stepOrder))
+    .limit(51);
+  const mentioned = new Set<string>();
+  return rows.reverse().map((r) => {
+    const e = r.e,
+      category = c.item.category;
+    const names: Names = {
+      management: c.ctx.management,
+      contractor: r.company ?? "Contractor",
+      category: category[0].toUpperCase() + category.slice(1),
+      mentioned,
+      authorized: new Map([[String(e.data.overrideId), r.authId ?? ""]]),
+      company: (id) => (id === e.data.fromCompanyId ? r.from : r.to) ?? "Contractor",
+      person: (id) =>
+        id && id === r.authId
+          ? policy.hubPerson(r.authRole ?? "", r.authorized ?? "Unknown user", "")
+          : policy.hubPerson(r.role ?? "", r.name ?? "Unknown user", r.company ?? "Contractor"),
+    };
+    return { order: r.order, value: { kind: "step", at: e.at, text: eventText(e, c.v, names).text } };
+  });
+}
+export async function conversation(a: Actor, id: string, query: unknown) {
+  const { lane, before } = z
+    .object({
+      lane: z.string(),
+      before: z
+        .string()
+        .regex(/^\d{20}[em].{1,256}$/)
+        .optional(),
+    })
+    .parse(query);
+  return db.transaction(async (tx) => {
+    const c = await conversationScope(tx, a, id);
+    checkLane(c, lane);
+    if (!policy.seesLane(c.v, lane)) throw denied();
+    const messages = await pageMessages(tx, c, lane, before),
+      steps = lane === "everyone" ? await pageSteps(tx, c, before) : [];
+    const all = [...messages, ...steps].sort((a, b) => (a.order < b.order ? -1 : 1)),
+      page = all.slice(-50);
+    return { messages: page.map((p) => p.value), nextCursor: all.length > 50 ? page[0].order : null };
+  }, readonlySnapshot);
+}
+const postBody = z
+  .object({
+    lane: z.string(),
+    body: z.string().trim().max(4000).default(""),
+    replyToMessageId: z.string().min(1).nullish(),
+    mentions: z.array(z.string()).default([]),
+    crewVisible: z.boolean().default(false),
+    photos: z
+      .array(z.object({ uploadURL: z.string().min(1), idempotencyKey: z.string().min(1).max(64) }))
+      .max(6)
+      .default([]),
+    clientKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .refine((k) => !k.startsWith("action:")),
+  })
+  .refine((x) => x.body || x.photos.length);
+function guardCrew(body: string) {
+  if (containsPrice(body))
+    throw new SyncHubError(400, "Leave prices out of anything the crew can see.", {
+      code: "PRICE_IN_CREW_MESSAGE",
+    });
+}
+async function mentionsFor(tx: Tx, c: Conversation, lane: string, ids: string[]) {
+  if (!ids.length) return [];
+  const candidates = await tx
+    .select({ u: users, company: companies, member: communityMembers.id })
+    .from(users)
+    .leftJoin(companies, eq(companies.id, users.companyId))
+    .leftJoin(
+      communityMembers,
+      and(eq(communityMembers.userId, users.id), eq(communityMembers.communityId, c.item.communityId)),
+    )
+    .where(and(inArray(users.id, ids), eq(users.isActive, true)));
+  const allowed = new Set<string>();
+  for (const { u, company, member } of candidates) {
+    const v = policy.hubViewer(u, c.item, {
+      access: policy.hubAccess(u, c.item.communityId, !!member),
+      company: company ?? undefined,
+      companies: c.links,
+    });
+    if (v && !v.former && policy.seesLane(v, lane)) allowed.add(u.id);
+  }
+  return [...new Set(ids)].filter((id) => allowed.has(id));
+}
+async function oneMessage(tx: Tx, c: Conversation, m: HubMessage) {
+  const [row] = await pageMessages(tx, c, policy.messageLane(m), undefined, m.id);
+  if (!row) throw missing();
+  return row.value;
+}
+export async function postMessage(a: Actor, id: string, input: unknown) {
+  const d = postBody.parse(input);
+  const saved = await db.transaction(async (tx) => {
+    const { actor, item, crewFeatures } = await locked(tx, a, id);
+    const c = await conversationScope(tx, actor, id);
+    checkLane(c, d.lane);
+    const reason = policy.laneWriteReason(c.v, d.lane);
+    if (reason) throw new SyncHubError(403, reason);
+    const [old] = await tx
+      .select()
+      .from(hubMessages)
+      .where(
+        and(
+          eq(hubMessages.itemId, id),
+          eq(hubMessages.authorUserId, a.id),
+          eq(hubMessages.clientKey, d.clientKey),
+        ),
+      );
+    if (old) {
+      if (policy.messageLane(old) !== d.lane) throw invalid("Use a different message key for this lane.");
+      return { view: await oneMessage(tx, c, old), created: null };
+    }
+    if (d.crewVisible) {
+      if (!policy.canTagCrew(c.v, d.lane, crewFeatures))
+        throw new SyncHubError(403, "Crew tagging is for your company's lane.");
+      guardCrew(d.body);
+    }
+    if (d.replyToMessageId) {
+      const [reply] = await tx
+        .select()
+        .from(hubMessages)
+        .where(and(eq(hubMessages.id, d.replyToMessageId), eq(hubMessages.itemId, id)));
+      if (!reply || policy.messageLane(reply) !== d.lane || reply.deletedAt)
+        throw invalid("Reply to a message in this lane.");
+    }
+    const mentions = await mentionsFor(tx, c, d.lane, d.mentions);
+    const [message] = await tx
+      .insert(hubMessages)
+      .values({
+        itemId: id,
+        ...laneFields(d.lane),
+        body: d.body,
+        authorUserId: actor.id,
+        authorAsSupport: policy.hubSupport(c.v),
+        crewVisible: d.crewVisible,
+        replyToMessageId: d.replyToMessageId,
+        mentions,
+        clientKey: d.clientKey,
+        createdAt: sql`clock_timestamp()`,
+      })
+      .returning();
+    for (const upload of d.photos)
+      await attachHubFile(tx, item, "message_photo", upload, actor, { messageId: message.id });
+    return { view: await oneMessage(tx, c, message), created: { message, item } };
+  });
+  if (saved.created)
+    try {
+      await alerts.onMessage(saved.created.message, saved.created.item);
+    } catch (err) {
+      console.error("SyncHub post-commit message alert failed", err);
+    }
+  return { status: saved.created ? 201 : 200, message: saved.view };
+}
+export function updateMessage(a: Actor, id: string, input: unknown, remove: boolean) {
+  return db.transaction(async (tx) => {
+    const [ref] = await tx.select({ item: hubMessages.itemId }).from(hubMessages).where(eq(hubMessages.id, id));
+    if (!ref) throw missing();
+    const { actor, item } = await locked(tx, a, ref.item);
+    const [m] = await tx
+      .select()
+      .from(hubMessages)
+      .where(and(eq(hubMessages.id, id), eq(hubMessages.itemId, item.id)))
+      .for("update");
+    if (!m) throw missing();
+    const c = await conversationScope(tx, actor, item.id),
+      key = policy.messageLane(m),
+      now = new Date();
+    checkLane(c, key);
+    if (!policy.seesLane(c.v, key) || !policy.withinCutoff(c.v, m.createdAt)) throw denied();
+    if (flow.isFinished(item))
+      throw new SyncHubError(403, "This item is completed, so messages can't be changed.");
+    if (remove) {
+      if (m.deletedAt) throw new SyncHubError(409, "Already deleted.");
+      if (!policy.canDeleteMessage(c.v, m, item, now))
+        throw new SyncHubError(403, "You can't delete this message.");
+      const { reason } = z.object({ reason: z.string().trim().max(300).optional() }).parse(input ?? {});
+      await tx
+        .update(hubMessages)
+        .set({ deletedAt: now, deletedBy: a.id, deleteReason: reason })
+        .where(eq(hubMessages.id, id));
+      await record(tx, { item, events: [] }, actor, "message_deleted", { laneKey: key });
+    } else {
+      if (!policy.canEditMessage(c.v, m, item, now))
+        throw new SyncHubError(403, "Messages can be edited for 10 minutes after sending.");
+      const { body } = z.object({ body: z.string().trim().min(1).max(4000) }).parse(input);
+      if (m.crewVisible) guardCrew(body);
+      await tx.update(hubMessages).set({ body, editedAt: now }).where(eq(hubMessages.id, id));
+    }
+    return oneMessage(tx, c, m);
+  });
+}
+export function downloadInfo(a: Actor, id: string) {
+  return db.transaction(async (tx) => {
+    const [ref] = await tx.select({ id: hubFiles.itemId }).from(hubFiles).where(eq(hubFiles.id, id));
+    if (!ref) throw new SyncHubError(404, "File not found");
+    const { item, v, actor } = await locked(tx, a, ref.id);
+    const [row] = await tx
+      .select({ file: hubFiles, message: hubMessages })
+      .from(hubFiles)
+      .leftJoin(hubMessages, eq(hubMessages.id, hubFiles.messageId))
+      .where(eq(hubFiles.id, id));
+    if (!row) throw new SyncHubError(404, "File not found");
+
+    if (row.message) {
+      const c = await conversationScope(tx, actor, item.id);
+      checkLane(c, policy.messageLane(row.message));
+    }
+    if (!policy.canReadFile(v, row.file, item, row.message)) throw denied();
+    return row.file;
   });
 }

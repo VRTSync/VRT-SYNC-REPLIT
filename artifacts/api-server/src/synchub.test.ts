@@ -1,3 +1,4 @@
+import { containsPrice } from "./synchub/priceGuard";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -155,10 +156,10 @@ describe("SyncHub property reads and actions", () => {
   const run = (sql: string, params: unknown[] = []) => client.query(sql, params);
   const list = "/communities/home/items",
     item = "/items/a";
-  async function api(user: string, path = item, status = 200, body?: object) {
+  async function api(user: string, path = item, status = 200, body?: object, method?: string) {
     const res = await fetch(base + path, {
       headers: { "x-user": user, "content-type": "application/json" },
-      method: body ? "POST" : "GET",
+      method: method ?? (body ? "POST" : "GET"),
       body: body ? JSON.stringify(body) : undefined,
     });
     const json = (await res.json()) as any;
@@ -190,7 +191,8 @@ describe("SyncHub property reads and actions", () => {
             export class ObjectForbiddenError extends Error{} export class ObjectNotFoundError extends Error{}
             export class ObjectStorageService{
               async claimObjectForCaller(url,id,acl){__claims.push(acl);return url}
-              async getObjectEntityFile(url){return {getMetadata:async()=>[{contentType:url.includes('pdf')?'application/pdf':'image/jpeg',size:url.includes('big')?22000000:1234}]}}
+              async downloadObject(file,res,ttl){res.set({'Cache-Control':'private, max-age='+ttl});res.end('bytes')}
+              async getObjectEntityFile(url){if(url==='gone')throw new ObjectNotFoundError();return {getMetadata:async()=>[{contentType:url.includes('pdf')?'application/pdf':'image/jpeg',size:url.includes('big')?22000000:1234}]}}
             }`,
             }));
             b.onResolve({ filter: /^@workspace\/db$/ }, () => ({
@@ -980,5 +982,209 @@ describe("SyncHub property reads and actions", () => {
       await race.end();
       await pool.query(`DROP SCHEMA ${schema} CASCADE`);
     }
+  });
+  const messages = item + "/messages",
+    hp = "company:hp",
+    west = "company:west";
+  const send = (u: string, lane = "everyone", fields: object = {}, status = 201) =>
+    api(u, messages, status, { lane, body: "hello", clientKey: randomUUID(), ...fields });
+  const page = (u: string, lane = "everyone", status = 200, before = "") =>
+    api(u, messages + "?lane=" + lane + (before ? "&before=" + encodeURIComponent(before) : ""), status);
+  const edit = (u: string, m: any, body = "corrected", code = 200) =>
+    api(u, "/messages/" + m.id, code, { body }, "PATCH");
+  const del = (u: string, m: any, code = 200) =>
+    api(u, "/messages/" + m.id, code, { reason: "private reason" }, "DELETE");
+  const download = async (u: string, id: string, code = 200) => {
+    const res = await fetch(base + "/files/" + id, { headers: { "x-user": u } });
+    assert.equal(res.status, code, u + ":" + id);
+    if (code === 200) {
+      assert.equal(res.headers.get("cache-control"), "private, no-store");
+      assert.match(res.headers.get("content-disposition")!, /^inline; filename=".+"$/);
+      assert.equal(await res.text(), "bytes");
+    }
+    return res;
+  };
+  it("enforces every lane role, including support alias and invalid company lanes", async () => {
+    for (const [u, read, write] of [
+      ["am", [0, 2], [0, 2]],
+      ["pm", [0, 3], [0, 3]],
+      ["staff", [0, 1, 2, 3], [0]],
+      ["hoa", [0, 1], [0, 1]],
+      ["board", [0, 1], [1]],
+      ["crew", [], []],
+    ] as [string, number[], number[]][]) {
+      for (const [j, lane] of ["everyone", "board", hp, west].entries()) {
+        await page(u, lane, read.includes(j) ? 200 : 403);
+        const m = await send(u, lane, {}, write.includes(j) ? 201 : 403);
+        if (u === "board" && !j) assert.equal(m.error, "Board Members write in Board only.");
+        if (u === "staff" && !j) {
+          assert.equal(m.author.name, "VRTSync Support");
+          assert(m.author.asSupport);
+          assert(!m.canEdit && !m.canDelete);
+        }
+      }
+    }
+    await page("staff", "company:other", 404);
+    await api("am", "/items/b/messages?lane=everyone", 404);
+  });
+  it("paginates merged step lines without gaps, leaves unread receipts alone and batches reads", async () => {
+    await run(
+      `INSERT INTO hub_events(item_id,kind,at) VALUES('a','sent',now()-interval '32 min'),('a','screened',now());INSERT INTO hub_messages(item_id,lane,author_user_id,body,client_key,created_at) SELECT 'a','everyone','hoa','msg'||n,n::text,now()-n*interval '1 min' FROM generate_series(1,60) n`,
+    );
+    queries = [];
+    const newest = await page("pm");
+    const selects = queries.filter((q) => /from "hub_(messages|files|events)"/.test(q.sql));
+    assert.equal(selects.length, 3);
+    assert.equal(newest.messages.length, 50);
+    assert(newest.nextCursor);
+    const older = await page("pm", "everyone", 200, newest.nextCursor);
+    assert.equal(older.nextCursor, null);
+    const all = [...older.messages, ...newest.messages];
+    assert.equal(all.length, 61);
+    assert.equal(new Set(all.map((m) => m.id)).size, 61);
+    assert.equal(all.at(-1).body, "msg1");
+    assert.equal(all.filter((m) => m.kind === "step").length, 1);
+    assert.equal((await run("SELECT * FROM hub_reads")).rowCount, 0);
+    queries = [];
+    assert.deepEqual((await page("hoa", "board")).messages, []);
+    assert.equal(queries.filter((q) => /from "hub_(messages|files|events)"/.test(q.sql)).length, 2);
+    assert.deepEqual((await page("am", hp)).messages, []);
+  });
+  it("keeps replies and mentions scoped, deduplicates retries, redacts deleted originals and records history", async () => {
+    const target = await send("board", "board", {
+      body: "original private text",
+      mentions: ["pm", "am", "hoa", "outsider", "board", "crew"],
+      clientKey: "one",
+    });
+    assert.deepEqual(
+      target.mentions.map((x: any) => x.userId),
+      ["hoa", "board"],
+    );
+    assert.equal((await send("board", "board", { clientKey: "one" }, 200)).id, target.id);
+    const reply = { replyToMessageId: target.id };
+    await send("hoa", "everyone", reply, 400);
+    await api("hoa", "/items/b/messages", 400, { ...reply, lane: "board", body: "hi", clientKey: "cross" });
+    const child = await send("hoa", "board", reply);
+    assert.equal(child.replyTo.excerpt, "original private text");
+    const gone = await del("hoa", target);
+    assert.equal(gone.body, null);
+    assert(gone.deleted.by);
+    assert(!gone.original);
+    await del("hoa", target, 409);
+    const board = (await page("board", "board")).messages;
+    assert.equal(board.length, 2);
+    assert(board[1].replyTo.deleted);
+    assert(!("excerpt" in board[1].replyTo));
+    assert(!JSON.stringify(board).includes("private"));
+    const original = (await page("staff", "board")).messages[0].original;
+    assert.deepEqual(original, { body: "original private text", reason: "private reason" });
+    await history({ id: "a" }, { message_deleted: { laneKey: "board" } });
+    const h = await api("pm", item + "/history");
+    assert.match(h.events[0].text, /hoa.*deleted/);
+    assert(!JSON.stringify(h).includes("private"));
+  });
+  it("detects crew prices but permits durations and item numbers", () => {
+    for (const t of ["$480", "$ 1,260", "480 dollars", "about 500 bucks", "1.50 UsD"]) assert(containsPrice(t), t);
+    for (const t of ["4 hours", "#1052"]) assert(!containsPrice(t));
+  });
+  it("guards tagged posts, edits and action instructions and projects only tagged instructions", async () => {
+    const tag = { crewVisible: true };
+    await send("am", "everyone", tag, 403);
+    await send("pm", west, tag, 403);
+    assert.equal((await send("am", hp, { ...tag, body: "$480" }, 400)).code, "PRICE_IN_CREW_MESSAGE");
+    await act("am", await api("am"), "crew", { crewUserId: "crew", instructions: "500 bucks" }, 400);
+    const m = await send("am", hp, { ...tag, body: "4 hours" });
+    await send("am", hp, { body: "not tagged" });
+    await edit("am", m, "500 USD", 400);
+    assert.deepEqual(
+      (await api("crew")).instructions.map((x: any) => x.body),
+      ["4 hours"],
+    );
+    await run("UPDATE companies SET crew_features=false WHERE id='hp'");
+    await send("am", hp, tag, 403);
+  });
+  it("locks editing and deletion at completion but allows new replies, then unlocks on reopen", async () => {
+    const m = await send("am");
+    await run("UPDATE hub_messages SET created_at=now()-interval '9 minutes'");
+    assert((await edit("am", m)).edited);
+    await edit("pm", m, "bad", 403);
+    await run("UPDATE hub_messages SET created_at=now()-interval '11 minutes'");
+    await edit("am", m, "late", 403);
+    await del("am", m, 403);
+    await run("UPDATE hub_items SET status='completed',completed_at=now() WHERE id='a'");
+    const fresh = await send("pm", "everyone", { replyToMessageId: m.id });
+    await edit("pm", fresh, "late", 403);
+    await del("pm", fresh, 403);
+    await act("hoa", await api("hoa"), "reopen", { reason: "damage", note });
+    assert((await edit("pm", fresh)).edited);
+  });
+  it("checks moderator and author permissions including support and aged messages", async () => {
+    const staff = await send("staff");
+    await del("staff", staff, 403);
+    await edit("staff", staff, "staff", 403);
+    await del("am", staff, 403);
+    await del("board", staff, 403);
+    await del("pm", staff);
+    await del("hoa", await send("am"));
+    await del("board", await send("board", "board"));
+    await del("am", await send("am"));
+    const company = await send("am", hp),
+      managed = await send("pm", west),
+      board = await send("board", "board");
+    await run("UPDATE hub_messages SET created_at=now()-interval '1 hour'");
+    await del("pm", company, 403);
+    await del("am", company);
+    await del("hoa", managed, 403);
+    await del("pm", managed);
+    await del("board", board, 403);
+    await del("hoa", board);
+  });
+  it("protects private and deleted photos and disallows cross-company file reads", async () => {
+    await second();
+    const x = await act("hoa", await api("hoa"), "photos", { photos: [photo] });
+    const id = x.photos[0].fileId;
+    await download("second", id, 404);
+    await download("crew", id);
+    await send("am", hp, { body: "" }, 400);
+    await send("am", hp, { photos: Array(7).fill(photo) }, 400);
+    const m = await send("am", hp, { body: "", photos: [file("private")] });
+    const privateId = m.photos[0].fileId;
+    await download("crew", privateId, 403);
+    await download("pm", privateId, 403);
+    await download("am", privateId);
+    const tagged = await send("am", hp, { crewVisible: true, photos: [file("tagged")] });
+    const tid = tagged.photos[0].fileId;
+    assert.deepEqual((await api("crew")).instructions[0].photos, [{ fileId: tid }]);
+    await download("crew", tid);
+    assert.deepEqual((await del("am", tagged)).photos, []);
+    await download("crew", tid, 403);
+    await download("am", tid, 403);
+    await download("staff", tid);
+    await run(
+      `INSERT INTO hub_files(id,item_id,kind,object_path,content_type,uploaded_by,idempotency_key) SELECT k,'a',k::hub_file_kind,k,'application/pdf','staff',k FROM unnest(array['quote_pdf','invoice_pdf','override_proof','outside_pdf']) k`,
+    );
+    for (const kind of ["quote_pdf", "invoice_pdf", "outside_pdf", "override_proof"]) {
+      await download("crew", kind, 403);
+      await download("board", kind);
+      await download("am", kind, kind === "override_proof" ? 403 : 200);
+    }
+    await run("UPDATE hub_files SET object_path='gone' WHERE id='quote_pdf'");
+    assert.equal(((await (await download("hoa", "quote_pdf", 404)).json()) as any).error, "File not found");
+  });
+  it("freezes former company messages and files at reroute, and blocks further contributions", async () => {
+    await second();
+    await send("am", hp);
+    const first = await act("hoa", await api("hoa"), "photos", { photos: [photo] });
+    const moved = await act("pm", first, "reroute", { companyId: "other", reason, confirmAfterAcceptance: true });
+    const later = await act("pm", moved, "photos", { photos: [file("later")] });
+    await run(
+      `INSERT INTO hub_messages(item_id,lane,lane_company_id,author_user_id,body,client_key,created_at) VALUES ('a','company','hp','am','later','later',now()+interval '1 hour')`,
+    );
+    const rows = (await page("am", hp)).messages;
+    assert.equal(rows.length, 1);
+    assert(!rows[0].canEdit && !rows[0].canReply);
+    assert.equal((await send("am", hp, {}, 403)).error, "You were taken off this item.");
+    await download("am", first.photos[0].fileId);
+    await download("am", later.photos[1].fileId, 403);
   });
 });

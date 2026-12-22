@@ -320,3 +320,63 @@ export function actionsFor(v: HubViewer, i: HubItem, c: DecisionContext, now: Da
   add("cancel", "Cancel", "menu");
   return actions;
 }
+
+import type { HubMessage, HubFile } from "@workspace/db";
+export const messageLane = (m: HubMessage) => (m.lane === "company" ? `company:${m.laneCompanyId}` : m.lane);
+export const hubSupport = (v: HubViewer) => v.kind === "staff";
+export function validHubLane(key: string, ids: string[]) {
+  return key === "everyone" || key === "board" || (/^company:[^:]+$/.test(key) && ids.includes(key.slice(8)));
+}
+export function laneWriteReason(v: HubViewer, key: string) {
+  if (canWriteLane(v, key)) return null;
+  if (v.former) return "You were taken off this item.";
+  if (v.kind === "board") return "Board Members write in Board only.";
+  if (hubSupport(v)) return "VRTSync staff post in Everyone only.";
+  return "You can read this lane but not write in it.";
+}
+export function canTagCrew(v: HubViewer, key: string, features: boolean) {
+  return features && v.kind === "am" && !!v.companyId && !v.former && key === `company:${v.companyId}`;
+}
+export function canEditMessage(v: HubViewer, m: HubMessage, i: HubItem, now: Date) {
+  return (
+    !flow.isFinished(i) &&
+    !m.deletedAt &&
+    !hubSupport(v) &&
+    canWriteLane(v, messageLane(m)) &&
+    m.authorUserId === v.userId &&
+    +now - +m.createdAt <= 600000
+  );
+}
+export function canDeleteMessage(v: HubViewer, m: HubMessage, i: HubItem, now: Date) {
+  const lane = messageLane(m);
+  if (flow.isFinished(i) || m.deletedAt || hubSupport(v) || !canWriteLane(v, lane)) return false;
+  return (
+    canEditMessage(v, m, i, now) ||
+    v.kind === "pm" ||
+    v.kind === "hoa_admin" ||
+    (v.kind === "am" && m.lane === "company")
+  );
+}
+export function canReadFile(v: HubViewer, f: HubFile, i: HubItem, m?: HubMessage | null) {
+  if (f.itemId !== i.id || !withinCutoff(v, f.createdAt)) return false;
+  switch (f.kind) {
+    case "message_photo":
+      if (!m || m.id !== f.messageId || m.itemId !== i.id || !withinCutoff(v, m.createdAt)) return false;
+      if (m.deletedAt) return hubSupport(v);
+      if (v.kind === "crew") return m.crewVisible && m.lane === "company" && m.laneCompanyId === v.companyId;
+      return seesLane(v, messageLane(m));
+    case "override_proof":
+      return ["staff", "pm", "hoa_admin", "board"].includes(v.kind);
+    case "quote_pdf":
+    case "invoice_pdf":
+    case "outside_pdf":
+      return seesPrices(v);
+    case "item_photo":
+    case "completion_photo":
+    case "reopen_photo":
+    case "outside_photo":
+      return true;
+    default:
+      return false;
+  }
+}

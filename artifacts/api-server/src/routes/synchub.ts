@@ -1,4 +1,5 @@
-import type { Express, Request } from "express";
+import { ObjectStorageService, ObjectNotFoundError } from "../objectStorage";
+import type { Express, Request, Response } from "express";
 import { z, ZodError } from "zod/v4";
 import { requireAuth } from "../auth";
 import * as policy from "../policy";
@@ -6,11 +7,12 @@ import * as storage from "../synchub/storage";
 import { SyncHubError } from "../synchub/errors";
 import { route } from "./handler";
 
-function hubRoute(fn: (req: Request, actor: policy.Actor) => Promise<unknown>, status = 200) {
+function hubRoute(fn: (req: Request, actor: policy.Actor, res: Response) => Promise<unknown>, status?: number) {
   return route(async (req, res) => {
     try {
-      const result = await fn(req, policy.actorFrom(req));
-      res.status(status).json(result);
+      const result = await fn(req, policy.actorFrom(req), res);
+      if (result === undefined) return;
+      res.status(status ?? res.statusCode).json(result);
     } catch (e) {
       if (e instanceof SyncHubError) return void res.status(e.status).json({ error: e.message, ...e.extra });
       if (e instanceof ZodError)
@@ -154,5 +156,52 @@ export function registerSyncHubRoutes(app: Express) {
     "/api/synchub/items/:id/photos",
     requireAuth,
     hubRoute((r, a) => storage.changeItem(a, String(r.params.id), "add_item_photos", r.body)),
+  );
+
+  app.get(
+    "/api/synchub/items/:id/messages",
+    requireAuth,
+    hubRoute((r, a) => storage.conversation(a, String(r.params.id), r.query)),
+  );
+  app.post(
+    "/api/synchub/items/:id/messages",
+    requireAuth,
+    hubRoute(async (r, a, res) => {
+      const saved = await storage.postMessage(a, String(r.params.id), r.body);
+      res.status(saved.status);
+      return saved.message;
+    }),
+  );
+  app.patch(
+    "/api/synchub/messages/:messageId",
+    requireAuth,
+    hubRoute((r, a) => storage.updateMessage(a, String(r.params.messageId), r.body, false)),
+  );
+  app.delete(
+    "/api/synchub/messages/:messageId",
+    requireAuth,
+    hubRoute((r, a) => storage.updateMessage(a, String(r.params.messageId), r.body, true)),
+  );
+  app.get(
+    "/api/synchub/files/:fileId",
+    requireAuth,
+    hubRoute(async (r, a, res) => {
+      res.set("Cache-Control", "private, no-store");
+      const f = await storage.downloadInfo(a, String(r.params.fileId));
+      const objects = new ObjectStorageService();
+      try {
+        const file = await objects.getObjectEntityFile(f.objectPath);
+        const name = (f.fileName || `${f.kind}.${f.contentType.split("/")[1]}`).replace(/[^a-zA-Z0-9_. -]/g, "_");
+        res.set("Content-Disposition", `inline; filename="${name}"`);
+        // The shared downloader writes max-age even at zero. Pin this response only.
+        const set = res.setHeader.bind(res);
+        res.setHeader = (key, value) =>
+          set(key, key.toLowerCase() === "cache-control" ? "private, no-store" : value);
+        await objects.downloadObject(file, res, 0);
+      } catch (e) {
+        if (e instanceof ObjectNotFoundError) throw new SyncHubError(404, "File not found");
+        throw e;
+      }
+    }),
   );
 }
