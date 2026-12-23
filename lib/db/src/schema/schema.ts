@@ -1042,11 +1042,13 @@ export const notifications = pgTable("notifications", {
   title: varchar("title").notNull(),
   body: text("body").notNull(),
   relatedTaskId: varchar("related_task_id").references(() => tasks.id, { onDelete: 'set null' }),
+  hubItemId: varchar("hub_item_id").references((): AnyPgColumn => hubItems.id, { onDelete: 'set null' }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   readAt: timestamp("read_at"),
 }, (table) => [
   index("notifications_recipient_idx").on(table.recipientUserId),
   index("notifications_created_at_idx").on(table.createdAt),
+  index("notifications_hub_item_id_idx").on(table.hubItemId),
 ]);
 
 export type Notification = typeof notifications.$inferSelect;

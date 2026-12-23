@@ -58,6 +58,11 @@ export function registerSyncHubRoutes(app: Express) {
     hubRoute((r, a) => storage.routeOptions(a, String(r.params.communityId), r.query.category)),
   );
   app.get(
+    "/api/synchub/needs-you",
+    requireAuth,
+    hubRoute((_, a) => storage.needsYou(a)),
+  );
+  app.get(
     "/api/synchub/overrides/pending",
     requireAuth,
     hubRoute((_, a) => storage.pendingOverrides(a)),

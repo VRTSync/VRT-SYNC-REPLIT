@@ -287,6 +287,81 @@ export async function listItems(a: Actor, id: string, query: unknown) {
   }, readonlySnapshot);
 }
 
+// One statement for every property the viewer can see, so the query count never grows with them.
+export async function needsYou(a: Actor) {
+  const none = { total: 0, communities: [], items: [] };
+  const [company] = a.companyId ? await db.select().from(companies).where(eq(companies.id, a.companyId)) : [];
+  // Board Members, staff and roles outside SyncHub are never asked for anything here.
+  const self = policy.communityViewer(a, true, company);
+  if (!self || !policy.offersNeedsMe(self)) return none;
+  const pendingOverride = sql<boolean>`exists(select 1 from hub_overrides o where o.item_id=${hubItems.id} and o.authorized_by_user_id=${a.id} and o.state='pending')`;
+  const rows = await db
+    .select({
+      item: hubItems,
+      link: hubItemCompanies,
+      community: { id: communities.id, name: communities.name, limit: communities.approvalLimitCents },
+      member: communityMembers.id,
+      pendingOverride,
+    })
+    .from(hubItems)
+    .innerJoin(communities, eq(communities.id, hubItems.communityId))
+    .leftJoin(
+      communityMembers,
+      and(eq(communityMembers.communityId, hubItems.communityId), eq(communityMembers.userId, a.id)),
+    )
+    .leftJoin(
+      hubItemCompanies,
+      and(
+        policy.visibleHubLink(),
+        eq(hubItemCompanies.itemId, hubItems.id),
+        eq(hubItemCompanies.companyId, a.companyId ?? ""),
+      ),
+    )
+    .where(
+      and(
+        inArray(hubItems.type, ["service_request", "extra_work"]),
+        sql`(${communityMembers.id} is not null or ${hubItems.communityId}=${a.hoaCommunityId})`,
+        // Finished work only needs someone while a staff decision is unanswered.
+        sql`(${hubItems.status} not in ('completed','cancelled','declined','handled_outside') or ${pendingOverride})`,
+      ),
+    );
+  const now = new Date();
+  const needed = rows.flatMap(({ item, link, community, member, pendingOverride }) => {
+    const v = policy.hubViewer(a, item, {
+      access: policy.hubAccess(a, community.id, !!member),
+      company,
+      companies: link ? [link] : [],
+      pendingOverride,
+    });
+    const need = v && policy.needsMe(v, item, community.limit, now);
+    return need?.needs ? [{ item, community, reason: need.reason }] : [];
+  });
+  const groups = new Map<string, { id: string; name: string; count: number; safety: number }>();
+  for (const { item, community } of needed) {
+    const g = groups.get(community.id) ?? { id: community.id, name: community.name, count: 0, safety: 0 };
+    g.count++;
+    if (item.safety) g.safety++;
+    groups.set(community.id, g);
+  }
+  needed.sort(
+    ({ item: x }, { item: y }) =>
+      Number(y.safety) - Number(x.safety) || +x.updatedAt - +y.updatedAt || x.number - y.number,
+  );
+  return {
+    total: needed.length,
+    communities: [...groups.values()].sort((x, y) => x.name.localeCompare(y.name) || (x.id < y.id ? -1 : 1)),
+    items: needed.slice(0, 10).map(({ item, community, reason }) => ({
+      id: item.id,
+      number: item.number,
+      title: item.title,
+      communityName: community.name,
+      reason,
+      safety: item.safety,
+      updatedAt: item.updatedAt,
+    })),
+  };
+}
+
 // Community policy uses the shared pool. Resolve it before borrowing a
 // transaction connection, then verify the item still belongs to that property.
 async function itemCommunity(a: Actor, id: string) {

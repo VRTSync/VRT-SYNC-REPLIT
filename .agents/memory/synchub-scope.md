@@ -13,3 +13,9 @@ Unrouted work can be cancelled or handled outside without picking a contractor. 
 **Why:** The user chose to permit closure without a placeholder assignment and preserve immediate loss of contractor access.
 
 **How to apply:** Clients should remove a returned item from the contractor view instead of fetching its detail again.
+
+SyncHub alerts: bell rows are written before the response, pushes are started but never awaited. Sending an item straight to a chosen contractor records two history events but alerts people once.
+
+**Why:** Bundling needs messages processed in order, while a slow push service must not delay actions. The product owner wants people informed without being overwhelmed.
+
+**How to apply:** Tests must replace the push sender, because fixtures otherwise reach real delivery code. Never put prices or message text in a crew alert, including through the item title.

@@ -3738,8 +3738,9 @@ export async function createNotification(data: {
   title: string;
   body: string;
   relatedTaskId?: string;
-}): Promise<Notification> {
-  const [notif] = await db.insert(notifications).values(data).returning();
+  hubItemId?: string;
+}, executor: Pick<typeof db, "insert"> = db): Promise<Notification> {
+  const [notif] = await executor.insert(notifications).values(data).returning();
   return notif;
 }
 

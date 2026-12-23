@@ -93,6 +93,28 @@ describe("SyncHub migration 0031", () => {
     for (const state of ["handled_outside", "cancelled"]) await query(insert, ["service_request", state]);
     await refused(insert, "23514", ["service_request", "submitted"]);
   });
+  it("links notifications to items on replay and leaves existing rows alone", async () => {
+    const change = readFileSync(
+      new URL("../../../lib/db/migrations/0033_notifications_hub_item.sql", import.meta.url),
+      "utf8",
+    );
+    await query("INSERT INTO notifications VALUES ('old')");
+    await query(change);
+    await query(change);
+    const link = async (id: string) =>
+      (await query("SELECT hub_item_id FROM notifications WHERE id=$1", [id])).rows[0].hub_item_id;
+    assert.equal(await link("old"), null);
+    const { id } = await newItem();
+    await query("INSERT INTO notifications VALUES ('new',$1)", [id]);
+    assert.equal(await link("new"), id);
+    await query("DELETE FROM hub_items WHERE id=$1", [id]);
+    assert.equal(await link("new"), null);
+    assert.equal(
+      (await query("SELECT FROM pg_indexes WHERE schemaname=current_schema() AND indexname='notifications_hub_item_id_idx'"))
+        .rowCount,
+      1,
+    );
+  });
   it("enforces lane scope and message retry uniqueness", async () => {
     const { id } = await newItem();
     await refused(message, "23514", [id, "company", ""]);
@@ -133,6 +155,13 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 
 describe("SyncHub property reads and actions", () => {
   const claims: unknown[] = [];
+  // Real pushes never leave the test: the sender is replaced for every request.
+  const pushes: { user: string; title: string; body: string; data: any }[] = [];
+  const pushFails = new Set<string>();
+  const sendPush = async (user: string, payload: any) => {
+    pushes.push({ user, ...payload });
+    if (pushFails.has(user)) throw new Error("push down for " + user);
+  };
   const tables = [
     "contracts",
     "contract_services",
@@ -149,9 +178,11 @@ describe("SyncHub property reads and actions", () => {
     "hub_overrides",
     "hub_files",
     "hub_banner_seen",
+    "hub_alert_bundles",
+    "notifications",
   ];
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-  let client: pg.PoolClient, server: Server, base: string, bundle: string;
+  let client: pg.PoolClient, server: Server, base: string, bundle: string, hub: any;
   let queries: { sql: string; params: unknown[] }[];
   const run = (sql: string, params: unknown[] = []) => client.query(sql, params);
   const list = "/communities/home/items",
@@ -170,8 +201,10 @@ describe("SyncHub property reads and actions", () => {
     const built = await build({
       stdin: {
         contents: `import {registerSyncHubRoutes} from './routes/synchub';
+ import {registerNotificationRoutes} from './routes/notifications';
+ export {onEvents,onMessage} from './synchub/alerts'; export {createNotification} from './storage';
  import {loadCurrentUser,enforceOrgScoping,enforceHoaScoping} from './auth';
- export function setup(app){app.use(loadCurrentUser,enforceHoaScoping,enforceOrgScoping);registerSyncHubRoutes(app)}`,
+ export function setup(app){app.use(loadCurrentUser,enforceHoaScoping,enforceOrgScoping);registerSyncHubRoutes(app);registerNotificationRoutes(app)}`,
         resolveDir: fileURLToPath(new URL(".", import.meta.url)),
         loader: "ts",
       },
@@ -195,6 +228,10 @@ describe("SyncHub property reads and actions", () => {
               async getObjectEntityFile(url){if(url==='gone')throw new ObjectNotFoundError();return {getMetadata:async()=>[{contentType:url.includes('pdf')?'application/pdf':'image/jpeg',size:url.includes('big')?22000000:1234}]}}
             }`,
             }));
+            b.onResolve({ filter: /\/pushNotifications$/ }, () => ({ path: "push", namespace: "mock-push" }));
+            b.onLoad({ filter: /.*/, namespace: "mock-push" }, () => ({
+              contents: "export const sendPushToUser=__sendPush",
+            }));
             b.onResolve({ filter: /^@workspace\/db$/ }, () => ({
               path: fileURLToPath(new URL("../../../lib/db/src/schema/schema.ts", import.meta.url)),
             }));
@@ -214,6 +251,8 @@ describe("SyncHub property reads and actions", () => {
     await run("BEGIN");
     // Temporary copies preserve indexes, without touching real rows or sequence numbers.
     claims.length = 0;
+    pushes.length = 0;
+    pushFails.clear();
     for (const table of tables)
       await run(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING ALL) ON COMMIT DROP`);
     await run(
@@ -251,14 +290,16 @@ describe("SyncHub property reads and actions", () => {
   });
   async function start(database: NodePgDatabase) {
     const mod = { exports: {} as any };
-    new Function("require", "module", "exports", "__db", "__pool", "__claims", bundle)(
+    new Function("require", "module", "exports", "__db", "__pool", "__claims", "__sendPush", bundle)(
       createRequire(import.meta.url),
       mod,
       mod.exports,
       database,
       client,
       claims,
+      sendPush,
     );
+    hub = mod.exports;
     const app = express();
     app.use(express.json());
     app.use((req: any, _res, next) => {
@@ -1186,5 +1227,323 @@ describe("SyncHub property reads and actions", () => {
     assert.equal((await send("am", hp, {}, 403)).error, "You were taken off this item.");
     await download("am", first.photos[0].fileId);
     await download("am", later.photos[1].fileId, 403);
+  });
+
+  // Alerts. Each check reads what was delivered since the last one.
+  type Bell = { user: string; type: string; title: string; body: string; hub_item_id: string };
+  const heard = async () => {
+    const bells: Bell[] = (
+      await run(`SELECT recipient_user_id AS "user",type,title,body,hub_item_id FROM notifications ORDER BY 1,2,4`)
+    ).rows;
+    const sent = pushes.splice(0);
+    await run("DELETE FROM notifications; DELETE FROM hub_alert_bundles");
+    const who = (rows: { user: string }[]) => rows.map((r) => r.user).sort();
+    return { bells, sent, belled: who(bells), pushed: who(sent), of: (u: string) => bells.filter((b) => b.user === u) };
+  };
+  const nobody = async () => {
+    const { bells, sent } = await heard();
+    assert.deepEqual([bells, sent], [[], []]);
+  };
+  const colleague = (id: string, role: string, company: string | null, hoa: string | null = null) =>
+    run(
+      `WITH u AS (INSERT INTO users(id,username,password,display_name,role,company_id,hoa_community_id) VALUES ($1::varchar,$1::varchar,'-',$1::varchar,$2::user_role,$3,$4) RETURNING id) INSERT INTO community_members(user_id,community_id) SELECT id,'home' FROM u`,
+      [id, role, company, hoa],
+    );
+  it("alerts the contractor and the Property Manager once about an HOA Admin's request", async () => {
+    await colleague("gone", "contractor_manager", "hp");
+    await run("UPDATE users SET is_active=false WHERE id='gone'");
+    const x = await create("hoa", { routeTo: "hp", safety: true, title: "L".repeat(80) });
+    const h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["am", "pm"], ["am", "pm"]]);
+    for (const b of h.bells) {
+      assert.equal(b.type, "synchub.sent");
+      assert.equal(b.hub_item_id, x.id);
+      assert.equal(b.title.length, 60);
+      assert(b.title.startsWith(`#${x.number} LL`));
+      assert.equal(b.body, "Safety issue: new service request from hoa (HOA Admin)");
+    }
+    assert.deepEqual(h.sent[0].data, { type: "synchub", itemId: x.id, communityId: "home" });
+    await create("pm", { routeTo: "hp" });
+    assert.deepEqual((await heard()).belled, ["am"]);
+    const held = await create("pm");
+    const routing = await heard();
+    assert.deepEqual(routing.pushed, ["hoa"]);
+    assert.equal(routing.bells[0].body, "Needs routing: no contractor here holds Irrigation");
+    await act("hoa", held, "route", { companyId: "hp" });
+    const routed = await heard();
+    assert.equal(routed.of("am")[0].body, "hoa sent you a work order");
+    assert.equal(routed.of("pm")[0].body, "The HOA Admin routed it to High Plains");
+  });
+  it("alerts by approval limit, and only rings the bell when the Property Manager approves alone", async () => {
+    const low = await extra(48000);
+    let h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["pm"], ["pm"]]);
+    assert.equal(h.bells[0].body, "High Plains sent a price: $480");
+    const approved = await act("pm", low, "approve", decision);
+    h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["am", "hoa"], ["am"]]);
+    assert.equal(h.of("am")[0].body, "Approved: $480");
+    assert.equal(h.of("hoa")[0].body, "The Property Manager approved $480 (at or under the $500 limit)");
+    await act("am", approved, "complete", { completedOn: today, invoicePdf: pdf, photos: [photo] });
+    h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["hoa", "pm"], []]);
+    assert.match(h.bells[0].body, /^Completed by High Plains\. You can reopen it until \w+ \d+\.$/);
+    const high = await extra(126000);
+    assert.deepEqual((await heard()).pushed, ["hoa", "pm"]);
+    const screened = await act("pm", high, "screen", { ...decision, rec: "approve" });
+    h = await heard();
+    assert.deepEqual(h.pushed, ["hoa"]);
+    assert.equal(h.bells[0].body, "Westwind screened it and recommends approving");
+    const revise = await act("hoa", screened, "decline", { ...decision, mode: "revise" });
+    h = await heard();
+    assert.deepEqual(h.pushed, ["am"]);
+    assert.equal(h.bells[0].body, `Asked for a revised price: “${note}”`);
+    const again = await act("am", revise, "price", { priceCents: 99000, reason });
+    assert.equal((await heard()).of("hoa")[0].body, "High Plains changed the price to $990");
+    await act("hoa", again, "decline", { round: 2, note, mode: "close" });
+    h = await heard();
+    assert.equal(h.of("am")[0].body, `Declined: “${note}”`);
+    assert.equal(h.of("pm")[0].body, "The HOA Admin decided before screening");
+    assert.deepEqual(h.pushed, ["am"]);
+  });
+  it("alerts both companies about a reroute, pushing everyone only after acceptance", async () => {
+    await second();
+    const x = await create("staff", { routeTo: "hp" });
+    await heard();
+    const y = await act("staff", x, "reroute", { companyId: "other", reason });
+    let h = await heard();
+    const all = ["am", "hoa", "pm", "second"];
+    assert.deepEqual([h.belled, h.pushed], [all, ["second"]]);
+    assert.equal(h.bells[0].body, `Moved from High Plains to Other: “${reason}”`);
+    const z = await act("second", y, "acknowledge");
+    await nobody();
+    await act("staff", z, "reroute", { companyId: "hp", reason, confirmAfterAcceptance: true });
+    h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [all, all]);
+  });
+  it("covers returns, outside work, cancellation, reopening and acknowledgement on the right sides", async () => {
+    const x = await create("pm", { routeTo: "hp" });
+    await heard();
+    const y = await act("am", x, "not-ours", { reason: "wrong_property", note });
+    let h = await heard();
+    assert.deepEqual(h.pushed, ["hoa", "pm"]);
+    assert.equal(h.bells[0].body, "High Plains sent it back to route: wrong property");
+    await act("pm", y, "handled-outside", { reason: "urgent", vendor: "Shop", note });
+    h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["hoa"], []]);
+    assert.equal(h.bells[0].body, "Marked handled outside VRTSync by Shop");
+    const own = await create("hoa", { routeTo: "hp", requireCompletionPhoto: false });
+    await heard();
+    const planned = await act("am", own, "acknowledge", { plannedDate: today });
+    h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["hoa"], []]);
+    assert.match(h.bells[0].body, /^High Plains acknowledged it · planned for \w+ \d+$/);
+    const moved = await act("am", planned, "plan", { plannedDate: day(1) });
+    await nobody();
+    const done = await act("am", moved, "complete", { completedOn: today });
+    await heard();
+    const reopened = await act("hoa", done, "reopen", { reason: "damage", note });
+    h = await heard();
+    assert.deepEqual(h.pushed, ["am", "pm"]);
+    assert.equal(h.bells[0].body, `Reopened: damage · “${note}”`);
+    await act("pm", reopened, "cancel", { reason: "mistake", note });
+    h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["am", "hoa"], ["am"]]);
+    const theirs = await extra();
+    await heard();
+    await act("am", theirs, "cancel", { reason: "mistake", note });
+    h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["hoa", "pm"], []]);
+  });
+  it("alerts crews only about assignments and tagged instructions, without prices or message text", async () => {
+    await run("UPDATE hub_items SET crew_user_id=null,title='Limb for $480' WHERE id='a'");
+    const x = await act("am", await api("am"), "crew", { crewUserId: "crew" });
+    let h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["crew"], ["crew"]]);
+    assert.equal(h.bells[0].body, "You're on #1052 at Villas");
+    assert.doesNotMatch(JSON.stringify([h.bells, h.sent]), /\$/);
+    await send("am", hp, { body: "Secret gate code", crewVisible: true });
+    h = await heard();
+    assert.deepEqual(h.pushed, ["crew"]);
+    assert.equal(h.bells[0].body, "New instructions from High Plains");
+    assert.doesNotMatch(JSON.stringify([h.bells, h.sent]), /Secret|\$/);
+    await send("am", hp, { body: "Not for the crew" });
+    await nobody();
+    await act("crew", x, "crew-done", { completedOn: today, photos: [photo] });
+    h = await heard();
+    assert.deepEqual(h.pushed, ["am"]);
+    assert.equal(h.bells[0].body, "Your crew finished it. Add the invoice.");
+    await run("UPDATE hub_items SET status='approved' WHERE id='a'");
+    await act("am", await api("am"), "crew", { crewUserId: null });
+    await nobody();
+  });
+  it("bundles messages for fifteen minutes and restarts after that or when the bell row is gone", async () => {
+    const bell = async (u = "pm") =>
+      (await run("SELECT id,body,read_at FROM notifications WHERE recipient_user_id=$1 ORDER BY created_at,id", [u])).rows;
+    const pushedTo = (u = "pm") => pushes.filter((p) => p.user === u).length;
+    await send("hoa", "everyone", { body: "First" });
+    assert.equal((await bell())[0].body, "hoa: First");
+    await run(
+      "UPDATE notifications SET read_at=now(); UPDATE hub_alert_bundles SET last_alert_at=last_alert_at-interval '5 minutes'",
+    );
+    await send("hoa");
+    await run("UPDATE hub_alert_bundles SET last_alert_at=last_alert_at-interval '5 minutes'");
+    await send("hoa");
+    const rows = await bell();
+    assert.deepEqual(rows.map((r) => [r.body, r.read_at]), [["3 new messages on #1052", null]]);
+    assert.equal(pushedTo(), 1);
+    await run("UPDATE hub_alert_bundles SET last_alert_at=last_alert_at-interval '6 minutes'");
+    await send("hoa", "everyone", { body: "", photos: [file("p1")] });
+    assert.equal((await bell()).length, 2);
+    assert((await bell()).some((r) => r.body === "hoa sent a photo"));
+    assert.equal(pushedTo(), 2);
+    await run("DELETE FROM notifications");
+    await send("hoa", "everyone", { body: "x".repeat(100) });
+    assert.deepEqual((await bell()).map((r) => r.body), ["hoa: " + "x".repeat(80)]);
+    assert.equal(pushedTo(), 3);
+    // Retries of the same message never alert twice.
+    await send("hoa", "everyone", { clientKey: "again" });
+    const before = pushes.length;
+    await send("hoa", "everyone", { clientKey: "again" }, 200);
+    assert.equal(pushes.length, before);
+    assert.equal((await bell())[0].body, "2 new messages on #1052");
+  });
+  it("pushes mentions at once inside a bundle window without counting them", async () => {
+    await send("hoa");
+    pushes.length = 0;
+    await send("hoa", "everyone", { body: "Look", mentions: ["pm", "board", "hoa", "crew"] });
+    assert.deepEqual(pushes.map((p) => p.user).sort(), ["board", "pm"]);
+    await send("hoa");
+    const h = await heard();
+    assert.deepEqual(h.of("pm").map((b) => [b.type, b.body]), [
+      ["synchub.mention", "hoa mentioned you: Look"],
+      ["synchub.message", "2 new messages on #1052"],
+    ]);
+    assert.equal(h.of("am")[0].body, "3 new messages on #1052");
+    assert.deepEqual(h.of("hoa"), []);
+  });
+  it("keeps message alerts inside the lane and away from authors and former contractors", async () => {
+    await second();
+    await colleague("am2", "contractor_manager", "hp");
+    for (const [author, lane, expected] of [
+      ["pm", "everyone", ["am", "am2", "hoa"]],
+      ["staff", "everyone", ["am", "am2", "hoa", "pm"]],
+      ["hoa", "board", ["board"]],
+      ["board", "board", ["hoa"]],
+      ["am", hp, ["am2"]],
+      ["pm", west, []],
+    ] as [string, string, string[]][]) {
+      await send(author, lane);
+      const h = await heard();
+      assert.deepEqual([h.belled, h.pushed], [expected, expected], author + lane);
+      if (author === "staff") assert.equal(h.bells[0].body, "VRTSync Support: hello");
+    }
+    await act("pm", await api("pm"), "reroute", { companyId: "other", reason, confirmAfterAcceptance: true });
+    await heard();
+    await send("pm", "everyone", { mentions: ["am"] });
+    assert.deepEqual((await heard()).belled, ["hoa", "second"]);
+  });
+  it("asks the named person to confirm an override and tells staff when it was wrong", async () => {
+    const x = await extra();
+    await heard();
+    const data = {
+      round: 1,
+      action: "approve",
+      authorizedByUserId: "hoa",
+      authorizedVia: "phone",
+      authorizedAt: new Date().toISOString(),
+      reason: "Owner explicitly authorized this",
+      confirm: true,
+    };
+    await act("staff", x, "override", data);
+    let h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["am", "hoa", "pm"], ["am", "hoa", "pm"]]);
+    assert.equal(h.of("hoa")[0].body, "Please confirm: VRTSync staff approved $1,260 for you");
+    assert.equal(h.of("pm")[0].body, "Approved by VRTSync staff for hoa (Staff override)");
+    const [o] = (await api("hoa", "/overrides/pending")).overrides;
+    assert.equal(o.itemId, x.id);
+    assert((await api("hoa", "/needs-you")).items.some((i: any) => i.reason === "Confirm a staff approval"));
+    await api("hoa", `/overrides/${o.overrideId}/answer`, 200, { answer: "wrong", note: "Never agreed" });
+    h = await heard();
+    assert.deepEqual(h.of("staff").map((b) => b.body), ["hoa says the staff override wasn't right: “Never agreed”"]);
+    assert.equal(h.sent.filter((p) => p.user === "staff").length, 1);
+    assert.deepEqual(h.of("pm").map((b) => b.type), ["synchub.override_disputed", "synchub.override_taken_back"]);
+    assert.equal(h.of("am")[0].body, "The staff approval was taken back. It's waiting for approval again.");
+    const y = await extra();
+    await heard();
+    await act("staff", y, "override", { ...data, action: "decline" });
+    h = await heard();
+    assert.equal(h.of("hoa")[0].body, "Please confirm: VRTSync staff declined $1,260 for you");
+    assert.equal(h.of("am")[0].body, "Declined: “Owner explicitly authorized this”");
+  });
+  it("never fails an action or skips other recipients when one delivery fails", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    pushFails.add("hoa");
+    const x = await extra();
+    assert.equal(x.status.key, "price_sent");
+    let h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["hoa", "pm"], ["hoa", "pm"]]);
+    await send("am");
+    h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["hoa", "pm"], ["hoa", "pm"]]);
+    const row = (await run("SELECT * FROM hub_items WHERE id=$1", [x.id])).rows[0];
+    const item = { ...row, communityId: "home", contractorCompanyId: "hp", createdSide: "contractor", createdBy: "am" };
+    const event = { kind: "price_sent", actorUserId: "am", data: { cents: 126000, round: 1 } };
+    const created: string[] = [];
+    await hub.onEvents([event], item, {
+      sendPushToUser: sendPush,
+      createNotification: async (n: any) => {
+        created.push(n.recipientUserId);
+        if (n.recipientUserId === "pm") throw new Error("bell down");
+      },
+    });
+    assert.deepEqual(created.sort(), ["hoa", "pm"]);
+    assert.deepEqual((await heard()).pushed, ["hoa", "pm"]);
+    assert(errors.mock.callCount() >= 4);
+  });
+  it("keeps the bell list, unread count and older rows working", async () => {
+    await run(
+      "INSERT INTO notifications(id,community_id,recipient_user_id,type,title,body) VALUES ('old','home','pm','TASK','Old','Row')",
+    );
+    await send("hoa");
+    const get = async (path: string) =>
+      (await fetch(base.replace("/synchub", "") + path, { headers: { "x-user": "pm" } })).json() as any;
+    const rows = await get("/notifications");
+    assert.deepEqual(
+      Object.fromEntries(rows.map((r: any) => [r.type, r.hubItemId])),
+      { TASK: null, "synchub.message": "a" },
+    );
+    assert.deepEqual(await get("/notifications/unread-count"), { count: 2 });
+  });
+  it("lists what needs you across properties, safety first, in a constant number of queries", async () => {
+    const needs = (u: string) => api(u, "/needs-you");
+    const empty = { total: 0, communities: [], items: [] };
+    for (const u of ["board", "staff", "commercial", "viewer", "map", "othercrew", "outsider"])
+      assert.deepEqual(await needs(u), empty, u);
+    assert.deepEqual((await needs("crew")).items.map((i: any) => [i.number, i.reason]), [[1052, "Mark it done"]]);
+    queries = [];
+    const one = await needs("pm");
+    const count = queries.length;
+    assert.deepEqual(one.communities, [{ id: "home", name: "Villas", count: 1, safety: 0 }]);
+    assert.deepEqual(Object.keys(one.items[0]).sort(), [
+      "communityName", "id", "number", "reason", "safety", "title", "updatedAt",
+    ]);
+    await run(`INSERT INTO communities(id,name) SELECT 'p'||n,'Property '||n FROM generate_series(1,7) n;
+ INSERT INTO community_members(user_id,community_id) SELECT 'pm','p'||n FROM generate_series(1,7) n;
+ INSERT INTO hub_items(number,community_id,type,category,title,created_side,created_by,status,safety,updated_at)
+ SELECT 7000+n,'p'||(n%7+1),'service_request','tree','Job','hoa','hoa','needs_routing',n IN (3,5),now()-n*interval '1 hour' FROM generate_series(1,14) n`);
+    queries = [];
+    const many = await needs("pm");
+    assert.equal(queries.length, count);
+    assert.equal(many.total, 15);
+    assert.equal(many.communities.length, 8);
+    assert.deepEqual(many.communities.find((c: any) => c.id === "p4"), { id: "p4", name: "Property 4", count: 2, safety: 1 });
+    assert.deepEqual(
+      many.items.map((i: any) => i.number),
+      [7005, 7003, 7014, 7013, 7012, 7011, 7010, 7009, 7008, 7007],
+    );
+    assert.equal((await needs("hoa")).total, 1);
+    await run("DELETE FROM community_members WHERE user_id='pm'");
+    assert.deepEqual(await needs("pm"), empty);
   });
 });
