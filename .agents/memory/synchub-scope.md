@@ -19,3 +19,9 @@ SyncHub alerts: bell rows are written before the response, pushes are started bu
 **Why:** Bundling needs messages processed in order, while a slow push service must not delay actions. The product owner wants people informed without being overwhelmed.
 
 **How to apply:** Tests must replace the push sender, because fixtures otherwise reach real delivery code. Never put prices or message text in a crew alert, including through the item title.
+
+The web list page and the item page ship together: do not publish the list alone, because its rows would open nothing.
+
+**Why:** Stated in the web list brief of Dec 23, 2026.
+
+**How to apply:** The approved mockups are in `docs/mockups/synchub/`. A written brief wins over its mockup on behaviour; report every difference.

@@ -47,6 +47,7 @@ const listQuery = z.object({
   filter: z.enum(["needs_me", "open", "unread", "done"]).optional(),
   finished: z.enum(["all", "completed", "outside", "cancelled", "declined"]).optional(),
   category: z.enum(["landscape", "irrigation", "tree", "snow"]).optional(),
+  kind: z.enum(["service_request", "extra_work"]).optional(),
   q: z.string().trim().optional(),
   sort: z.enum(["needs_me", "recent", "newest", "oldest"]).optional(),
   cursor: z.string().max(512).optional(),
@@ -186,6 +187,8 @@ export async function listItems(a: Actor, id: string, query: unknown) {
             link: hubItemCompanies,
             contractor: companies.name,
             pendingOverride: sql<boolean>`exists(select 1 from hub_overrides o where o.item_id=${hubItems.id} and o.authorized_by_user_id=${a.id} and o.state='pending')`,
+            // The item page's photos: a former contractor sees those from before it was moved.
+            photoCount: sql<number>`(select count(*)::int from hub_files f where f.item_id=${hubItems.id} and f.kind='item_photo' and (${hubItemCompanies.removedAt} is null or f.created_at<=${hubItemCompanies.removedAt}))`,
           })
           .from(hubItems)
           .leftJoin(
@@ -202,6 +205,7 @@ export async function listItems(a: Actor, id: string, query: unknown) {
               eq(hubItems.communityId, id),
               inArray(hubItems.type, ["service_request", "extra_work"]),
               q.category ? eq(hubItems.category, q.category) : undefined,
+              q.kind ? eq(hubItems.type, q.kind) : undefined,
             ),
           );
     const viewers = new Map<string, HubViewer>();
@@ -217,7 +221,7 @@ export async function listItems(a: Actor, id: string, query: unknown) {
         viewers.set(item.id, v);
     }
     const stats = await activity(tx, a, viewers);
-    const visible = rows.flatMap(({ item: i, contractor }) => {
+    const visible = rows.flatMap(({ item: i, contractor, photoCount }) => {
       const v = viewers.get(i.id);
       if (!v) return [];
       const lanes = stats.get(i.id) ?? [];
@@ -236,6 +240,8 @@ export async function listItems(a: Actor, id: string, query: unknown) {
           { management: ctx.management, contractor: contractor ?? "Contractor" },
           now,
         ),
+        locationText: i.locationText,
+        photoCount,
         updatedAt,
         unread,
         reopened: !v.former && flow.isReopened(i),

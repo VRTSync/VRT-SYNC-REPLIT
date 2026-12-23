@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useCommunity } from "../community";
 import { isHoa, useMe } from "../session";
@@ -10,6 +10,8 @@ export interface PropertyPickerProps {
   onPicked?: () => void;
   headingId?: string;
   className?: string;
+  /** Optional note drawn on each property card. */
+  badgeFor?: (communityId: string) => ReactNode;
   "data-testid"?: string;
 }
 
@@ -23,6 +25,7 @@ export function PropertyPicker({
   onPicked,
   headingId,
   className,
+  badgeFor,
   "data-testid": testId = "state-pick-community",
 }: PropertyPickerProps) {
   const { communities, setActive } = useCommunity();
@@ -173,6 +176,7 @@ export function PropertyPicker({
                   data-testid={"button-pick-community-" + c.id}
                 >
                   <span className="vrt-picker-item-name">{c.name}</span>
+                  {badgeFor?.(c.id)}
                 </button>
               ))}
             </div>

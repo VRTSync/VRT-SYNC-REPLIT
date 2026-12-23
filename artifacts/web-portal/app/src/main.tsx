@@ -10,6 +10,7 @@ import "./styles/dashboard.css";
 import "./styles/schedule.css";
 import "./styles/contract-editor.css";
 import "./styles/users.css";
+import "./styles/synchub.css";
 import App from "./App";
 
 const queryClient = new QueryClient({

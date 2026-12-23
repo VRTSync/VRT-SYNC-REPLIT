@@ -3,10 +3,13 @@ import { Icon, type IconName } from "../shell/icons";
 import { Tag } from "./Tag";
 
 export interface PageBandProps {
-  icon: IconName;
+  icon?: IconName;
+  /** Drawn instead of `icon` when given. */
+  iconNode?: ReactNode;
   kicker?: string;
   title: string;
-  tag?: string;
+  /** Text becomes a pill; pass a node to draw your own. */
+  tag?: ReactNode;
   person?: string;
   sub?: ReactNode;
   actions?: ReactNode;
@@ -20,6 +23,7 @@ export interface PageBandProps {
  */
 export function PageBand({
   icon,
+  iconNode,
   kicker,
   title,
   tag,
@@ -33,13 +37,13 @@ export function PageBand({
     <header className={["vrt-band", className ?? ""].filter(Boolean).join(" ")} data-testid={testId}>
       <div className="vrt-band-main">
         <div className="vrt-band-icon" aria-hidden="true">
-          <Icon name={icon} size={22} />
+          {iconNode ?? (icon && <Icon name={icon} size={22} />)}
         </div>
         <div className="vrt-band-copy">
           {kicker && <div className="vrt-band-kicker">{kicker}</div>}
           <div className="vrt-band-title-row">
             <h1 className="vrt-band-title">{title}</h1>
-            {tag && <Tag caps>{tag}</Tag>}
+            {typeof tag === "string" ? tag && <Tag caps>{tag}</Tag> : tag}
           </div>
           {person && <div className="vrt-band-person">{person}</div>}
           {sub && <div className="vrt-band-sub">{sub}</div>}

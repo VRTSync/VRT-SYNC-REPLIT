@@ -4,6 +4,7 @@ import { roleLabel } from "@workspace/roles";
 import { navFor } from "../nav";
 import { Icon } from "./icons";
 import type { Me } from "../session";
+import { useNeedsYou } from "../synchub/api";
 
 interface SidebarProps {
   me: Me | null;
@@ -16,6 +17,8 @@ interface SidebarProps {
 export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar({ me, drawerOpen, narrow, onClose, onKeyDown }, ref) {
   const [location] = useLocation();
   const groups = me ? navFor(me.user.role) : [];
+  const counted = groups.some((g) => g.items.some((item) => item.badgeKey === "synchub"));
+  const waiting = useNeedsYou(counted).data?.total ?? 0;
   const asDialog = narrow && drawerOpen;
   return (
     <nav
@@ -54,6 +57,7 @@ export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar({ 
                   <Link key={item.label} href={item.href} className={"nav-link" + (active ? " active" : "")} aria-current={active ? "page" : undefined} onClick={onClose} data-testid={testId}>
                     <Icon name={item.icon} />
                     <span>{item.label}</span>
+                    {item.badgeKey === "synchub" && waiting > 0 && <span className="vrt-nav-badge" data-testid="badge-nav-synchub">{waiting}</span>}
                   </Link>
                 );
               }

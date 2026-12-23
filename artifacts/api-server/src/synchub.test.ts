@@ -472,6 +472,49 @@ describe("SyncHub property reads and actions", () => {
     assert.deepEqual(await page("filter=open&sort=recent"), [1054, 1053, 1052]);
     await api("pm", list + "?cursor=invalid", 400);
   });
+  it("narrows by kind before counting, and gives each row its location and visible photo count", async () => {
+    await run(`INSERT INTO hub_items(id,number,community_id,type,category,title,created_side,created_by,status,contractor_company_id) VALUES
+      ('k',3001,'home','service_request','tree','Job','hoa','hoa','submitted','other'),
+      ('l',3002,'home','service_request','tree','Job','hoa','hoa','cancelled','other');
+    UPDATE hub_items SET type='extra_work' WHERE id='a';
+    INSERT INTO hub_files(item_id,kind,object_path,content_type,uploaded_by,idempotency_key,created_at) VALUES
+      ('a','item_photo','p','image/jpeg','hoa','1',now()-interval '1 hour'),
+      ('a','item_photo','p','image/jpeg','hoa','2',now()),
+      ('a','completion_photo','p','image/jpeg','crew','3',now()-interval '1 hour')`);
+    const all = await api("pm", list + "?filter=open");
+    const types = (rows: any[]) => [...new Set(rows.map((r) => r.type))].sort();
+    assert.deepEqual(types(all.items), ["extra_work", "service_request"]);
+    let open = 0,
+      done = 0;
+    for (const kind of ["extra_work", "service_request"]) {
+      const page = await api("pm", list + "?filter=open&kind=" + kind);
+      assert.deepEqual(types(page.items), [kind]);
+      assert.equal(page.counts.open, page.items.length);
+      assert(page.counts.open < all.counts.open);
+      open += page.counts.open;
+      done += page.counts.done;
+    }
+    assert.deepEqual([open, done], [all.counts.open, all.counts.done]);
+    assert.equal(done, 1);
+    await api("pm", list + "?kind=project", 400);
+
+    const row = async (user: string, id: string) =>
+      (await api(user, list + "?filter=open")).items.find((r: any) => r.id === id);
+    const { location_text } = (await run("SELECT location_text FROM hub_items WHERE id='a'")).rows[0];
+    assert(location_text);
+    for (const user of ["pm", "crew"]) {
+      const a = await row(user, "a");
+      assert.equal(a.locationText, location_text);
+      assert.equal(a.photoCount, 2);
+      assert.equal((await api(user)).photos.length, 2);
+    }
+    const k = await row("pm", "k");
+    assert.deepEqual([k.locationText, k.photoCount], [null, 0]);
+    // A former contractor's count stops at the move, like the item page.
+    await run(`UPDATE hub_items SET contractor_company_id='other' WHERE id='a';
+      UPDATE hub_item_companies SET removed_at=now()-interval '30 minutes' WHERE item_id='a'`);
+    assert.equal((await row("am", "a")).photoCount, 1);
+  });
   it("includes completed immediately and after closure, and narrows every finished filter", async () => {
     await run(`INSERT INTO hub_items(number,community_id,type,category,title,created_side,created_by,status,contractor_company_id,completed_at)
  SELECT 2000+n,'home','extra_work','tree','Job','hoa','hoa',s::hub_status,'hp',case when s='completed' then now()-(n-1)*interval '30 days' end FROM unnest(array['completed','completed','handled_outside','declined','cancelled']) WITH ORDINALITY t(s,n)`);

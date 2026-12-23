@@ -1,0 +1,161 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useSearch } from "wouter";
+import { ApiError } from "../api";
+import { Icon } from "../shell/icons";
+import { HubMark } from "../ui/HubMark";
+import { PageBand } from "../ui/PageBand";
+import { useHubList, type HubRow } from "./api";
+import { buildQuery, emptyCase, footText, groupRows, needYou, offersNeedsMe, parseQuery, subLine, type ViewerKind } from "./model";
+import { Row } from "./Row";
+import { CrewFeaturesOff, Empty, ListHead, LoadError, LoadingRows, NoAccess } from "./States";
+import { Toolbar, type Patch } from "./Toolbar";
+
+/** Done and closed grows by this many rows at a time, whatever the API's page size. */
+const DONE_STEP = 25;
+
+interface ListProps { communityId: string; communityName: string; viewer: ViewerKind; company: string; onLeave?: () => void }
+
+export function List({ communityId, communityName, viewer, company, onLeave }: ListProps) {
+  const search = useSearch();
+  const [location, navigate] = useLocation();
+  const needsMe = offersNeedsMe(viewer);
+  const query = parseQuery(search, needsMe);
+  const list = useHubList(communityId, query);
+
+  // Read the address when it is needed: the search box writes to it 250 ms late.
+  const patch: Patch = (p) => navigate(location + buildQuery(window.location.search, p), { replace: true });
+  const [text, setText] = useSearchText(query.q, (q) => patch({ q }));
+  const clearAll = () => {
+    setText("");
+    patch({ category: null, kind: null, finished: null, q: null });
+  };
+
+  // How far Done and closed is opened up. A new choice starts again from the top.
+  const view = JSON.stringify(query);
+  const [opened, setOpened] = useState({ view, limit: DONE_STEP });
+  const limit = opened.view === view ? opened.limit : DONE_STEP;
+
+  if (list.error instanceof ApiError && list.error.status === 403)
+    return <NoAccess contractor={viewer === "am" || viewer === "crew"} onChoose={onLeave} />;
+
+  // Pages carry the question they answer, so rows held over from the last choice keep their own wording.
+  const first = list.data?.pages[0];
+  const last = list.data?.pages.at(-1);
+  const counts = last?.counts ?? null;
+  const need = needsMe && counts ? counts.needs_me : 0;
+  const band = (
+    <PageBand
+      iconNode={<HubMark />}
+      kicker="SyncHub"
+      title={communityName}
+      tag={need > 0 && <button type="button" className="vrt-tag vrt-tag--caps sh-need" onClick={() => patch({ filter: "needs_me", finished: null })} data-testid="button-need-you">{needYou(need)}</button>}
+      sub={subLine(viewer, company)}
+      data-testid="band-synchub"
+    />
+  );
+  if (first?.crewFeaturesOff) return <>{band}<CrewFeaturesOff company={company} /></>;
+
+  // The chosen chip lights up at once; with none chosen, the last load decided it.
+  const chip = query.filter ?? (first && (!list.isPlaceholderData || !first.query.filter) ? first.filter : null);
+
+  let body;
+  if (!first || !counts) {
+    body = list.isError ? <LoadError onRetry={() => void list.refetch()} busy={list.isFetching} /> : <LoadingRows />;
+  } else {
+    const all = uniqueRows(list.data!.pages.flatMap((p) => p.items));
+    const rows = first.filter === "done" ? all.slice(0, limit) : all;
+    const more = list.hasNextPage || rows.length < all.length;
+    const showMore = () => {
+      if (first.filter === "done") {
+        // After a failed load the rows never came, so ask again without skipping ahead.
+        if (limit <= all.length) setOpened({ view, limit: limit + DONE_STEP });
+        if (limit + DONE_STEP <= all.length || !list.hasNextPage) return;
+      }
+      // A place in the list can disappear while it is open; loading from the top finds it again.
+      if (list.isFetchNextPageError) void list.refetch().then((r) => { if (!r.isError) void list.fetchNextPage(); });
+      else void list.fetchNextPage();
+    };
+    const open = (id: string) => navigate(location + buildQuery(window.location.search, { item: id }));
+    const draw = (items: HubRow[]) => items.map((r) => <Row key={r.id} row={r} onOpen={open} />);
+    const groups = needsMe && first.filter === "open" && (first.query.sort ?? "needs_me") === "needs_me" ? groupRows(rows, counts, more) : null;
+    body = (
+      <div className={list.isPlaceholderData ? "sh-stale" : undefined} aria-busy={list.isPlaceholderData}>
+        {rows.length === 0 ? (
+          <Empty reason={emptyCase(first.query, first.filter, counts)} viewer={viewer} property={communityName} company={company} q={first.query.q} onClear={clearAll} />
+        ) : (
+          <div className="sh-list" data-testid="list-items">
+            <ListHead />
+            {groups ? (
+              <>
+                {groups.mine.length > 0 && <h2 className="sh-group" data-testid="group-waiting"><Icon name="alert" size={13} /> Waiting on you · {groups.mineTotal}</h2>}
+                {draw(groups.mine)}
+                {groups.rest.length > 0 && <h2 className="sh-group g2" data-testid="group-rest">Everything else · {groups.restTotal}</h2>}
+                {draw(groups.rest)}
+              </>
+            ) : draw(rows)}
+            <div className="sh-foot">
+              <span data-testid="text-list-count">{footText(first.filter, rows.length, counts)}</span>
+              {list.isFetchNextPageError && <span role="alert" data-testid="text-more-error">Couldn't load more.</span>}
+              {more && (
+                <button type="button" className="linkbtn" onClick={showMore} disabled={list.isFetching} data-testid="button-show-more">
+                  {list.isFetchingNextPage ? "Loading…" : list.isFetchNextPageError ? "Try again" : "Show more"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {band}
+      <div className="sh-tabrow">
+        <div className="usr-tabs" role="tablist" aria-label="SyncHub sections">
+          <button type="button" role="tab" id="sh-tab-work-orders" aria-selected="true" aria-controls="sh-panel" className="usr-tab is-active" data-testid="tab-work-orders">
+            <span>Work orders</span>
+            <span className={"usr-tab-pill" + (need > 0 ? " hot" : "")} data-testid="pill-work-orders">{counts ? (need > 0 ? `${need} for you` : `${counts.open} open`) : "–"}</span>
+          </button>
+        </div>
+        {viewer !== "crew" && <Link href="/schedule" className="sh-schedlink" data-testid="link-contract-schedule"><Icon name="calendar" size={15} /> Contract schedule ›</Link>}
+      </div>
+      <div id="sh-panel" role="tabpanel" aria-labelledby="sh-tab-work-orders" className="sh">
+        <Toolbar query={query} filter={chip} counts={counts} needsMe={needsMe} text={text} onText={setText} onChange={patch} onClear={clearAll} />
+        {body}
+        {viewer === "crew" && (
+          <div className="ro-note" data-testid="text-crew-note">
+            <Icon name="eye" size={18} /> You see the jobs you're on. Prices aren't shown. Open a job to read {company}'s instructions and mark it done.
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** An item that moved between two page loads can come back twice. The first copy wins. */
+function uniqueRows(rows: HubRow[]) {
+  const seen = new Set<string>();
+  return rows.filter((r) => !seen.has(r.id) && seen.add(r.id));
+}
+
+/** What's in the search box. The address follows 250 ms after the last keystroke, or at once when cleared. */
+function useSearchText(q: string, write: (q: string) => void) {
+  const [text, setText] = useState(q);
+  const sent = useRef(q);
+  const save = useRef(write);
+  save.current = write;
+  useEffect(() => {
+    // Changed somewhere else (Back, a link): show that.
+    if (q === sent.current) return;
+    sent.current = q;
+    setText(q);
+  }, [q]);
+  useEffect(() => {
+    const next = text.trim();
+    if (next === sent.current) return;
+    const t = window.setTimeout(() => { sent.current = next; save.current(next); }, next ? 250 : 0);
+    return () => window.clearTimeout(t);
+  }, [text]);
+  return [text, setText] as const;
+}

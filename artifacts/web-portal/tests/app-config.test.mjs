@@ -18,12 +18,12 @@ async function load(relative) {
 test("each role has exactly the approved ordered sidebar labels and legacy destinations", async () => {
   const { navFor } = await load("nav.ts");
   const expected = {
-    property_manager: ["Dashboard", "Schedule", "Tasks", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
-    hoa_admin: ["Dashboard", "Schedule", "Tasks", "Requests", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
-    hoa_member: ["Dashboard", "Schedule", "Requests", "Map", "Invoices", "Documents", "Reports", "Contacts"],
-    contractor_manager: ["Dashboard", "Schedule", "Tasks", "Map"],
-    contractor: ["Dashboard", "My Tasks", "Map"],
-    admin: ["Dashboard", "Schedule", "Communities", "Commercial Clients", "Users", "Contacts", "Contracts", "Invoices", "Reports",
+    property_manager: ["Dashboard", "Schedule", "SyncHub", "Tasks", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
+    hoa_admin: ["Dashboard", "Schedule", "SyncHub", "Tasks", "Requests", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
+    hoa_member: ["Dashboard", "Schedule", "SyncHub", "Requests", "Map", "Invoices", "Documents", "Reports", "Contacts"],
+    contractor_manager: ["Dashboard", "Schedule", "SyncHub", "Tasks", "Map"],
+    contractor: ["Dashboard", "My work", "My Tasks", "Map"],
+    admin: ["Dashboard", "Schedule", "SyncHub", "Communities", "Commercial Clients", "Users", "Contacts", "Contracts", "Invoices", "Reports",
       "Templates", "Asset Types", "Xeriscape Planner", "Data Import", "Exports"],
   };
   for (const [role, labels] of Object.entries(expected)) {
@@ -35,7 +35,9 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
       assert.equal(items[1].app, true);
       assert.equal(items[1].href, "/schedule");
     }
-    const rest = role === "contractor" ? items.slice(1) : items.slice(2);
+    const hub = items[role === "contractor" ? 1 : 2];
+    assert.deepEqual([hub.app, hub.href], [true, "/synchub"]);
+    const rest = role === "contractor" ? items.slice(2) : items.slice(3);
     assert.ok(rest.every(i =>
       (role === "admin" && i.label === "Users")
         ? (i.app === true && i.href === "/users")
