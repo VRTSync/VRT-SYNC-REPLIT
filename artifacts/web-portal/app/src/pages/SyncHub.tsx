@@ -1,3 +1,5 @@
+import {useSearch} from "wouter";
+import { ItemPanel } from "../synchub/item/ItemView";
 import { errorMessage } from "../api";
 import { useCommunity } from "../community";
 import { isHoa, useMe } from "../session";
@@ -12,6 +14,7 @@ export default function SyncHubPage() {
   const role = me.data?.user.role ?? "";
   const viewer = viewerKind(role);
 
+  const item=new URLSearchParams(useSearch()).get('item');
   let body;
   const title = <div className="page-header"><h1 data-testid="text-page-title">SyncHub</h1></div>;
   if (me.isPending || (!ready && !error)) body = <>{title}<div className="vrt-state-card" data-testid="state-page-loading">Loading SyncHub…</div></>;
@@ -19,7 +22,7 @@ export default function SyncHubPage() {
     <p className="vrt-state-copy">{errorMessage(error, "Communities could not load.")}</p>
     <button type="button" className="btn btn-primary" onClick={retry} data-testid="button-retry-communities">Retry</button>
   </div></>;
-  else if (!activeId) body = <PickProperty counted={offersNeedsMe(viewer)} />;
+  else if (!activeId) body = <>{item && <ItemPanel id={item}/>}<PickProperty counted={offersNeedsMe(viewer)} /></>;
   else body = (
     <List
       key={activeId}
@@ -41,7 +44,7 @@ export default function SyncHubPage() {
 function PickProperty({ counted }: { counted: boolean }) {
   const waiting = useNeedsYou(counted).data?.communities ?? [];
   return (
-    <PropertyPicker pageTitle="SyncHub" badgeFor={(id) => {
+    <PropertyPicker pageTitle="SyncHub" subjectLabel="work orders" badgeFor={(id) => {
       const count = waiting.find((c) => c.id === id)?.count;
       return count ? <span className="sh-waiting" data-testid={"badge-waiting-" + id}>{count} waiting on you</span> : null;
     }} />

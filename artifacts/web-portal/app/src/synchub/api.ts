@@ -74,3 +74,84 @@ export function useNeedsYou(enabled: boolean) {
     refetchOnWindowFocus: true,
   });
 }
+
+export interface HubEvent {
+  at: string;
+  text: string;
+  group: string;
+  tone: string;
+}
+export interface HubPhoto {
+  fileId: string;
+  kind: string;
+  by: string | null;
+  at: string;
+}
+type Pdf = { fileId: string; name: string | null } | null;
+export interface HubItem extends Omit<
+  HubRow,
+  "locationText" | "photoCount" | "updatedAt" | "unread" | "reopened" | "needsMe"
+> {
+  needsMe: { needs: boolean; reason?: string };
+  communityId: string;
+  communityName: string;
+  description: string | null;
+  location: { lat: number | null; lng: number | null; text: string | null };
+  requireCompletionPhoto: boolean;
+  createdBy: { name: string; roleLabel: string; side: string };
+  contractor: { companyId: string; name: string } | null;
+  crew: { label: string; isYou: boolean } | null;
+  plannedDate: string | null;
+  completion: {
+    on: string | null;
+    at: string;
+    by: string | null;
+    note: string | null;
+    photoCount: number;
+    invoicePdf?: Pdf;
+    reopenUntil: string | null;
+  } | null;
+  reopen: { count: number; at: string; by: string | null; reason: string; note: string | null } | null;
+  finish: {
+    kind: string;
+    at: string;
+    by: string | null;
+    reason: string | null;
+    note: string | null;
+    vendor: string | null;
+  } | null;
+  former: { removedAt: string; toCompany: string | null; reason: string | null } | null;
+  rerouteBanner: { eventId: string; text: string } | null;
+  photos: HubPhoto[];
+  actions: { key: string; label: string; style: "primary" | "secondary" | "danger" | "menu" }[];
+  canAddItemPhotos: boolean;
+  followUpOf: { id: string; number: number } | null;
+  version: number | null;
+  instructions?: { body: string; at: string; author: string; photos: { fileId: string }[] }[];
+  price?: {
+    cents: number;
+    round: number;
+    sentAt: string;
+    overLimit: boolean;
+    limitCents: number;
+    quotePdf: Pdf;
+  } | null;
+  screening?: { rec: string; note: string | null; by: string | null; at: string } | null;
+  approval?: { at: string; by: string | null; note: string | null; byOverride: boolean } | null;
+  override?: { state: string; confirmForYou: boolean } | null;
+  lanes?: { key: string; label: string; canWrite: boolean; unread: number }[];
+}
+const itemPath = (id: string) => "/api/synchub/items/" + encodeURIComponent(id);
+export const filePath = (id: string) => "/api/synchub/files/" + encodeURIComponent(id);
+export const getItem = (id: string, signal?: AbortSignal) => api<HubItem>(itemPath(id), { signal });
+export const getHistory = (id: string, signal?: AbortSignal) =>
+  api<{ events: HubEvent[] }>(itemPath(id) + "/history", { signal });
+const post = (id: string, path: string, body: unknown) => api(itemPath(id) + "/" + path, { method: "POST", body });
+export const markRead = (id: string) => post(id, "read", { laneKey: "all" });
+export const markUnread = (id: string) => post(id, "unread", {});
+export const bannerSeen = (id: string, eventId: string) => post(id, "banner-seen", { eventId });
+export const addItemPhotos = (
+  id: string,
+  version: number,
+  photos: { uploadURL: string; idempotencyKey: string }[],
+) => post(id, "photos", { version, photos });

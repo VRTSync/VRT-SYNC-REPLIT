@@ -104,3 +104,103 @@ test("only roles that can be waited on get a sidebar count", async () => {
   assert.deepEqual(["admin", "hoa_member"].map(counted), [false, false]);
   assert.deepEqual(["property_manager", "hoa_admin", "contractor_manager", "contractor"].map(counted), [true, true, true, true]);
 });
+
+const order = (key, over = {}) =>
+  row({ status: { key }, type: "extra_work", waitingOn: { label: "West" }, ...over });
+const date = "2026-12-16",
+  price = { cents: 48000, limitCents: 50000 };
+const events = [
+  "sent it to <b>West</b>",
+  "acknowledged it",
+  "sent a price: $470",
+  "changed the price to $480",
+  "approved $480",
+  "marked it completed",
+].map((text, n) => ({ text: "<b>Sam</b> (Property Manager) " + text, at: `2026-12-${10 + n}T16:00:00Z` }));
+test("tracker: first submission, last price, approval, completion and auto close", () => {
+  const completion = { at: date, reopenUntil: "2026-12-30" };
+  const steps = m.trackerSteps(order("completed", { completion }), events);
+  assert.deepEqual(
+    steps.map((s) => s.note),
+    ["Dec 10", "Dec 13", "Dec 14", "Dec 15", "Closes on its own Dec 30"],
+  );
+  assert.deepEqual(
+    steps.map((s) => s.state),
+    ["done", "done", "done", "done", "current"],
+  );
+  assert.equal(m.trackerSteps(order("closed", { completion }), events).at(-1).state, "done");
+  assert.equal(m.trackerSteps(order("acknowledged", { type: "service_request" }), events)[1].note, "Dec 11");
+  assert.equal(m.trackerSteps(order("needs_routing"), events)[0].state, "amber");
+});
+test("tracker: declined, cancelled, handled outside, reopened and work done", () => {
+  const finish = { at: date };
+  const decline = m.trackerSteps(order("declined", { finish }), events);
+  assert.equal(decline.length, 2);
+  assert.equal(decline[1].state, "red");
+  assert.equal(decline[1].note, "Declined Dec 16");
+  for (const key of ["cancelled", "handled_outside"]) {
+    const steps = m.trackerSteps(order(key, { finish }), events.slice(0, 3));
+    assert.equal(steps.length, 3);
+    assert.ok(steps.every((s) => s.state === "grey"));
+    assert.equal(steps.at(-1).note, "Dec 16");
+  }
+  for (const type of ["service_request", "extra_work"]) {
+    const steps = m.trackerSteps(order("reopened", { type, reopen: { at: date } }), events);
+    assert.equal(steps.at(-3).state, "current");
+    assert.equal(steps.at(-2).note, "Reopened Dec 16");
+  }
+  const crew = m.trackerSteps(order("work_done", { instructions: [] }), []);
+  assert.equal(crew[2].state, "done");
+  assert.equal(crew[3].state, "current");
+  assert.equal(crew[3].note, "Work done · invoice to come");
+  assert.equal(crew[0].note, "");
+});
+test("next step: my approval, safety, reopen and revision context", () => {
+  const needsMe = { needs: true, reason: "Approve or decline" };
+  assert.deepEqual(m.nextStep(order("price_sent", { needsMe, safety: true, price })), {
+    tone: "orange",
+    title: "You: Approve or decline",
+    context: "Safety issue · $480 · $500 limit",
+  });
+  assert.match(
+    m.nextStep(order("reopened", { needsMe, reopen: { reason: "not_right", note: "Still leaking" } })).context,
+    /not done right: Still leaking/,
+  );
+  const note = m.revisionNote([{ text: "<b>Sam</b> asked for a revised price: “Parts &amp; labor”" }]);
+  assert.equal(m.nextStep(order("submitted", { needsMe }), note).context, "Parts & labor");
+});
+test("next step: crew assignment and every waiting verb", () => {
+  const own = m.nextStep(order("approved", { crew: {}, waitingOn: { label: "Your crew" }, plannedDate: date }));
+  assert.equal(own.tone, "teal");
+  assert.equal(own.title, "Your crew is on it, planned for Dec 16");
+  for (const [key, verb, extra] of [
+    ["needs_routing", "route it"],
+    ["submitted", "acknowledge it"],
+    ["submitted", "send a new price", { price }],
+    ["acknowledged", "send a price"],
+    ["price_sent", "approve or decline $480", { price }],
+    ["approved", "do the work"],
+    ["work_done", "add the invoice"],
+  ])
+    assert.equal(m.nextStep(order(key, extra)).title, "Waiting on West to " + verb);
+});
+test("next step: finished outcomes and former contractor", () => {
+  const completion = { at: date, reopenUntil: "2026-12-30", note: "Fixed" },
+    finish = { at: date, by: "Sam", vendor: "West", note: "Note", reason: "other" };
+  for (const [key, tone, title] of [
+    ["completed", "green", "Completed Dec 16 by West."],
+    ["closed", "grey", "Closed Dec 30."],
+    ["cancelled", "grey", "Cancelled Dec 16 by Sam: other."],
+    ["declined", "red", "Declined Dec 16 by Sam."],
+    ["handled_outside", "slate", "Handled outside VRTSync by West on Dec 16: other."],
+  ]) {
+    const card = m.nextStep(order(key, { completion, finish, contractor: { name: "West" } }));
+    assert.equal(card.tone, tone);
+    assert.equal(card.title, title);
+    if (key === "completed") assert.match(card.context, /Fixed.*Dec 30/);
+  }
+  assert.match(
+    m.nextStep(order("moved", { former: { toCompany: "West", removedAt: date, reason: "Change" } })).title,
+    /Moved to West on Dec 16: “Change”/,
+  );
+});

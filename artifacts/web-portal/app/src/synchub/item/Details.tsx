@@ -1,0 +1,70 @@
+import type { ReactNode } from "react";
+import { Link } from "wouter";
+import { Section } from "../../ui/Section";
+import { filePath, type HubItem } from "../api";
+import { CATEGORY_LABEL, KIND_LABEL, type Kind, type Category, dollars, itemDate, eventTime } from "../model";
+export function Details({ item: i }: { item: HubItem }) {
+  const p = i.price,
+    a = i.approval,
+    parent = i.followUpOf;
+  const field = (name: string, value?: ReactNode) => (
+    <div>
+      <dt>{name}</dt>
+      <dd>{value || <span className="ib-muted">Not set</span>}</dd>
+    </div>
+  );
+  return (
+    <Section title="Details" icon="file" tone="navy" data-testid="details">
+      <dl className="ib-fields">
+        {field("Type", KIND_LABEL[i.type as Kind])}
+        {field("Category", CATEGORY_LABEL[i.category as Category])}
+        {field("Contractor", i.contractor?.name)}
+        {field("Crew", i.crew?.label)}
+        {field("Planned date", itemDate(i.plannedDate))}
+        {!i.instructions && (
+          <>
+            {field(
+              "Price",
+              p && (
+                <>
+                  {dollars(p.cents)}{" "}
+                  {p.quotePdf && (
+                    <a
+                      data-testid="quote-link"
+                      href={filePath(p.quotePdf.fileId)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Quote PDF
+                    </a>
+                  )}
+                </>
+              ),
+            )}
+            {field(
+              "Approval",
+              a
+                ? `Approved by ${a.by} ${itemDate(a.at)}`
+                : p
+                  ? p.overLimit
+                    ? "HOA Admin approves"
+                    : `PM approves up to ${dollars(p.limitCents)}`
+                  : null,
+            )}
+            {field(i.communityName + " limit", p && dollars(p.limitCents))}
+          </>
+        )}
+        {field("Sent by", i.createdBy.name)}
+        {field("Sent", eventTime(i.createdAt))}
+        {field("Number", "#" + i.number)}
+        {parent &&
+          field(
+            "Follow-up of",
+            <Link data-testid="follow-up-link" href={"/synchub/items/" + encodeURIComponent(parent.id)}>
+              #{parent.number}
+            </Link>,
+          )}
+      </dl>
+    </Section>
+  );
+}

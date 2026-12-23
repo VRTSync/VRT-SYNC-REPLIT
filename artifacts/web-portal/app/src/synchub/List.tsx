@@ -1,3 +1,4 @@
+import { ItemPanel } from "./item/ItemView";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { ApiError } from "../api";
@@ -31,9 +32,38 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
   };
 
   // How far Done and closed is opened up. A new choice starts again from the top.
+  const item = new URLSearchParams(search).get("item");
+  const listUrl = location + buildQuery(search, { item: null });
   const view = JSON.stringify(query);
-  const [opened, setOpened] = useState({ view, limit: DONE_STEP });
+  const [opened, setOpened] = useState(() => {
+    try {
+      if (sessionStorage.getItem("synchub:restore") === listUrl)
+        return { view, limit: Number(sessionStorage.getItem("synchub:limit")) || DONE_STEP };
+    } catch {
+      /* Storage can be disabled. */
+    }
+    return { view, limit: DONE_STEP };
+  });
   const limit = opened.view === view ? opened.limit : DONE_STEP;
+
+  const restored = useRef(false);
+  useEffect(() => {
+    try {
+      if (list.data && !restored.current) {
+        restored.current = true;
+        if (sessionStorage.getItem("synchub:restore") === listUrl) {
+          document.getElementById("page-content")?.scrollTo(0, Number(sessionStorage.getItem("synchub:scroll")));
+          sessionStorage.removeItem("synchub:restore");
+        }
+      }
+      sessionStorage.setItem("synchub:lastList", listUrl);
+      if (item) sessionStorage.setItem("synchub:limit", String(limit));
+      if (item)
+        sessionStorage.setItem("synchub:scroll", String(document.getElementById("page-content")?.scrollTop ?? 0));
+    } catch {
+      /* Storage can be disabled. */
+    }
+  }, [listUrl, item, !!list.data]);
 
   if (list.error instanceof ApiError && list.error.status === 403)
     return <NoAccess contractor={viewer === "am" || viewer === "crew"} onChoose={onLeave} />;
@@ -58,6 +88,7 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
   // The chosen chip lights up at once; with none chosen, the last load decided it.
   const chip = query.filter ?? (first && (!list.isPlaceholderData || !first.query.filter) ? first.filter : null);
 
+  let ordered: HubRow[]=[];
   let body;
   if (!first || !counts) {
     body = list.isError ? <LoadError onRetry={() => void list.refetch()} busy={list.isFetching} /> : <LoadingRows />;
@@ -78,6 +109,7 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
     const open = (id: string) => navigate(location + buildQuery(window.location.search, { item: id }));
     const draw = (items: HubRow[]) => items.map((r) => <Row key={r.id} row={r} onOpen={open} />);
     const groups = needsMe && first.filter === "open" && (first.query.sort ?? "needs_me") === "needs_me" ? groupRows(rows, counts, more) : null;
+    if (!list.isPlaceholderData) ordered=groups?[...groups.mine,...groups.rest]:rows;
     body = (
       <div className={list.isPlaceholderData ? "sh-stale" : undefined} aria-busy={list.isPlaceholderData}>
         {rows.length === 0 ? (
@@ -110,6 +142,7 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
 
   return (
     <>
+      {item && <ItemPanel id={item} rows={ordered} filter={chip} />}
       {band}
       <div className="sh-tabrow">
         <div className="usr-tabs" role="tablist" aria-label="SyncHub sections">

@@ -490,11 +490,7 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
   const { item: i, v, ctx, overrides, pending, links } = await loadItem(tx, a, id, communityId);
   const { events, move } = await eventsFor(tx, v, id);
   const stats = (await activity(tx, a, new Map([[id, v]]))).get(id) ?? [];
-  const laneIds = [
-    ...ctx.managers.map((m) => m.id),
-    ...links.map((l) => l.companyId),
-    ...stats.filter((l) => l.key.startsWith("company:")).map((l) => l.key.slice(8)),
-  ];
+  const laneIds = laneCompanies(ctx, links, stats);
   const files = (
     await tx.select().from(hubFiles).where(eq(hubFiles.itemId, id)).orderBy(hubFiles.createdAt)
   ).filter((f) => policy.withinCutoff(v, f.createdAt));
@@ -630,16 +626,57 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
     })),
   };
 }
+type ItemContext = Awaited<ReturnType<typeof loadItem>>;
+function laneCompanies(ctx: ItemContext['ctx'], links: ItemContext['links'], stats: LaneStat[]) {
+  return [
+    ...ctx.managers.map((m) => m.id),
+    ...links.map((l) => l.companyId),
+    ...stats.filter((l) => l.key.startsWith("company:")).map((l) => l.key.slice(8)),
+  ];
+}
+async function visibleLanes(tx: Tx, a: Actor, id: string, c: ItemContext) {
+  const stats = (await activity(tx, a, new Map([[id, c.v]]))).get(id) ?? [];
+  return policy.lanesFor(c.v, c.item, laneCompanies(c.ctx, c.links, stats));
+}
+
+export async function markUnread(a: Actor, id: string) {
+  const communityId = await itemCommunity(a, id);
+  return db.transaction(async (tx) => {
+    const c = await loadItem(tx, a, id, communityId);
+    if (c.v.kind === "crew") throw denied();
+    const lanes = await visibleLanes(tx, a, id, c);
+    const cutoff = c.v.removedAt;
+    const changed = await tx.execute(sql`
+      INSERT INTO hub_reads (user_id, item_id, lane_key, last_read_at)
+      SELECT ${a.id}, ${id}, l.key, max(m.created_at) - interval '1 millisecond'
+      FROM hub_messages m
+      JOIN unnest(${sql.param(lanes)}::text[]) l(key) ON l.key =
+        CASE WHEN m.lane='company' THEN 'company:'||m.lane_company_id ELSE m.lane::text END
+      WHERE m.item_id=${id} AND m.author_user_id<>${a.id} AND m.deleted_at IS NULL
+        ${cutoff ? sql`AND m.created_at <= ${cutoff.toISOString()}::timestamp` : sql``}
+      GROUP BY l.key
+      ON CONFLICT (user_id,item_id,lane_key) DO UPDATE SET last_read_at=excluded.last_read_at
+      RETURNING lane_key`);
+    if (!changed.rows.length) throw new SyncHubError(409, "There's nothing to mark unread yet.");
+    return { ok: true };
+  });
+}
 export async function markRead(a: Actor, id: string, laneKey: string) {
   const communityId = await itemCommunity(a, id);
   return db.transaction(async (tx) => {
     const c = await loadItem(tx, a, id, communityId);
-    checkLane(c, laneKey);
-    if (!policy.seesLane(c.v, laneKey)) throw denied();
+    let keys = [laneKey];
+    if (laneKey === "all") {
+      if (c.v.kind === "crew") return null;
+      keys = await visibleLanes(tx, a, id, c);
+    } else {
+      checkLane(c, laneKey);
+      if (!policy.seesLane(c.v, laneKey)) throw denied();
+    }
     const lastReadAt = sql`clock_timestamp() at time zone 'UTC'`;
     await tx
       .insert(hubReads)
-      .values({ userId: a.id, itemId: id, laneKey, lastReadAt })
+      .values(keys.map((key) => ({ userId: a.id, itemId: id, laneKey: key, lastReadAt })))
       .onConflictDoUpdate({ target: [hubReads.userId, hubReads.itemId, hubReads.laneKey], set: { lastReadAt } });
     return { ok: true };
   });

@@ -48,9 +48,16 @@ export function registerSyncHubRoutes(app: Express) {
   app.post(
     "/api/synchub/items/:id/read",
     requireAuth,
-    hubRoute((req, a) =>
-      storage.markRead(a, String(req.params.id), z.string().min(1).max(60).parse(req.body?.laneKey)),
-    ),
+    hubRoute(async (req, a, res) => {
+      const result = await storage.markRead(a, String(req.params.id), z.string().min(1).max(60).parse(req.body?.laneKey));
+      if (result === null) return void res.status(204).end();
+      return result;
+    }),
+  );
+  app.post(
+    "/api/synchub/items/:id/unread",
+    requireAuth,
+    hubRoute((req, a) => storage.markUnread(a, String(req.params.id))),
   );
   app.post(
     "/api/synchub/items/:id/banner-seen",

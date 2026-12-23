@@ -72,6 +72,7 @@ async function start(page: Page, s: Setup) {
       if (status) return json({ error: 'nope' }, status);
       return json(answer(s, p));
     }
+    if (url.pathname.startsWith("/api/synchub/items/")) return json({error:"Not found"},404);
     if (url.pathname.startsWith('/api/')) return json(url.pathname.endsWith('unread-count') ? { count: 0 } : []);
     return route.abort();
   });
@@ -425,4 +426,331 @@ test('boxes stay white with a light grey border in dark mode', async ({ page }) 
     await expect(page.getByTestId(id)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await expect(page.getByTestId(id)).toHaveCSS('border-top-color', 'rgb(229, 231, 235)');
   }
+});
+
+async function setupOrder(page: Page, role: Role = "property_manager", over: Record<string, unknown> = {}) {
+  const items = standard(),
+    needsYou = { total: 2, communities: [{ id: "villas", count: 2 }] };
+  await start(page, { role, items, needsYou });
+  const crew = role === "contractor";
+  const state = {
+    history: 0,
+    reads: 0,
+    status: 0,
+    seen: false,
+    version: 2,
+    posts: [] as any[],
+    photos: [] as any[],
+    uploads: 0,
+  };
+  await page.route("**/api/objects/upload", (route) =>
+    route.fulfill({ json: { uploadURL: new URL(`/put/${++state.uploads}`, route.request().url()).href } }),
+  );
+  await page.route("**/put/*", (route) => route.fulfill({ status: 200 }));
+  await page.route("**/api/synchub/files/*", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#328272"/></svg>',
+    }),
+  );
+  await page.route("**/api/synchub/items/**", (route) => {
+    const req = route.request();
+    const [key, action] = new URL(req.url()).pathname.split("/items/")[1].split("/");
+    const i = items.find((x) => x.id === key) ?? items[0];
+    const json = (body: unknown, status = 200) => route.fulfill({ json: body, status });
+    if (state.status) return json({ error: "failed" }, state.status);
+    if (action === "history") {
+      state.history++;
+      return json({
+        events: [
+          { text: "<b>Sam</b> sent it to <b>High Plains</b>", tone: "k", group: "step", at: ago(3) },
+          { text: "<b>Lee</b> sent a price: $480", tone: "p", group: "money", at: ago(2) },
+          { text: "<b>Jo</b> deleted a message in Everyone", tone: "", group: "people", at: ago(1) },
+          { text: "<b>Sam</b> moved it from High Plains to West", tone: "r", group: "people", at: ago(0) },
+        ],
+      });
+    }
+    if (action === "read") {
+      expect(req.postDataJSON()).toEqual({ laneKey: "all" });
+      state.reads++;
+      i.unread = 0;
+      needsYou.total = 1;
+      return json({ ok: true });
+    }
+    if (action === "unread") {
+      i.unread = 1;
+      return json({ ok: true });
+    }
+    if (action === "banner-seen") {
+      expect(req.postDataJSON()).toEqual({ eventId: "move" });
+      state.seen = true;
+      return json({ ok: true });
+    }
+    if (action === "photos") {
+      const body = req.postDataJSON();
+      state.posts.push(body);
+      if (state.version === 2) {
+        state.version++;
+        return json({ error: "stale" }, 409);
+      }
+      state.photos = body.photos.map((_: unknown, n: number) => ({
+        fileId: String(n),
+        kind: "item_photo",
+        by: "Sam",
+        at: ago(n),
+      }));
+      return json({ ok: true });
+    }
+    return json({
+      ...i,
+      communityId: "villas",
+      communityName: "Villas",
+      description: "Keep the path clear.\nUse the north gate.",
+      location: { text: "Ridge Ct walkway", lat: 39.7, lng: -104.9 },
+      createdBy: { name: "Sam" },
+      contractor: { name: "High Plains" },
+      photos: state.photos,
+      actions: [{ key: "approve", style: "primary", label: "Approve" }],
+      canAddItemPhotos: role === "property_manager",
+      version: state.version,
+      ...(crew
+        ? {
+            status: { key: "approved", label: "Approved", tone: "teal" },
+            needsMe: { needs: true, reason: "Mark it done" },
+            instructions: [{ author: "From High Plains", body: "Check the walkway", at: ago(1), photos: [] }],
+          }
+        : {
+            lanes: [{ key: "everyone", unread: i.unread }],
+            price: { cents: 48000, limitCents: 50000, overLimit: false },
+          }),
+      ...over,
+      ...(state.seen ? { rerouteBanner: null } : {}),
+    });
+  });
+  return state;
+}
+const full = "/app/synchub/items/i1052";
+test("slide-in follows list order, returns focus and preserves the list on full-page return", async ({ page }) => {
+  await setupOrder(page);
+  await go(page, "?filter=open&sort=newest");
+  await row(page, 1053).click();
+  await expect(page.locator(".ib-pos")).toContainText("1 of 3 open");
+  await page.getByTestId("next-item").click();
+  await expect(page.getByTestId("item-title")).toContainText("Remove storm");
+  await expect(page.locator(".ib-pos")).toContainText("2 of 3 open");
+  await page.keyboard.press("Escape");
+  await expect(row(page, 1053)).toBeFocused();
+  await row(page, 1052).click();
+  await page.getByTestId("open-full").click();
+  await expect(page).toHaveURL(full);
+  await expect(page.locator(".ib-pos")).toHaveCount(0);
+  await page.getByTestId("close-item").click();
+  await expect(page).toHaveURL("/app/synchub?filter=open&sort=newest");
+});
+test("read all refreshes the list and badge; manual unread stays until the next open", async ({ page }) => {
+  const state = await setupOrder(page);
+  await go(page);
+  await expect(page.getByTestId("badge-nav-synchub")).toHaveText("2");
+  await row(page, 1052).click();
+  await expect(page.getByTestId("dot-unread-1052")).toHaveCount(0);
+  await expect(page.getByTestId("badge-nav-synchub")).toHaveText("1");
+  await page.getByTestId("item-menu").click();
+  await page.getByTestId("mark-unread").click();
+  await expect(page.getByText("Marked as unread")).toBeVisible();
+  await expect(page.getByTestId("dot-unread-1052")).toBeVisible();
+  expect(state.reads).toBe(1);
+});
+for (const role of [
+  "property_manager",
+  "contractor",
+  "hoa_member",
+  "admin",
+  "hoa_admin",
+  "contractor_manager",
+] as Role[]) {
+  test("item detail permissions: " + role, async ({ page }) => {
+    const state = await setupOrder(page, role);
+    await page.goto(full);
+    const details = page.getByTestId("details");
+    await expect(details).toBeVisible();
+    await expect(page.locator('[data-testid^="action-"]')).toHaveCount(0);
+    await expect(page.getByTestId("add-photos")).toHaveCount(Number(role === "property_manager"));
+    if (role === "contractor") {
+      await expect(details).not.toContainText(/Price|limit|Approval|\$/);
+      await expect(page.getByTestId("instructions")).toContainText("Check the walkway");
+      await expect(page.getByTestId("history")).toHaveCount(0);
+      expect(state.history).toBe(0);
+      await page.getByTestId("item-menu").click();
+      await expect(page.getByTestId("mark-unread")).toHaveCount(0);
+    } else {
+      await expect(details).toContainText("$480");
+      await expect(details).toContainText("$500");
+      await expect(page.getByTestId("history")).toBeVisible();
+    }
+    if (process.env.HUB_SHOTS) await page.screenshot({ path: `/tmp/order-${role}.jpg` });
+  });
+  test("item unavailable: " + role, async ({ page }) => {
+    const state = await setupOrder(page, role);
+    state.status = 404;
+    await page.goto(full);
+    await expect(page.getByTestId("item-state")).toContainText(
+      role === "contractor"
+        ? "You're not on this job."
+        : role === "contractor_manager"
+          ? "isn't routed to your company"
+          : "doesn't exist or the link is old",
+    );
+    await page.getByTestId("back-item").click();
+    await expect(page).toHaveURL("/app/synchub");
+  });
+}
+test("retry and dismiss the reroute warning once", async ({ page }) => {
+  const state = await setupOrder(page, "hoa_admin", {
+    rerouteBanner: { eventId: "move", text: "<b>Sam</b> moved it" },
+  });
+  state.status = 500;
+  await page.goto(full);
+  await expect(page.getByTestId("item-state")).toContainText("Couldn't load");
+  state.status = 0;
+  await page.getByTestId("retry-item").click();
+  await page.getByTestId("banner-seen").click();
+  await expect(page.getByTestId("banner")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("details")).toBeVisible();
+  await expect(page.getByTestId("banner")).toHaveCount(0);
+  expect(state.seen).toBe(true);
+});
+test("former contractor and filtered history end at move", async ({ page }) => {
+  await setupOrder(page, "contractor_manager", {
+    former: { removedAt: ago(0), toCompany: "West", reason: "Contract changed" },
+    price: null,
+  });
+  await page.goto(full);
+  await expect(page.getByTestId("next-step")).toContainText("Moved to West");
+  const events = page.locator(".ib-event:visible");
+  await expect(events.last()).toContainText("moved it");
+  await page.getByTestId("history-money").click();
+  await expect(events).toHaveCount(1);
+  await expect(events).toContainText("$480");
+  await page.getByTestId("history-people").click();
+  await expect(events.first()).toContainText("Jo deleted a message in Everyone");
+  await page.getByTestId("history-step").click();
+  await expect(events).toHaveCount(1);
+  await page.getByTestId("history-all").click();
+  await expect(events).toHaveCount(4);
+});
+test("batch photos retry once without re-upload and nested viewer restores focus", async ({ page }) => {
+  const state = await setupOrder(page);
+  await go(page);
+  await row(page, 1052).click();
+  await page
+    .getByTestId("photo-input")
+    .setInputFiles(
+      ["a", "b"].map((name) => ({ name: name + ".png", mimeType: "image/png", buffer: Buffer.from("sample") })),
+    );
+  const photo = page.getByTestId("photo-0");
+  await expect(photo).toBeVisible();
+  expect(state.posts.map((p) => p.version)).toEqual([2, 3]);
+  expect(state.posts[0].photos).toEqual(state.posts[1].photos);
+  expect(state.uploads).toBe(2);
+  if (process.env.HUB_SHOTS) {
+    await page.locator(".ib-panel").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: "/tmp/order-panel.jpg" });
+  }
+  await photo.click();
+  await page.getByTestId("next-photo").click();
+  await expect(page.locator(".ib-viewer img")).toHaveAttribute("src", "/api/synchub/files/1");
+  await page.keyboard.press("Escape");
+  await expect(photo).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(row(page, 1052)).toBeFocused();
+});
+for (const panel of [true, false])
+  test("print only item sections " + (panel ? "panel" : "full"), async ({ page }) => {
+    await setupOrder(page);
+    await page.goto(panel ? "/app/synchub?item=i1052" : full);
+    await expect(page.getByTestId("hub-item")).toBeVisible();
+    await page.emulateMedia({ media: "print" });
+    for (const selector of ["#sidebar", "#topbar", ".sh-list", ".ib-more"])
+      await expect(page.locator(selector)).toBeHidden();
+    for (const id of ["tracker", "description", "details", "photos", "history"])
+      await expect(page.getByTestId(id)).toBeVisible();
+  });
+test("work orders and Schedule picker wording", async ({ page }) => {
+  await start(page, { role: "admin" });
+  await go(page);
+  await expect(page.locator(".vrt-picker-sub")).toHaveText("Choose a property to see its work orders.");
+  await page.goto("/app/schedule");
+  await expect(page.locator(".vrt-picker-sub")).toHaveText("Choose a property to see its schedule.");
+});
+
+test("property switch from a full item returns to the new list", async ({ page }) => {
+  await setupOrder(page, "admin");
+  await page.goto(full);
+  await expect(page.getByTestId("details")).toBeVisible();
+  await page.getByTestId("text-active-community").click();
+  await page.getByTestId("button-community-villas").click();
+  await expect(page).toHaveURL("/app/synchub");
+  await expect(row(page, 1052)).toBeVisible();
+});
+for (const width of [800, 390])
+  test(`panel fits at ${width}px with details below photos`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await setupOrder(page);
+    await go(page, "?filter=open&item=i1052");
+    const panel = page.getByTestId("item-panel");
+    await expect(panel).toHaveCSS("width", width + "px");
+    await expect(page.getByTestId("details")).toBeVisible();
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+    expect((await page.getByTestId("details").boundingBox())!.y).toBeGreaterThan(
+      (await page.getByTestId("photos").boundingBox())!.y,
+    );
+    if (process.env.HUB_SHOTS) {
+      await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await page.screenshot({ path: `/tmp/order-${width}.jpg` });
+    }
+    await page.getByTestId("close-item").click();
+    await expect(panel).toHaveCount(0);
+  });
+
+test('full-page return restores search and scroll, backdrop closes the drawer', async ({page}) => {
+  const many = Array.from({length:40}, (_,n)=>item(2000+n));
+  await start(page,{role:'property_manager', items:many});
+  await page.route('**/api/synchub/items/i2038',route=>route.fulfill({json:{...many[38],location:{},createdBy:{name:'Sam'},actions:[],photos:[]}}));
+  await go(page,'?filter=open&q=Item');
+  await row(page,2038).click();
+  const scroll=()=>page.locator('#page-content').evaluate(el=>el.scrollTop);
+  const top=await scroll();expect(top).toBeGreaterThan(100);
+  await page.getByTestId('open-full').click();
+  await expect(page).toHaveURL('/app/synchub/items/i2038');
+  await page.getByTestId('close-item').click();
+  await expect(page.getByTestId('input-synchub-search')).toHaveValue('Item');
+  await expect.poll(scroll).toBe(top);
+  await row(page,2038).click();
+  await page.getByTestId('item-shade').click({position:{x:8,y:10}});
+  await expect(row(page,2038)).toBeFocused();
+});
+
+test('failed upload saves no batch, unread conflict shows the API wording', async ({page})=>{
+  const state=await setupOrder(page);
+  const message="There's nothing to mark unread yet.";
+  await page.route('**/api/synchub/items/*/unread',route=>route.fulfill({status:409,json:{error:message}}));
+  await page.route('**/put/2',route=>route.fulfill({status:500}));
+  await page.goto(full);
+  await page.getByTestId('photo-input').setInputFiles(['a','b'].map(name=>({name:name+'.png',mimeType:'image/png',buffer:Buffer.from('sample')})));
+  await expect(page.getByTestId('photos')).toContainText("A photo didn't upload. Nothing was saved. Try again.");
+  expect(state.posts).toHaveLength(0);
+  await page.getByTestId('item-menu').click();await page.getByTestId('mark-unread').click();
+  await expect(page.getByText(message)).toBeVisible();
+});
+
+test('Where falls back to coordinates without a token, or text alone without a pin',async({page})=>{
+  await setupOrder(page);
+  await page.goto(full);
+  const where=page.getByTestId('where');
+  await expect(where).toContainText('39.7, -104.9');
+  await expect(page.getByTestId('open-map')).toHaveCount(0);
+  await page.unrouteAll();
+  await setupOrder(page,'property_manager',{location:{lat:null,lng:null,text:'North gate'}});
+  await page.reload();await expect(where).toContainText('North gate');await expect(where).not.toContainText('39.7');
 });

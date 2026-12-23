@@ -194,7 +194,7 @@ describe("SyncHub property reads and actions", () => {
       method: method ?? (body ? "POST" : "GET"),
       body: body ? JSON.stringify(body) : undefined,
     });
-    const json = (await res.json()) as any;
+    const json = res.status === 204 ? null : (await res.json()) as any;
     assert.equal(res.status, status, `${user} ${path} ${JSON.stringify(json).slice(0, 150)}`);
     return json;
   }
@@ -387,6 +387,23 @@ describe("SyncHub property reads and actions", () => {
     await api("pm", "/items/b/banner-seen", 400, { eventId: "move" });
     await run("DELETE FROM community_members WHERE user_id='am'");
     await api("am", item, 404);
+  });
+  it("reads all visible lanes and marks only other people's live messages unread", async () => {
+    await api("crew", item + "/read", 204, { laneKey: "all" });
+    await api("crew", item + "/unread", 403, {});
+    await run(`INSERT INTO hub_messages(item_id,lane,author_user_id,body,deleted_at,client_key) VALUES
+      ('a','everyone','pm','mine',null,'1'),('a','everyone','hoa','gone',now(),'2'),('a','board','hoa','board',null,'3')`);
+    assert.deepEqual(await api("pm", item + "/unread", 409, {}), { error: "There's nothing to mark unread yet." });
+    await run(`INSERT INTO hub_messages(item_id,lane,lane_company_id,author_user_id,body,client_key,created_at) VALUES
+      ('a','everyone',null,'am','old','4',now()-interval '1 hour'),('a','everyone',null,'am','latest','5',now()),
+      ('a','company','west','hoa','office','6',now())`);
+    const counts = async () => (await api("pm")).lanes.map((l: any) => l.unread);
+    assert.deepEqual(await counts(), [2,1]);
+    await api("pm", item + "/read", 200, { laneKey: "all" });
+    assert.deepEqual(await counts(), [0,0]);
+    await api("pm", item + "/unread", 200, {});
+    assert.deepEqual(await counts(), [1,1]);
+    assert.equal((await api("pm", list + "?filter=unread")).counts.unread, 1);
   });
   it("scopes lane reads and writes and counts only visible unread messages", async () => {
     await run(

@@ -7,6 +7,7 @@ import { getRecentPropertyIds, recordRecentProperty } from "../storage";
 
 export interface PropertyPickerProps {
   pageTitle: string;
+  subjectLabel?: string;
   onPicked?: () => void;
   headingId?: string;
   className?: string;
@@ -22,6 +23,7 @@ export interface PropertyPickerProps {
  */
 export function PropertyPicker({
   pageTitle,
+  subjectLabel = pageTitle.toLowerCase(),
   onPicked,
   headingId,
   className,
@@ -118,7 +120,7 @@ export function PropertyPicker({
       <div className="page-header">
         <div>
           <h1 id={headingId} data-testid="text-page-title">{pageTitle}</h1>
-          <p className="vrt-picker-sub">Choose a property to see its {pageTitle.toLowerCase()}.</p>
+          <p className="vrt-picker-sub">Choose a property to see its {subjectLabel}.</p>
         </div>
       </div>
 
