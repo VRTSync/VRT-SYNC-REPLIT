@@ -47,6 +47,20 @@ export function communityViewer(actor: Actor, access: boolean, company: Company 
 export function crewFeaturesOff(v: HubViewer, company?: Company) {
   return v.kind === "crew" && (!v.companyId || !company?.crewFeatures);
 }
+/** Null for anyone who doesn't work for a contractor company. */
+export function crewFeaturesView(v: HubViewer, company?: Company) {
+  const contractor = (v.kind === "am" || v.kind === "crew") && v.companyId ? company : undefined;
+  return {
+    crewFeatures: contractor?.crewFeatures ?? null,
+    crewFeaturesRequestedAt: contractor?.crewFeaturesRequestedAt ?? null,
+  };
+}
+export const canRequestCrewFeatures = (u: User, company?: Company) =>
+  u.isActive && u.role === "contractor_manager" && company?.kind === "contractor" && company.isActive;
+export const canSetApprovalLimit = (u: User, member: boolean) =>
+  u.isActive && (u.role === "admin" || (u.role === "property_manager" && member));
+export const isStaff = (u: User) => u.role === "admin";
+export const canReadSyncHubReports = (a: Actor) => a.role === "admin";
 // A returned assignment is audit history, not a former-view grant. The removal and
 // its not_ours event share one database timestamp. Explicit reassignment clears it.
 export function visibleHubLink() {

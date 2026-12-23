@@ -90,7 +90,7 @@ export function eventText(e: HubEvent, _viewer: HubViewer, n: Names) {
       return text(`${who} ${planned ? "planned it for " + planned : "removed the planned date"}`);
     case "crew_assigned":
       return text(
-        `${who} ${d.crewUserId ? "assigned " + bold(n.person(d.crewUserId).name) : "took the crew off"}`,
+        `${who} ${d.crewUserId ? "assigned " + bold(n.person(d.crewUserId).name) : "took the crew off" + (d.reason === "crew_features_off" ? " (crew features turned off)" : "")}`,
         "k",
         "people",
       );

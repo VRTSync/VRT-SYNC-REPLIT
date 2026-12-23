@@ -1339,6 +1339,7 @@ export const replaceContractScheduleSchema = z.object({
     endDate: scheduleDateSchema,
     contractorCompanyId: z.string().min(1),
     pdfObjectKey: z.string().min(1).nullable(),
+    extraContractorReason: z.string().trim().max(500).nullable().optional(),
   }).optional(),
   services: z.array(z.object({
     id: z.string().min(1).optional(),

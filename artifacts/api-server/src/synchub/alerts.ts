@@ -92,6 +92,66 @@ async function audience(item: HubItem, extraIds: string[]) {
   return { viewers, people };
 }
 
+type Executor = Pick<typeof db, "select" | "insert">;
+/** Bell only, saved with the request so staff can't miss one that was recorded. */
+export async function onCrewFeaturesRequested(
+  tx: Executor,
+  communityId: string,
+  names: { person: string; company: string },
+) {
+  const staff = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.role, "admin"), eq(users.isActive, true)));
+  for (const { id: recipientUserId } of staff)
+    await storage.createNotification(
+      {
+        communityId,
+        recipientUserId,
+        type: "synchub.crew_request",
+        title: "Crew features requested",
+        body: `${names.person} at ${names.company} asked for crew features.`,
+      },
+      tx,
+    );
+}
+/** The bell is the only record of a limit change, so it is saved with the change. */
+export async function onLimitChanged(
+  tx: Executor,
+  community: { id: string; name: string; approvalLimitCents: number },
+  changedByStaff: boolean,
+) {
+  const people = await tx
+    .select({ id: users.id })
+    .from(users)
+    .leftJoin(
+      communityMembers,
+      and(eq(communityMembers.userId, users.id), eq(communityMembers.communityId, community.id)),
+    )
+    .where(
+      and(
+        eq(users.isActive, true),
+        or(
+          and(eq(users.role, "hoa_admin"), eq(users.hoaCommunityId, community.id)),
+          changedByStaff
+            ? and(eq(users.role, "property_manager"), sql`${communityMembers.id} is not null`)
+            : undefined,
+        ),
+      ),
+    );
+  for (const { id: recipientUserId } of people)
+    await storage.createNotification(
+      {
+        communityId: community.id,
+        recipientUserId,
+        type: "synchub.limit_changed",
+        title: "Approval limit changed",
+        body: `The approval limit for ${community.name} is now ${money(community.approvalLimitCents)}`,
+      },
+      tx,
+    );
+}
+
 const silent = ["message_deleted", "planned", "follow_up", "override_confirmed"];
 export async function onEvents(events: HubEvent[], item: HubItem, deps = defaults): Promise<void> {
   // Sending straight to a chosen contractor records "sent" and "routed" together. Tell people once.

@@ -376,6 +376,61 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     assert.equal((await request(`/api/contracts/${contract.id}`)).body.contractorUserId, null);
   });
 
+  it("L1f asks why when another contractor already holds a category here", async () => {
+    const snow = (name = "Plowing") => ({ ...service(name), category: "snow" });
+    const other = await api.storage.createContract({
+      communityId: community, contractorCompanyId: otherCompany.id, contractType: "Snow",
+      startDate: "2027-10-31", endDate: "2028-04-30",
+    });
+    const otherService = (await client.query(
+      "INSERT INTO contract_services(contract_id,name,category,kind) VALUES ($1,'Snow','snow','as_needed') RETURNING id", [other.id],
+    )).rows[0].id;
+    const saved = await save(payload([service()]));
+    assert.deepEqual([saved.extraContractorReason, saved.sharedCategories], [null, []]);
+    const before = (await request(`/api/contracts/${contract.id}`)).body;
+    const refused = async (extra: object | null, message = `${otherCompany.name} already holds Snow here. Say why a second contractor is needed.`) => {
+      const result = await request(schedulePath(), admin, "PUT", { ...payload([service(), snow()]), ...(extra && { contract: details({ title: "Must roll back", ...extra }) }) });
+      assert.equal(result.status, 400);
+      assert.deepEqual(result.body, { error: message, code: "EXTRA_CONTRACTOR_REASON", categories: ["snow"] });
+      assert.deepEqual((await request(`/api/contracts/${contract.id}`)).body, before);
+      assert.deepEqual((await request(schedulePath())).body.contracts[0], saved);
+    };
+    // One shared day is enough. Without details, the stored reason still counts.
+    await refused({}); await refused(null); await refused({ extraContractorReason: null });
+    await refused({ extraContractorReason: "  short   " });
+    assert.equal((await request(schedulePath(), admin, "PUT", { ...payload(), contract: details({ extraContractorReason: "x".repeat(501) }) })).status, 400);
+
+    const reason = "High Plains only plows the north lots";
+    const split = await save({ ...payload([service(), snow()]), contract: details({ extraContractorReason: ` ${reason} ` }) });
+    assert.equal(split.extraContractorReason, reason);
+    assert.deepEqual(split.sharedCategories, [{ category: "snow", otherCompany: otherCompany.name }]);
+    // Only staff see the editor's fields: a contractor must not learn who else is here.
+    for (const reader of [manager, pm]) {
+      const seen = (await request(schedulePath(), reader)).body.contracts[0];
+      assert(!("sharedCategories" in seen) && !("extraContractorReason" in seen));
+    }
+    for (const extra of [{ contract: details() }, {}]) {
+      assert.equal((await save({ ...editPayload(split), ...extra })).extraContractorReason, reason);
+      split.services = (await request(schedulePath())).body.contracts[0].services;
+    }
+    // Each of these alone removes the overlap, so no reason is needed.
+    const clear = async () => {
+      const result = await save({ ...payload([service(), snow()]), contract: details({ extraContractorReason: null }) });
+      assert.deepEqual([result.extraContractorReason, result.sharedCategories], [null, []]);
+    };
+    for (const [off, on, id] of [
+      ["UPDATE contracts SET start_date='2027-11-01' WHERE id=$1", "UPDATE contracts SET start_date='2027-10-31' WHERE id=$1", other.id],
+      ["UPDATE contracts SET is_active=false WHERE id=$1", "UPDATE contracts SET is_active=true WHERE id=$1", other.id],
+      ["UPDATE contract_services SET archived_at=now() WHERE id=$1", "UPDATE contract_services SET archived_at=null WHERE id=$1", otherService],
+    ]) { await client.query(off, [id]); await clear(); await client.query(on, [id]); }
+    await client.query("UPDATE contracts SET contractor_company_id=$1 WHERE id=$2", [company.id, other.id]);
+    await clear();
+    await client.query("UPDATE contracts SET contractor_company_id=$1,community_id=$2 WHERE id=$3", [otherCompany.id, elsewhere, other.id]);
+    await clear();
+    // Kept even when nothing overlaps yet.
+    assert.equal((await save({ ...payload([service()]), contract: details({ extraContractorReason: reason }) })).extraContractorReason, reason);
+  });
+
   it("SC2b refuses non-staff detail saves without changing the contract", async () => {
     const saved = await save(uteCreekSchedule());
     const result = await request(schedulePath(), manager, "PUT", { ...editPayload(saved), contract: details({ title: "Forbidden" }) });

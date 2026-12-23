@@ -682,6 +682,8 @@ export async function listCompanies(options: { search?: string; kind?: Company["
   // position() treats '%' and '_' literally, unlike an unescaped LIKE.
   return db.select({
     id: companies.id, name: companies.name, kind: companies.kind, isActive: companies.isActive,
+    crewFeatures: companies.crewFeatures, crewFeaturesRequestedAt: companies.crewFeaturesRequestedAt,
+    crewFeaturesRequestedByName: sql<string | null>`(select display_name from users requester where requester.id = companies.crew_features_requested_by)`,
     userCount: sql<number>`(select count(*)::integer from users company_users where company_users.company_id = companies.id)`,
   }).from(companies).where(and(
     options.includeInactive ? undefined : eq(companies.isActive, true),
@@ -703,10 +705,14 @@ export async function createCompany(name: string, kind: Company["kind"]): Promis
   return company;
 }
 
-export async function updateCompany(id: string, updates: { name?: string; isActive?: boolean }): Promise<Company | undefined> {
-  const [company] = await db.update(companies).set({
+export async function updateCompany(
+  id: string, updates: { name?: string; isActive?: boolean; crewFeatures?: boolean }, executor: Pick<typeof db, "update"> = db,
+): Promise<Company | undefined> {
+  const [company] = await executor.update(companies).set({
     ...(updates.name === undefined ? {} : { name: updates.name.trim(), normalizedName: normalizeCompanyName(updates.name) }),
     ...(updates.isActive === undefined ? {} : { isActive: updates.isActive }),
+    ...(updates.crewFeatures === undefined ? {} : { crewFeatures: updates.crewFeatures }),
+    ...(updates.crewFeatures ? { crewFeaturesRequestedAt: null, crewFeaturesRequestedBy: null } : {}),
   }).where(eq(companies.id, id)).returning();
   return company;
 }

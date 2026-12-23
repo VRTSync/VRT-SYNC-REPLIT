@@ -151,6 +151,7 @@ import { fileURLToPath } from "node:url";
 import type { Server } from "node:http";
 import express from "express";
 import { build } from "esbuild";
+import { parse } from "csv-parse/sync";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 
 describe("SyncHub property reads and actions", () => {
@@ -188,7 +189,7 @@ describe("SyncHub property reads and actions", () => {
   const list = "/communities/home/items",
     item = "/items/a";
   async function api(user: string, path = item, status = 200, body?: object, method?: string) {
-    const res = await fetch(base + path, {
+    const res = await fetch((path.startsWith("/api/") ? base.replace("/api/synchub", "") : base) + path, {
       headers: { "x-user": user, "content-type": "application/json" },
       method: method ?? (body ? "POST" : "GET"),
       body: body ? JSON.stringify(body) : undefined,
@@ -201,10 +202,10 @@ describe("SyncHub property reads and actions", () => {
     const built = await build({
       stdin: {
         contents: `import {registerSyncHubRoutes} from './routes/synchub';
- import {registerNotificationRoutes} from './routes/notifications';
+ import {registerNotificationRoutes} from './routes/notifications'; import {registerCompanyRoutes} from './routes/companies';
  export {onEvents,onMessage} from './synchub/alerts'; export {createNotification} from './storage';
  import {loadCurrentUser,enforceOrgScoping,enforceHoaScoping} from './auth';
- export function setup(app){app.use(loadCurrentUser,enforceHoaScoping,enforceOrgScoping);registerSyncHubRoutes(app);registerNotificationRoutes(app)}`,
+ export function setup(app){app.use(loadCurrentUser,enforceHoaScoping,enforceOrgScoping);registerSyncHubRoutes(app);registerNotificationRoutes(app);registerCompanyRoutes(app)}`,
         resolveDir: fileURLToPath(new URL(".", import.meta.url)),
         loader: "ts",
       },
@@ -1545,5 +1546,202 @@ describe("SyncHub property reads and actions", () => {
     assert.equal((await needs("hoa")).total, 1);
     await run("DELETE FROM community_members WHERE user_id='pm'");
     assert.deepEqual(await needs("pm"), empty);
+  });
+
+  // Settings and staff reports.
+  const company = (id: string, body: object, user = "staff", status = 200) =>
+    api(user, "/api/admin/companies/" + id, status, body, "PATCH");
+  it("lets staff turn crew features on, clearing the request, for contractor companies only", async () => {
+    await run("UPDATE companies SET crew_features=false,crew_features_requested_at=now(),crew_features_requested_by='am'");
+    assert((await api("crew", list)).crewFeaturesOff);
+    const listed = (await api("staff", "/api/admin/companies")).find((c: any) => c.id === "hp");
+    assert.equal(listed.crewFeatures, false);
+    assert(listed.crewFeaturesRequestedAt);
+    assert.equal(listed.crewFeaturesRequestedByName, "am");
+    for (const u of ["pm", "hoa", "am", "crew", "board"]) await company("hp", { crewFeatures: true }, u, 403);
+    assert.equal(
+      (await company("west", { crewFeatures: true }, "staff", 400)).error,
+      "Crew features are for contractor companies.",
+    );
+    const on = await company("hp", { crewFeatures: true, name: "High Plains West" });
+    assert.deepEqual([on.crewFeatures, on.crewFeaturesRequestedAt, on.name], [true, null, "High Plains West"]);
+    const seen = await api("crew", list + "?filter=open");
+    assert.deepEqual(seen.items.map((i: any) => i.id), ["a"]);
+    assert.equal(seen.viewer.crewFeatures, true);
+  });
+  it("takes crews off only that company's open items when crew features go off", async () => {
+    await run(`INSERT INTO hub_items(id,number,community_id,type,category,title,created_side,created_by,status,contractor_company_id,crew_user_id) VALUES
+ ('done1',8001,'home','service_request','tree','Done','hoa','hoa','completed','hp','crew'),('cancel1',8002,'home','service_request','tree','Off','hoa','hoa','cancelled','hp','crew'),
+ ('work1',8003,'away','extra_work','tree','Invoice','hoa','hoa','work_done','hp','crew'),('foreign',8004,'home','service_request','tree','Theirs','hoa','hoa','acknowledged','other','othercrew'),
+ ('free',8005,'home','service_request','tree','No crew','hoa','hoa','acknowledged','hp',null)`);
+    const version = (await api("am")).version;
+    const off = await company("hp", { crewFeatures: false });
+    assert.equal(off.crewFeatures, false);
+    const crews = (await run("SELECT id,crew_user_id,version FROM hub_items WHERE id=ANY($1) ORDER BY id", [["a", "done1", "cancel1", "work1", "foreign", "free"]])).rows;
+    assert.deepEqual(crews, [
+      { id: "a", crew_user_id: null, version: version + 1 },
+      { id: "cancel1", crew_user_id: "crew", version: 1 },
+      { id: "done1", crew_user_id: "crew", version: 1 },
+      { id: "foreign", crew_user_id: "othercrew", version: 1 },
+      { id: "free", crew_user_id: null, version: 1 },
+      { id: "work1", crew_user_id: null, version: 2 },
+    ]);
+    const events = (await run("SELECT item_id,actor_user_id,data FROM hub_events WHERE kind='crew_assigned' ORDER BY 1")).rows;
+    const data = { crewUserId: null, reason: "crew_features_off" };
+    assert.deepEqual(events, ["a", "work1"].map((item_id) => ({ item_id, actor_user_id: "staff", data })));
+    assert.match(
+      (await api("pm", item + "/history")).events.at(-1).text,
+      /^<b>staff<\/b> \(VRTSync Staff\) took the crew off \(crew features turned off\)$/,
+    );
+    assert.equal((await api("crew", list)).crewFeaturesOff, true);
+    await company("hp", { crewFeatures: false });
+    assert.equal((await run("SELECT FROM hub_events WHERE kind='crew_assigned'")).rowCount, 2);
+  });
+  it("undoes the whole switch when history can't be written", async () => {
+    await run("ALTER TABLE hub_events ADD CONSTRAINT no_crew CHECK (kind<>'crew_assigned')");
+    await company("hp", { crewFeatures: false, name: "Changed" }, "staff", 500);
+    const { rows } = await run("SELECT c.name,c.crew_features,i.crew_user_id,i.version FROM companies c JOIN hub_items i ON i.id='a' WHERE c.id='hp'");
+    assert.deepEqual(rows, [{ name: "High Plains", crew_features: true, crew_user_id: "crew", version: 1 }]);
+  });
+  it("records one crew-features request and rings every active staff member once", async () => {
+    const ask = (u: string, status = 200) => api(u, "/crew-features/request", status, {});
+    await ask("am", 409);
+    await run("UPDATE companies SET crew_features=false WHERE id='hp'");
+    await run(`INSERT INTO users(id,username,password,display_name,role,is_active) VALUES ('staff2','staff2','-','staff2','admin',true),('gone','gone','-','gone','admin',false)`);
+    for (const u of ["crew", "pm", "hoa", "board", "staff", "map", "commercial"]) await ask(u, 403);
+    await ask("outsider", 403);
+    await nobody();
+    const before = await api("am", list);
+    assert.deepEqual([before.viewer.crewFeatures, before.viewer.crewFeaturesRequestedAt], [false, null]);
+    const first = await ask("am");
+    assert.equal(first.crewFeatures, false);
+    assert(first.requestedAt);
+    const rows = (await run("SELECT community_id FROM notifications")).rows;
+    assert.deepEqual(rows, [{ community_id: "home" }, { community_id: "home" }]);
+    const h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["staff", "staff2"], []]);
+    assert.deepEqual(h.of("staff")[0], {
+      user: "staff", type: "synchub.crew_request", title: "Crew features requested",
+      body: "am at High Plains asked for crew features.", hub_item_id: null,
+    });
+    await colleague("am2", "contractor_manager", "hp");
+    for (const u of ["am", "am2"]) assert.deepEqual(await ask(u), first);
+    await nobody();
+    assert.equal((await api("am", list)).viewer.crewFeaturesRequestedAt, first.requestedAt);
+    for (const u of ["pm", "staff", "hoa"]) {
+      const { viewer } = await api(u, list);
+      assert.deepEqual([viewer.crewFeatures, viewer.crewFeaturesRequestedAt], [null, null]);
+    }
+  });
+  it("lets staff and the property's managers change the approval limit and re-judges sent prices", async () => {
+    const x = await extra();
+    await colleague("stranger", "property_manager", "west");
+    await run("UPDATE community_members SET community_id='away' WHERE user_id='stranger'");
+    await heard();
+    const limit = (u: string, cents: unknown, status = 200, id = "home") =>
+      api(u, `/communities/${id}/approval-limit`, status, { cents }, "PATCH");
+    for (const u of ["stranger", "hoa", "board", "am", "crew", "map", "commercial"]) await limit(u, 250000, 403);
+    for (const cents of [-1, 10000001, 1.5, "250000", null]) await limit("pm", cents, 400);
+    await limit("staff", 1, 404, "missing");
+    await nobody();
+    assert.notEqual((await api("pm", "/items/" + x.id)).waitingOn.label, "You");
+    assert.deepEqual(await limit("pm", 250000), { approvalLimitCents: 250000 });
+    let h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["hoa"], []]);
+    assert.equal(h.bells[0].body, "The approval limit for Villas is now $2,500");
+    assert.equal(h.bells[0].type, "synchub.limit_changed");
+    await limit("pm", 250000);
+    await nobody();
+    const page = await api("pm", list + "?filter=open");
+    assert.equal(page.community.approvalLimitCents, 250000);
+    assert.equal(page.items.find((i: any) => i.id === x.id).waitingOn.label, "You");
+    assert.equal((await act("pm", x, "approve", decision)).status.key, "approved");
+    await heard();
+    for (const cents of [0, 10000000]) assert.equal((await limit("staff", cents)).approvalLimitCents, cents);
+    h = await heard();
+    assert.deepEqual(h.belled, ["hoa", "hoa", "pm", "pm"]);
+    assert.equal((await run("SELECT approval_limit_cents n FROM communities WHERE id='away'")).rows[0].n, 50000);
+  });
+  const csv = async (path: string) => {
+    const res = await fetch(base + path, { headers: { "x-user": "staff" } });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type")!, /^text\/csv/);
+    return {
+      name: res.headers.get("content-disposition"),
+      rows: parse(await res.text(), { columns: true, bom: true }) as Record<string, string>[],
+    };
+  };
+  it("reports only items handled outside, by Denver day, reason and property, as JSON or labelled CSV", async () => {
+    await run(`INSERT INTO hub_items(id,number,community_id,type,category,title,created_side,created_by,status,contractor_company_id,outside_at,outside_by,outside_reason,outside_vendor,outside_note,outside_done_on) VALUES
+ ('o1',8001,'home','extra_work','tree','=SUM(A1), "big"','hoa','hoa','handled_outside','hp',now(),'pm','board_picked','Joe''s Trees','Two
+lines','2026-05-02'),
+ ('o2',8002,'away','service_request','snow','Plow','hoa','hoa','handled_outside',null,now()-interval '30 days','staff','urgent','Shop','Fast',null),
+ ('o3',8003,'home','service_request','snow','Old','hoa','hoa','handled_outside',null,now()-interval '100 days','pm','other','Shop','Old',null),
+ ('o4',8004,'home','service_request','snow','Edge','hoa','hoa','handled_outside',null,'2026-01-11 06:30','pm','cheaper','Shop','Late evening',null)`);
+    const path = "/reports/handled-outside";
+    for (const u of ["pm", "hoa", "board", "am", "crew"]) await api(u, path, 403);
+    await api("", path, 401);
+    const get = async (q = "") => api("staff", path + q);
+    const numbers = async (q: string) => (await get(q)).rows.map((r: any) => r.number);
+    const all = await get();
+    const { markedAt, ...top } = all.rows[0];
+    assert.deepEqual(all.rows.map((r: any) => r.number), [8001, 8002]);
+    assert.deepEqual(all.countsByReason, { no_contractor: 0, urgent: 1, board_picked: 1, cheaper: 0, other: 0 });
+    assert(markedAt);
+    assert.deepEqual(top, {
+      itemId: "o1", number: 8001, communityId: "home", community: "Villas", title: '=SUM(A1), "big"',
+      category: "Tree", type: "Extra Work", reasonCode: "board_picked", reason: "Board picked a vendor",
+      outsideCompany: "Joe's Trees", note: "Two\nlines", doneOn: "2026-05-02",
+      markedBy: { name: "pm", role: "Property Manager" }, contractor: "High Plains",
+    });
+    assert.equal(all.rows[1].contractor, null);
+    assert.deepEqual(await numbers("?reason=urgent"), [8002]);
+    for (const q of ["?reason=urgent,board_picked", "?reason=urgent&reason=board_picked"])
+      assert.deepEqual(await numbers(q), [8001, 8002]);
+    assert.deepEqual(await numbers("?communityId=away"), [8002]);
+    // 06:30 UTC on the 11th is 11:30 PM on the 10th in Denver.
+    assert.deepEqual(await numbers("?from=2026-01-10&to=2026-01-10"), [8004]);
+    assert.deepEqual(await numbers("?from=2026-01-11&to=2026-01-11"), []);
+    for (const q of ["?reason=nope", "?from=2026-02-30", "?from=2026-02-02&to=2026-02-01", "?format=xml"])
+      await api("staff", path + q, 400);
+    const file = await csv(path + "?format=csv&from=2026-01-01&to=" + today + "&communityId=home");
+    assert.equal(file.name, `attachment; filename="handled-outside-2026-01-01-${today}.csv"`);
+    const row = file.rows.find((r) => r.Number === "8001")!;
+    assert.equal(row.Title, `'=SUM(A1), "big"`);
+    assert.equal(row.Note, "Two\nlines");
+    assert.deepEqual([row.Type, row.Reason, row["Marked by"], row.Role, row["Contractor at the time"]], [
+      "Extra Work", "Board picked a vendor", "pm", "Property Manager", "High Plains",
+    ]);
+    assert.equal(file.rows.find((r) => r.Number === "8004")!["Marked at (Denver)"], "2026-01-10 23:30");
+  });
+  it("reports staff overrides with the price of that round, their proof, state and answer", async () => {
+    const path = "/reports/overrides";
+    const x = await extra();
+    const data = {
+      round: 1, action: "approve", authorizedByUserId: "hoa", authorizedVia: "meeting_minutes",
+      authorizedAt: new Date().toISOString(), reason: "Owner explicitly authorized this", confirm: true, proof: pdf,
+    };
+    await act("staff", x, "override", data);
+    const [o] = (await api("hoa", "/overrides/pending")).overrides;
+    const undone = await api("hoa", `/overrides/${o.overrideId}/answer`, 200, { answer: "wrong", note: "Never agreed to it" });
+    const next = await act("am", undone, "price", { priceCents: 200000, reason: "More work was found" });
+    await act("staff", next, "override", { ...data, round: 2, action: "decline", proof: undefined });
+    await run("INSERT INTO hub_overrides(item_id,staff_user_id,action,price_round,authorized_by_user_id,authorized_via,authorized_at,reason,created_at) VALUES ('a','staff','approve',0,'pm','phone',now(),'Old one',now()-interval '100 days')");
+    for (const u of ["pm", "hoa", "am", "crew"]) await api(u, path, 403);
+    const { rows } = await api("staff", path);
+    const brief = (r: any) => [r.number, r.action, r.amountCents, r.state, r.hasProof, r.answerNote];
+    assert.deepEqual(rows.map(brief), [
+      [x.number, "Declined", 200000, "Pending", false, null],
+      [x.number, "Approved", 126000, "Taken back", true, "Never agreed to it"],
+    ]);
+    assert.deepEqual(rows[1].authorizedBy, { name: "hoa", role: "HOA Admin" });
+    assert.deepEqual([rows[1].community, rows[1].staffName, rows[1].authorizedVia], ["Villas", "staff", "Meeting minutes"]);
+    assert(rows[1].answeredAt && rows[1].authorizedAt);
+    assert.deepEqual((await api("staff", path + "?state=taken_back")).rows.map(brief), [brief(rows[1])]);
+    await api("staff", path + "?state=nope", 400);
+    const file = await csv(path + "?format=csv&from=2026-01-01&state=taken_back");
+    assert.match(file.name!, /filename="overrides-2026-01-01-/);
+    const row = file.rows[0];
+    assert.deepEqual([row["Amount (USD)"], row.State, row["Has proof"], row.How], ["1260.00", "Taken back", "Yes", "Meeting minutes"]);
   });
 });

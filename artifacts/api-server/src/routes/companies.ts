@@ -4,6 +4,7 @@ import { normalizeCompanyName } from "@workspace/db";
 import { requireAuth, requireAdmin } from "../auth";
 import * as storage from "../storage";
 import * as policy from "../policy";
+import * as synchub from "../synchub/storage";
 import { route } from "./handler";
 import { companyUniqueConflict } from "./userRules";
 
@@ -75,13 +76,16 @@ export function registerCompanyRoutes(app: Express): void {
   }));
 
   app.patch("/api/admin/companies/:id", requireAdmin, route(async (req: Request, res: Response) => {
-    const parsed = z.object({ name: z.string().trim().min(1).optional(), isActive: z.boolean().optional() }).safeParse(req.body);
+    const parsed = z.object({ name: z.string().trim().min(1).optional(), isActive: z.boolean().optional(), crewFeatures: z.boolean().optional() }).safeParse(req.body);
     if (!parsed.success || !Object.keys(parsed.data).length || (parsed.data.name !== undefined && !normalizeCompanyName(parsed.data.name))) {
       return void res.status(400).json({ error: "Invalid company update" });
     }
     try {
       const company = await storage.getCompanyById(req.params.id as string);
       if (!company) return void res.status(404).json({ error: "Company not found" });
+      if (parsed.data.crewFeatures !== undefined && company.kind !== "contractor") {
+        return void res.status(400).json({ error: "Crew features are for contractor companies." });
+      }
       if (parsed.data.name !== undefined) {
         const exactMatches = (await storage.listCompanies({ search: parsed.data.name, includeInactive: true }))
           .filter(c => c.id !== company.id && normalizeCompanyName(c.name) === normalizeCompanyName(parsed.data.name!));
@@ -100,7 +104,9 @@ export function registerCompanyRoutes(app: Express): void {
           return void res.status(400).json({ error: "It still holds current contracts." });
         }
       }
-      res.json(await storage.updateCompany(company.id, parsed.data));
+      res.json(parsed.data.crewFeatures === undefined
+        ? await storage.updateCompany(company.id, parsed.data)
+        : await synchub.updateCompanyCrewFeatures(policy.actorFrom(req), company.id, { ...parsed.data, crewFeatures: parsed.data.crewFeatures }));
     } catch (error) {
       if (companyUniqueConflict(error)) return void res.status(409).json({ error: "A company with this name already exists", matches: [] });
       console.error("Update company error:", error);

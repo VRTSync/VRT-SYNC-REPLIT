@@ -4,9 +4,17 @@ import { z, ZodError } from "zod/v4";
 import { requireAuth } from "../auth";
 import * as policy from "../policy";
 import * as storage from "../synchub/storage";
+import * as reports from "../synchub/reports";
 import { SyncHubError } from "../synchub/errors";
 import { route } from "./handler";
 
+type Report = Awaited<ReturnType<typeof reports.overrides | typeof reports.handledOutside>>;
+function sendReport(res: Response, { csv, fileName, ...json }: Report) {
+  res.set("Cache-Control", "private, no-store");
+  if (csv === undefined) return json;
+  res.type("text/csv").attachment(fileName).send(csv);
+  return undefined;
+}
 function hubRoute(fn: (req: Request, actor: policy.Actor, res: Response) => Promise<unknown>, status?: number) {
   return route(async (req, res) => {
     try {
@@ -161,6 +169,27 @@ export function registerSyncHubRoutes(app: Express) {
     "/api/synchub/items/:id/photos",
     requireAuth,
     hubRoute((r, a) => storage.changeItem(a, String(r.params.id), "add_item_photos", r.body)),
+  );
+
+  app.patch(
+    "/api/synchub/communities/:communityId/approval-limit",
+    requireAuth,
+    hubRoute((r, a) => storage.setApprovalLimit(a, String(r.params.communityId), r.body)),
+  );
+  app.post(
+    "/api/synchub/crew-features/request",
+    requireAuth,
+    hubRoute((_, a) => storage.requestCrewFeatures(a)),
+  );
+  app.get(
+    "/api/synchub/reports/handled-outside",
+    requireAuth,
+    hubRoute(async (r, a, res) => sendReport(res, await reports.handledOutside(a, r.query))),
+  );
+  app.get(
+    "/api/synchub/reports/overrides",
+    requireAuth,
+    hubRoute(async (r, a, res) => sendReport(res, await reports.overrides(a, r.query))),
   );
 
   app.get(

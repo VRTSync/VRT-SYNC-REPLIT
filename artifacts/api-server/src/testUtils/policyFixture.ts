@@ -59,6 +59,7 @@ export async function policyFixture(overrides: Record<string, any> = {}) {
               export class ObjectForbiddenError extends Error {}
               export const parseUploadURL = () => ({ valid: true });
             ` : `
+              export const sendPushToUser = async () => {};
               export const notifyTaskAssigned = async () => {};
               export const notifyTaskCompleted = async () => {};
               export const notifyRequestAcknowledged = async () => {};

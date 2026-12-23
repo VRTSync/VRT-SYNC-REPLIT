@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lte, gte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, gte, ne, sql } from "drizzle-orm";
 import {
   contracts, companies, users, communityMembers, contractServices as services,
   contractServiceWindows as windows, contractServiceCompletions as completions,
@@ -112,8 +112,31 @@ async function loadSchedule(
 export function getCommunitySchedule(communityId: string, on: string, actor: Actor) {
   return loadSchedule({ communityId, on }, actor);
 }
-export function getContractSchedule(contractId: string, actor: Actor) {
-  return loadSchedule({ contractId }, actor);
+export async function getContractSchedule(contractId: string, actor: Actor) {
+  const schedule = await loadSchedule({ contractId }, actor);
+  // For the editor only: other readers must not learn about a different contractor's contract here.
+  if (!policy.canEditContractSchedule(actor)) return schedule;
+  const [contract] = await db.select().from(contracts).where(eq(contracts.id, contractId));
+  if (!contract) return missing("Contract");
+  const shared = await sharedCategories(db, contract, schedule.contracts[0].services.map(s => s.category as ScheduleCategory));
+  return { ...schedule, contracts: schedule.contracts.map(c => ({
+    ...c, extraContractorReason: contract.extraContractorReason, sharedCategories: shared,
+  })) };
+}
+
+/** Categories another company's active contract also holds here on any of the same days. */
+async function sharedCategories(database: Pick<typeof db, "selectDistinct">, contract: Contract, categories: ScheduleCategory[]) {
+  if (!contract.contractorCompanyId || !categories.length) return [];
+  return database.selectDistinct({ category: services.category, otherCompany: companies.name })
+    .from(contracts)
+    .innerJoin(services, and(eq(services.contractId, contracts.id), isNull(services.archivedAt)))
+    .innerJoin(companies, eq(companies.id, contracts.contractorCompanyId))
+    .where(and(
+      eq(contracts.communityId, contract.communityId), eq(contracts.isActive, true),
+      ne(contracts.id, contract.id), ne(contracts.contractorCompanyId, contract.contractorCompanyId),
+      lte(contracts.startDate, contract.endDate), gte(contracts.endDate, contract.startDate),
+      inArray(services.category, categories),
+    )).orderBy(asc(companies.name), asc(services.category));
 }
 
 /** All mutations acquire this same contract lock first. This serializes
@@ -152,6 +175,7 @@ export async function replaceContractSchedule(contractId: string, input: Replace
         contractType: details.title, startDate: details.startDate, endDate: details.endDate,
         contractorCompanyId: details.contractorCompanyId, contractorUserId,
         pdfObjectKey: details.pdfObjectKey, updatedAt: new Date(),
+        ...(details.extraContractorReason === undefined ? {} : { extraContractorReason: details.extraContractorReason || null }),
       }).where(eq(contracts.id, contractId)).returning();
     }
     const oldServices = await tx.select().from(services).where(and(eq(services.contractId, contractId), isNull(services.archivedAt)));
@@ -199,6 +223,16 @@ export async function replaceContractSchedule(contractId: string, input: Replace
     for (const w of removed) if (history.some(c => c.windowId === w.id && !c.undoneAt)) {
       const name = oldServices.find(s => s.id === w.serviceId)!.name;
       throw new ScheduleError(409, `${name} window ${w.startDate} – ${w.endDate} is marked done; undo it before removing the window.`);
+    }
+    // One save at a time per property, so two overlapping contracts can't each miss the other.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('contract_categories'), hashtext(${contract.communityId}))`);
+    const shared = await sharedCategories(tx, contract, body.services.map(s => s.category));
+    if (shared.length && (contract.extraContractorReason ?? "").trim().length < 10) {
+      const company = shared[0].otherCompany;
+      const held = shared.filter(s => s.otherCompany === company).map(s => s.category[0].toUpperCase() + s.category.slice(1));
+      throw new ScheduleError(400, `${company} already holds ${held.join(" and ")} here. Say why a second contractor is needed.`, {
+        code: "EXTRA_CONTRACTOR_REASON", categories: [...new Set(shared.map(s => s.category))],
+      });
     }
     const now = new Date();
     for (const w of removed) {

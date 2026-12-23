@@ -1,6 +1,6 @@
 import { alias } from "drizzle-orm/pg-core";
 import { containsPrice } from "./priceGuard";
-import { and, eq, desc, asc, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, desc, asc, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   hubAnswer,
@@ -34,6 +34,7 @@ import { dayNumber, todayInDenver } from "../scheduleDates";
 import * as flow from "./flow";
 import { dateLabel, eventText, laneLabel, money, reasonLabel, type Names } from "./history";
 import { attachHubFile } from "./files";
+import { updateCompany } from "../storage";
 import * as alerts from "./alerts";
 import { SyncHubError } from "./errors";
 
@@ -278,7 +279,11 @@ export async function listItems(a: Actor, id: string, query: unknown) {
     if (q.cursor !== undefined && !start) throw new SyncHubError(400, "Invalid cursor");
     return {
       community: ctx.community,
-      viewer: { kind: ctx.viewer.kind, canCreate: policy.canCreateHubItem(ctx.viewer) },
+      viewer: {
+        kind: ctx.viewer.kind,
+        canCreate: policy.canCreateHubItem(ctx.viewer),
+        ...policy.crewFeaturesView(ctx.viewer, ctx.company),
+      },
       counts,
       items: items.slice(start, start + 50),
       nextCursor: items.length > start + 50 ? cursor(items[start + 49]) : null,
@@ -1705,5 +1710,88 @@ export function downloadInfo(a: Actor, id: string) {
     }
     if (!policy.canReadFile(v, row.file, item, row.message)) throw denied();
     return row.file;
+  });
+}
+
+// Settings that SyncHub's rules depend on.
+const openForCompany = (companyId: string) =>
+  and(
+    eq(hubItems.contractorCompanyId, companyId),
+    notInArray(hubItems.status, ["completed", "cancelled", "declined", "handled_outside"]),
+  );
+export function updateCompanyCrewFeatures(
+  a: Actor,
+  companyId: string,
+  updates: { name?: string; isActive?: boolean; crewFeatures: boolean },
+) {
+  return db.transaction(async (tx) => {
+    // Items before the company, the order item actions lock in, so a crew can't be assigned mid-change.
+    if (!updates.crewFeatures)
+      await tx
+        .select({ id: hubItems.id })
+        .from(hubItems)
+        .where(openForCompany(companyId))
+        .orderBy(hubItems.id)
+        .for("update");
+    const company = await updateCompany(companyId, updates, tx);
+    if (updates.crewFeatures) return company;
+    const cleared = await tx
+      .update(hubItems)
+      .set({ crewUserId: null, version: sql`${hubItems.version}+1`, updatedAt: new Date() })
+      .where(and(openForCompany(companyId), isNotNull(hubItems.crewUserId)))
+      .returning({ id: hubItems.id });
+    if (cleared.length)
+      await tx.insert(hubEvents).values(
+        cleared.map(({ id }) => ({
+          itemId: id,
+          actorUserId: a.id,
+          kind: "crew_assigned",
+          data: { crewUserId: null, reason: "crew_features_off" },
+          at: sql`clock_timestamp()`,
+        })),
+      );
+    return company;
+  });
+}
+export function requestCrewFeatures(a: Actor) {
+  return db.transaction(async (tx) => {
+    const [user] = await tx.select().from(users).where(eq(users.id, a.id)).for("share");
+    // The company lock makes two people asking at once one request.
+    const [company] = user?.companyId
+      ? await tx.select().from(companies).where(eq(companies.id, user.companyId)).for("update")
+      : [];
+    if (!user || !policy.canRequestCrewFeatures(user, company))
+      throw new SyncHubError(403, "Only a contractor's Account Manager can request crew features.");
+    if (company.crewFeatures) throw new SyncHubError(409, "Crew features are already on.");
+    if (company.crewFeaturesRequestedAt)
+      return { crewFeatures: false, requestedAt: company.crewFeaturesRequestedAt };
+    const [first] = await tx
+      .select({ id: communityMembers.communityId })
+      .from(communityMembers)
+      .where(eq(communityMembers.userId, user.id))
+      .orderBy(communityMembers.joinedAt, communityMembers.id)
+      .limit(1);
+    if (!first) throw new SyncHubError(403, "You need to be on a property first.");
+    const requestedAt = new Date();
+    await tx
+      .update(companies)
+      .set({ crewFeaturesRequestedAt: requestedAt, crewFeaturesRequestedBy: user.id })
+      .where(eq(companies.id, company.id));
+    await alerts.onCrewFeaturesRequested(tx, first.id, { person: user.displayName, company: company.name });
+    return { crewFeatures: false, requestedAt };
+  });
+}
+export function setApprovalLimit(a: Actor, communityId: string, input: unknown) {
+  return db.transaction(async (tx) => {
+    const { user, member } = await person(tx, a.id, communityId);
+    if (!user || !policy.canSetApprovalLimit(user, member)) throw denied();
+    const { cents } = z.object({ cents: z.int().min(0).max(10_000_000) }).parse(input);
+    const [community] = await tx.select().from(communities).where(eq(communities.id, communityId)).for("update");
+    if (!community) throw new SyncHubError(404, "Community not found");
+    if (community.approvalLimitCents !== cents) {
+      await tx.update(communities).set({ approvalLimitCents: cents }).where(eq(communities.id, communityId));
+      await alerts.onLimitChanged(tx, { ...community, approvalLimitCents: cents }, policy.isStaff(user));
+    }
+    return { approvalLimitCents: cents };
   });
 }

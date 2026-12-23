@@ -42,6 +42,7 @@ describe("company labels (production handlers and transactional PostgreSQL)", ()
           import { route } from "./routes/handler";
           import { targetHasHoaRole } from "./routes/userRules";
           import * as storage from "./storage";
+          import * as synchub from "./synchub/storage";
           import { requireAdmin, requireAuth, loadCurrentUser, isHoaRole, isClientRole, isContractorSide, registerAuthRoutes } from "./auth";
           import { normalizeCompanyName, userRoleEnum } from "@workspace/db";
           import { z } from "zod";
@@ -58,7 +59,7 @@ describe("company labels (production handlers and transactional PostgreSQL)", ()
           builder.onResolve({ filter: /^@workspace\/db$/ }, () => ({
             path: fileURLToPath(new URL("../../../lib/db/src/schema/schema.ts", import.meta.url)),
           }));
-          builder.onResolve({ filter: /^\.\/db$/ }, () => ({ path: "db", namespace: "fixture" }));
+          builder.onResolve({ filter: /^\.\.?\/db$/ }, () => ({ path: "db", namespace: "fixture" }));
           builder.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
             contents: "export const db = __db; export const pool = __pool;", loader: "js",
           }));
