@@ -1,0 +1,668 @@
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation, useSearch } from "wouter";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, errorMessage } from "../../api";
+import { useCommunity } from "../../community";
+import { useMapConfig } from "../../dashboard/useDashboard";
+import { newPending, type PendingPhoto } from "../../schedule/api";
+import { useFocusTrap } from "../../schedule/useFocusTrap";
+import { Icon, type IconName } from "../../shell/icons";
+import { getItem, getRouteOptions, useHubList, type HubItem, type HubRow, type RouteOption } from "../api";
+import {
+  buildQuery,
+  CATEGORIES,
+  CATEGORY_LABEL,
+  KINDS,
+  KIND_LABEL,
+  nextStep,
+  parseQuery,
+  offersNeedsMe,
+  type Kind,
+  type Category,
+  type ViewerKind,
+} from "../model";
+import { Row } from "../Row";
+import { RoutePreview } from "./RoutePreview";
+import { cents, validate, type Draft } from "./validate";
+import { send } from "./send";
+const PinPicker = lazy(() => import("./PinPicker"));
+type Props = { kind: Kind; viewer: ViewerKind; follow: string | null; close: (id?: string | null) => void };
+export function CreatePanel(props: Props) {
+  const { follow, close } = props;
+  const { activeId, setActive, communities } = useCommunity();
+  const parent = useQuery({
+    queryKey: ["synchub", "item", follow],
+    queryFn: ({ signal }) => getItem(follow!, signal),
+    enabled: !!follow,
+    retry: false,
+  });
+  const [round, reset] = useState(0);
+  const source = parent.data;
+  const canFollow =
+    source?.actions.some((a) => a.key === "follow_up") && communities.some((c) => c.id === source.communityId);
+  useEffect(() => {
+    if (follow && source && canFollow && source.communityId !== activeId) setActive(source.communityId);
+  }, [follow, source, canFollow, activeId, setActive]);
+  if (follow && (parent.isError || !source || !canFollow || activeId !== source.communityId))
+    return (
+      <div className="ib-shade">
+        <div className="ib-panel">
+          <div className="vrt-state-card">
+            {parent.isError || (source && !canFollow)
+              ? "You can't start a follow-up here."
+              : "Loading work order…"}{" "}
+            <button className="btn" data-testid="cancel-follow" onClick={() => close()}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  return <Editor key={round} {...props} parent={follow ? source : undefined} reset={() => reset(round + 1)} />;
+}
+function Heading({ icon, children, note }: { icon: IconName; children: ReactNode; note?: string }) {
+  return (
+    <h3>
+      <Icon name={icon} size={15} />
+      {children}
+      <small>{note}</small>
+    </h3>
+  );
+}
+function Thumbnail({
+  photo,
+  remove,
+  done,
+  busy,
+}: {
+  photo: PendingPhoto;
+  remove: () => void;
+  done: boolean;
+  busy: boolean;
+}) {
+  const [src, set] = useState("");
+  useEffect(() => {
+    const url = URL.createObjectURL(photo.file);
+    set(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo.file]);
+  return (
+    <div className="cr-photo">
+      <img src={src || undefined} alt={photo.file.name} />
+      <button
+        type="button"
+        data-testid={"remove-photo-" + photo.key}
+        aria-label={"Remove " + photo.file.name}
+        onClick={remove}
+      >
+        ×
+      </button>
+      {busy && <progress max={1} value={done ? 1 : undefined} />}
+    </div>
+  );
+}
+function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubItem; reset: () => void }) {
+  const [, navigate] = useLocation(),
+    search = useSearch();
+  const cache = useQueryClient();
+  const { activeId, active, communities, setActive } = useCommunity();
+  const id = activeId ?? "",
+    am = viewer === "am";
+  const [picker] = useState(!id);
+  const [d, set] = useState<Draft>(() => ({
+    type: (parent?.type as Kind) || kind,
+    category: (parent?.category as Category) || "",
+    title: parent ? ("Follow-up: " + parent.title).slice(0, 120) : "",
+    description: "",
+    locationText: parent?.location.text ?? "",
+    location:
+      parent?.location.lat != null && parent.location.lng != null
+        ? { lat: parent.location.lat, lng: parent.location.lng }
+        : null,
+    routeTo: "auto",
+    safety: false,
+    requireCompletionPhoto: true,
+    price: "",
+    photos: [],
+    pdf: null,
+  }));
+  const priced = am && d.type === "extra_work";
+  const [dirty, mark] = useState(false),
+    [discard, ask] = useState(false),
+    [tried, check] = useState(false),
+    [error, show] = useState(""),
+    [progress, report] = useState(""),
+    [created, sent] = useState<HubItem>();
+  const [fileError, fileWarning] = useState("");
+  const [clientKey] = useState(() => crypto.randomUUID()),
+    [urls] = useState(() => new Map<string, string>());
+  const lock = useRef(false),
+    panel = useRef<HTMLDivElement>(null),
+    notice = useRef<HTMLDivElement>(null),
+    body = useRef<HTMLDivElement>(null);
+  function focusNotice() {
+    requestAnimationFrame(() => {
+      body.current?.scrollTo(0, 0);
+      notice.current?.querySelector<HTMLElement>("[role=alert]")?.focus({ preventScroll: true });
+    });
+  }
+  function cancel() {
+    if (lock.current) return;
+    if (!dirty || created) close();
+    else {
+      ask(true);
+      focusNotice();
+    }
+  }
+  const trap = useFocusTrap(panel, cancel);
+  function patch(change: Partial<Draft>) {
+    mark(true);
+    set((old) => ({ ...old, ...change }));
+  }
+  const list = useHubList(id, parseQuery(search, offersNeedsMe(viewer)));
+  const first = list.data?.pages[0];
+  const limits = first?.community.id === id ? first.community : undefined;
+  const allowed = !!limits && first?.viewer.canCreate;
+  const token = useMapConfig(!!id).data?.mapboxToken;
+  const routeKey = ["synchub", "route-options", id, d.category];
+  const route = useQuery({
+    queryKey: routeKey,
+    queryFn: ({ signal }) => getRouteOptions(id, d.category, signal),
+    enabled: !!id && !!d.category && !am,
+    retry: false,
+    staleTime: 30000,
+  });
+  const options = route.data?.options,
+    holders = options?.filter((o) => o.holdsCategory) ?? [];
+  const selected =
+    d.routeTo === "auto"
+      ? holders.length === 1
+        ? holders[0]
+        : null
+      : options?.find((o) => o.companyId === d.routeTo);
+  const summary = priced
+    ? "Goes for approval"
+    : am
+      ? "Goes to your company"
+      : !options
+        ? ""
+        : selected
+          ? "Goes to " + selected.name
+          : holders.length > 1 && d.routeTo === "auto"
+            ? "Pick a contractor"
+            : "Goes to Needs routing";
+  const errors = validate(d, id, priced, !am && holders.length > 1, !!token);
+  if (fileError) errors.photos = fileError;
+  const bad = (k: string) => (tried && errors[k] ? "cr-bad" : "");
+  const hints: Record<string, string> = {
+    category: "Choose a category.",
+    property: "Choose a property.",
+    contractor: "Pick a contractor.",
+    title: "Enter a title up to 120 characters.",
+  };
+  const hint = (k: string) =>
+    tried && errors[k] ? <div className="cr-error">{hints[k] ?? errors[k]}</div> : null;
+  const disabled = !id || !allowed || !!progress;
+  function pickPhotos(files: File[]) {
+    mark(true);
+    if (files.some((f) => !f.type.startsWith("image/")) || files.length + d.photos.length > 10) {
+      fileWarning("Choose up to 10 images");
+      check(true);
+      return;
+    }
+    fileWarning("");
+    patch({ photos: [...d.photos, ...newPending(files)] });
+  }
+  async function submit() {
+    if (lock.current || discard) return;
+    check(true);
+    if (Object.keys(errors).length) {
+      focusNotice();
+      return;
+    }
+    if (!allowed || (!am && (!options || route.isError))) {
+      show("Check the property and contractor before sending.");
+      focusNotice();
+      return;
+    }
+    lock.current = true;
+    show("");
+    report("Sending…");
+    try {
+      const item = await send(id, d, am, clientKey, urls, report, parent?.id);
+      cache.setQueryData(["synchub", "item", item.id], item);
+      for (const key of [
+        ["list"],
+        ["needs-you"],
+        ...(parent
+          ? [
+              ["history", parent.id],
+              ["item", parent.id],
+            ]
+          : []),
+      ])
+        void cache.invalidateQueries({ queryKey: ["synchub", ...key] });
+      sent(item);
+      mark(false);
+      navigate(
+        "/synchub" +
+          buildQuery(search, {
+            filter: "open",
+            finished: null,
+            q: null,
+            category: null,
+            kind: null,
+            sort: "newest",
+          }),
+        { replace: true },
+      );
+      requestAnimationFrame(() =>
+        panel.current?.querySelector<HTMLElement>("[data-testid=open-created]")?.focus(),
+      );
+    } catch (e) {
+      const choices =
+        e instanceof ApiError && e.status === 400 ? (e.data as { options?: RouteOption[] })?.options : null;
+      if (choices) {
+        cache.setQueryData(routeKey, { options: choices });
+        patch({ routeTo: "auto" });
+      }
+      show(errorMessage(e, "Couldn't send. Try again."));
+      focusNotice();
+    } finally {
+      lock.current = false;
+      report("");
+    }
+  }
+  function another() {
+    navigate("/synchub?new=" + d.type, { replace: true });
+    reset();
+  }
+  return (
+    <div
+      className="ib-shade"
+      data-testid="create-shade"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) cancel();
+      }}
+    >
+      <div
+        className="ib-panel cr"
+        role="dialog"
+        aria-modal="true"
+        aria-label="New work order"
+        data-testid="create-panel"
+        ref={panel}
+        tabIndex={-1}
+        onKeyDown={trap}
+      >
+        <div className="ib-bar">
+          <h2>
+            {created ? "Sent" : "New work order"} · {active?.name || "All properties"}
+          </h2>
+          <button
+            type="button"
+            aria-label="Close"
+            disabled={!!progress}
+            data-testid="close-create"
+            onClick={cancel}
+          >
+            ×
+          </button>
+        </div>
+        {created ? (
+          <Sent item={created} open={() => close(created.id)} another={another} />
+        ) : (
+          <>
+            {parent && <div className="cr-follow">Follow-up to #{parent.number}</div>}
+            <div className="cr-body" ref={body}>
+              <div ref={notice}>
+                {discard ? (
+                  <div className="cr-alert amber" tabIndex={-1} role="alert">
+                    <b>Discard this work order?</b>{" "}
+                    <button className="btn btn-secondary" data-testid="keep-editing" onClick={() => ask(false)}>
+                      Keep editing
+                    </button>
+                    <button className="btn" data-testid="discard" onClick={() => close()}>
+                      Discard
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {error && (
+                      <div role="alert" tabIndex={-1} className="cr-alert" data-testid="send-error">
+                        <b>Couldn't send.</b> {error}
+                      </div>
+                    )}
+                    {tried && Object.keys(errors).length > 0 && (
+                      <div className="cr-alert" tabIndex={-1} role="alert" data-testid="missing-fields">
+                        <b>A few things are missing</b>
+                        <ul>
+                          {Object.values(errors).map((v) => (
+                            <li key={v}>{v}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+              <div inert={discard || !!progress}>
+                {picker && (
+                  <>
+                    <Heading icon="home">Property</Heading>
+                    <select
+                      data-testid="create-property"
+                      aria-label="Property"
+                      className={bad("property")}
+                      value={id}
+                      onChange={(e) => {
+                        setActive(e.target.value);
+                        patch({ routeTo: "auto", location: null });
+                      }}
+                    >
+                      <option disabled value="">
+                        Choose a property
+                      </option>
+                      {communities.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    {hint("property")}
+                  </>
+                )}
+                {id && list.isError && (
+                  <button className="linkbtn" data-testid="retry-property" onClick={() => void list.refetch()}>
+                    Couldn't load property. Try again
+                  </button>
+                )}
+                {limits && !allowed && <div role="alert">You can't send work orders here</div>}
+                <fieldset disabled={disabled}>
+                  <Heading icon="file">What kind of work</Heading>
+                  <div className="cr-radios" role="radiogroup" aria-label="Kind">
+                    {KINDS.map((k, n) => (
+                      <label key={k}>
+                        <input
+                          type="radio"
+                          name="order-kind"
+                          data-testid={"kind-" + k}
+                          checked={d.type === k}
+                          onChange={() => patch({ type: k })}
+                        />
+                        <span>
+                          <b>{KIND_LABEL[k]}</b>
+                          <small>
+                            {am
+                              ? n
+                                ? "Price a job"
+                                : "Log covered work"
+                              : n
+                                ? "Outside the contract. Needs a price and approval."
+                                : "Covered by the contract. No charge."}
+                          </small>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <Heading icon="grid">Category *</Heading>
+                  <div className={"cr-radios cats " + bad("category")} role="radiogroup" aria-label="Category">
+                    {CATEGORIES.map((c) => (
+                      <label key={c}>
+                        <input
+                          type="radio"
+                          name="order-category"
+                          data-testid={"category-" + c}
+                          checked={d.category === c}
+                          onChange={() => patch({ category: c, routeTo: "auto" })}
+                        />
+                        <span>{CATEGORY_LABEL[c]}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {hint("category")}
+                  <div className={bad("contractor")}>
+                    <RoutePreview
+                      key={id + d.category}
+                      d={d}
+                      viewer={viewer}
+                      options={options}
+                      limit={limits?.approvalLimitCents}
+                      choose={(routeTo) => patch({ routeTo })}
+                      retry={route.isError ? () => void route.refetch() : undefined}
+                    />
+                  </div>
+                  {hint("contractor")}
+                  <Heading icon="file">Details</Heading>
+                  <label>
+                    Title * <small>{d.title.length} / 120</small>
+                    <input
+                      className={bad("title")}
+                      data-testid="order-title"
+                      maxLength={120}
+                      value={d.title}
+                      onChange={(e) => patch({ title: e.target.value })}
+                      placeholder="What needs doing?"
+                    />
+                  </label>
+                  {hint("title")}
+                  <label>
+                    Description <small>{d.description.length} / 2,000</small>
+                    <textarea
+                      className={bad("description")}
+                      data-testid="order-description"
+                      maxLength={2000}
+                      value={d.description}
+                      onChange={(e) => patch({ description: e.target.value })}
+                      placeholder="Add details for the contractor (optional)"
+                    />
+                  </label>
+                  {hint("description")}
+                  {!am && (
+                    <label className={"cr-check " + (d.safety ? "danger" : "")}>
+                      <input
+                        type="checkbox"
+                        data-testid="order-safety"
+                        checked={d.safety}
+                        onChange={(e) => patch({ safety: e.target.checked })}
+                      />
+                      Safety issue: someone could get hurt
+                    </label>
+                  )}
+                  <Heading icon="map" note={token ? "A pin, a description, or both" : "Description required"}>
+                    Where *
+                  </Heading>
+                  {!token && d.location && (
+                    <div>
+                      <small>
+                        {d.location.lat.toFixed(6)}, {d.location.lng.toFixed(6)}
+                      </small>
+                      <button
+                        className="linkbtn"
+                        data-testid="remove-pin"
+                        onClick={() => patch({ location: null })}
+                      >
+                        Remove pin
+                      </button>
+                    </div>
+                  )}
+                  {id && token && (
+                    <Suspense fallback={<p>Loading map…</p>}>
+                      <PinPicker
+                        key={id}
+                        community={id}
+                        token={token}
+                        pin={d.location}
+                        change={(location) => patch({ location })}
+                      />
+                    </Suspense>
+                  )}
+                  <label>
+                    Describe the spot <small>{d.locationText.length} / 200</small>
+                    <input
+                      className={bad("where")}
+                      data-testid="order-spot"
+                      maxLength={200}
+                      value={d.locationText}
+                      onChange={(e) => patch({ locationText: e.target.value })}
+                      placeholder="Near the clubhouse entrance"
+                    />
+                  </label>
+                  {hint("where")}
+                  <Heading icon="upload" note="Optional · up to 10">
+                    Photos
+                  </Heading>
+                  <div className={"cr-photos " + bad("photos")}>
+                    {d.photos.map((p) => (
+                      <Thumbnail
+                        key={p.key}
+                        photo={p}
+                        done={urls.has(p.key)}
+                        busy={!!progress}
+                        remove={() => {
+                          fileWarning("");
+                          patch({ photos: d.photos.filter((f) => f !== p) });
+                        }}
+                      />
+                    ))}
+                    {d.photos.length < 10 && (
+                      <label className="cr-add">
+                        + Add photos
+                        <input
+                          data-testid="order-photos"
+                          type="file"
+                          multiple
+                          accept="image/*"
+                          onChange={(e) => {
+                            pickPhotos(Array.from(e.target.files ?? []));
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  {hint("photos")}
+                  {fileError && (
+                    <button className="linkbtn" data-testid="clear-photo-error" onClick={() => fileWarning("")}>
+                      Keep current photos
+                    </button>
+                  )}
+                  <label className="cr-check">
+                    <input
+                      type="checkbox"
+                      data-testid="require-completion"
+                      checked={d.requireCompletionPhoto}
+                      onChange={(e) => patch({ requireCompletionPhoto: e.target.checked })}
+                    />
+                    Require a photo when it's completed
+                  </label>
+                  {priced && (
+                    <>
+                      <Heading icon="dollar">Price *</Heading>
+                      <label>
+                        Job total
+                        <input
+                          data-testid="order-price"
+                          inputMode="decimal"
+                          className={bad("price")}
+                          placeholder="$0.00"
+                          value={d.price}
+                          onChange={(e) => patch({ price: e.target.value })}
+                          onBlur={() => {
+                            const n = cents(d.price);
+                            if (n && Number.isFinite(n))
+                              patch({
+                                price: (n / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }),
+                              });
+                          }}
+                        />
+                      </label>
+                      {hint("price")}
+                      <label>
+                        Quote or invoice PDF <small>Optional · up to 20 MB</small>
+                      </label>
+                      <div className={bad("pdf")}>
+                        {d.pdf ? (
+                          <div className="cr-file">
+                            {d.pdf.file.name} ·{" "}
+                            {(d.pdf.file.size / 1024).toLocaleString("en-US", { maximumFractionDigits: 1 })} KB{" "}
+                            <button
+                              aria-label="Remove PDF"
+                              data-testid="remove-pdf"
+                              onClick={() => patch({ pdf: null })}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ) : (
+                          <label className="cr-add">
+                            + Attach PDF
+                            <input
+                              type="file"
+                              accept="application/pdf"
+                              data-testid="order-pdf"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) patch({ pdf: newPending([f])[0] });
+                              }}
+                            />
+                          </label>
+                        )}
+                      </div>
+                      {hint("pdf")}
+                      <p className="cr-later">Fill in from the PDF · Coming later</p>
+                    </>
+                  )}
+                </fieldset>
+              </div>
+            </div>
+            <footer>
+              <span role="status">{progress || summary}</span>
+              <button
+                className="btn btn-secondary"
+                data-testid="cancel-create"
+                disabled={!!progress || discard}
+                onClick={cancel}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary"
+                data-testid="send-order"
+                disabled={!!progress || discard}
+                onClick={submit}
+              >
+                {error ? "Try again" : priced ? "Send for approval" : "Send"}
+              </button>
+            </footer>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+function Sent({ item, open, another }: { item: HubItem; open: () => void; another: () => void }) {
+  const row: HubRow = {
+    ...item,
+    needsMe: { needs: item.needsMe.needs, reason: item.needsMe.reason ?? null },
+    unread: 0,
+    updatedAt: item.createdAt,
+    photoCount: item.photos.length,
+    locationText: item.location.text,
+    reopened: false,
+  };
+  return (
+    <div className="cr-sent" data-testid="order-sent">
+      <Icon name="tick" size={34} />
+      <h2>#{item.number} is in</h2>
+      <p>{nextStep(item).title}</p>
+      <Row row={row} onOpen={open} />
+      <button className="btn btn-primary" data-testid="open-created" onClick={open}>
+        Open #{item.number}
+      </button>{" "}
+      <button className="btn btn-secondary" data-testid="send-another" onClick={another}>
+        Send another
+      </button>
+    </div>
+  );
+}

@@ -53,12 +53,15 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
 test("only working approved plus actions exist", async () => {
   const { plusActionsFor } = await load("nav.ts");
   assert.deepEqual(plusActionsFor("admin").map(a => [a.label, a.href, Boolean(a.app)]), [
+    ["Work order (for a property)", "/synchub?new=service_request", true],
     ["Create user", "/users?add=1", true],
     ["New community", "/web/admin/communities?action=new_community", false],
   ]);
-  assert.deepEqual(plusActionsFor("property_manager").map(a => a.href), ["/web/pm/tasks?action=create_task"]);
-  assert.deepEqual(plusActionsFor("hoa_admin").map(a => a.href), ["/web/hoa/requests?action=create_request"]);
-  for (const role of ["hoa_member", "contractor", "contractor_manager"]) assert.deepEqual(plusActionsFor(role), []);
+  const work = ["/synchub?new=service_request", "/synchub?new=extra_work"];
+  assert.deepEqual(plusActionsFor("contractor_manager").map(a=>a.href),work);
+  assert.deepEqual(plusActionsFor("property_manager").map(a => a.href), [...work,"/web/pm/tasks?action=create_task"]);
+  assert.deepEqual(plusActionsFor("hoa_admin").map(a => a.href), [...work,"/web/hoa/requests?action=create_request"]);
+  for (const role of ["hoa_member", "contractor"]) assert.deepEqual(plusActionsFor(role), []);
 });
 
 test("shared community storage survives browser storage denial", async () => {

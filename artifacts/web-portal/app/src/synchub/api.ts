@@ -22,7 +22,7 @@ export interface HubRow {
   reopened: boolean;
 }
 export interface HubListResponse {
-  community: { id: string; name: string };
+  community: { id: string; name: string; approvalLimitCents:number };
   viewer: { kind: string; canCreate: boolean; crewFeatures: boolean | null; crewFeaturesRequestedAt: string | null };
   counts: HubCounts;
   items: HubRow[];
@@ -49,6 +49,7 @@ export function getItems(communityId: string, q: ListQuery, cursor: string | nul
 
 export function useHubList(communityId: string, query: ListQuery) {
   return useInfiniteQuery({
+    enabled: !!communityId,
     queryKey: listKey(communityId, query),
     queryFn: async ({ pageParam, signal }): Promise<HubPage> => {
       // Later pages ask for the filter the first page landed on, so the default can't change part-way.
@@ -155,3 +156,17 @@ export const addItemPhotos = (
   version: number,
   photos: { uploadURL: string; idempotencyKey: string }[],
 ) => post(id, "photos", { version, photos });
+
+export interface RouteOption {
+  companyId: string;
+  name: string;
+  holdsCategory: boolean;
+  extraContractorReason: string | null;
+}
+const communityPath = (id: string) => "/api/synchub/communities/" + encodeURIComponent(id);
+export const getRouteOptions = (id: string, category: string, signal?: AbortSignal) =>
+  api<{ options: RouteOption[] }>(communityPath(id) + "/route-options?category=" + encodeURIComponent(category), {
+    signal,
+  });
+export const createItem = (id: string, body: unknown) =>
+  api<HubItem>(communityPath(id) + "/items", { method: "POST", body });

@@ -33,7 +33,7 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
 
   // How far Done and closed is opened up. A new choice starts again from the top.
   const item = new URLSearchParams(search).get("item");
-  const listUrl = location + buildQuery(search, { item: null });
+  const listUrl = location + buildQuery(search, { item: null, new:null, followUp:null });
   const view = JSON.stringify(query);
   const [opened, setOpened] = useState(() => {
     try {
@@ -73,9 +73,13 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
   const last = list.data?.pages.at(-1);
   const counts = last?.counts ?? null;
   const need = needsMe && counts ? counts.needs_me : 0;
+  const createButton = (target:string) => first?.viewer.canCreate && (
+    <button type="button" className="btn btn-primary" data-testid={"new-order-"+target} onClick={()=>navigate(location+buildQuery(search,{new:viewer==="am"?"extra_work":"service_request",item:null,followUp:null}))}>+ New work order</button>
+  );
   const band = (
     <PageBand
       iconNode={<HubMark />}
+      actions={createButton("band")}
       kicker="SyncHub"
       title={communityName}
       tag={need > 0 && <button type="button" className="vrt-tag vrt-tag--caps sh-need" onClick={() => patch({ filter: "needs_me", finished: null })} data-testid="button-need-you">{needYou(need)}</button>}
@@ -113,7 +117,7 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
     body = (
       <div className={list.isPlaceholderData ? "sh-stale" : undefined} aria-busy={list.isPlaceholderData}>
         {rows.length === 0 ? (
-          <Empty reason={emptyCase(first.query, first.filter, counts)} viewer={viewer} property={communityName} company={company} q={first.query.q} onClear={clearAll} />
+          <Empty create={createButton("empty")} reason={emptyCase(first.query, first.filter, counts)} viewer={viewer} property={communityName} company={company} q={first.query.q} onClear={clearAll} />
         ) : (
           <div className="sh-list" data-testid="list-items">
             <ListHead />

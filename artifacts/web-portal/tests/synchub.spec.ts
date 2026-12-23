@@ -754,3 +754,336 @@ test('Where falls back to coordinates without a token, or text alone without a p
   await setupOrder(page,'property_manager',{location:{lat:null,lng:null,text:'North gate'}});
   await page.reload();await expect(where).toContainText('North gate');await expect(where).not.toContainText('39.7');
 });
+
+// Part C: the same portal and list fixture, with the creation endpoints enabled.
+const by = (page: Page) => (id: string) => page.getByTestId(id);
+async function creation(page: Page, role: Role = "property_manager") {
+  const items: Item[] = [];
+  await start(page, { role, items });
+  const state = { bodies: [] as any[], fail: 0, uploads: 0, routes: 0, created: null as any };
+  const options = (cat: string) =>
+    ["High Plains", "West"].map((name, n) => ({
+      companyId: "c" + n,
+      name,
+      holdsCategory: cat === "tree" || (cat === "irrigation" && !n),
+      extraContractorReason: cat === "tree" ? ["East side", "West side"][n] : null,
+    }));
+  const old = {
+    ...item(1052),
+    ...ended("closed", "Closed", ""),
+    communityId: "villas",
+    communityName: "Villas",
+    category: "irrigation",
+    location: { lat: null, lng: null, text: "North garden" },
+    title: "Fix sprinkler",
+    photos: [],
+    createdBy: { name: "Sam" },
+    actions: [{ key: "follow_up", label: "Start a follow-up", style: "secondary" }],
+  };
+  await page.route("**/api/synchub/**", async (route) => {
+    const req = route.request(),
+      url = new URL(req.url());
+    const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
+    if (url.pathname.endsWith("/route-options")) {
+      state.routes++;
+      return json({ options: options(url.searchParams.get("category")!) });
+    }
+    if (url.pathname.endsWith("/items")) {
+      if (req.method() === "GET")
+        return json({
+          ...answer({ items, role }, url.searchParams),
+          community: { id: "villas", name: "Villas", approvalLimitCents: 50000 },
+          viewer: { canCreate: !["contractor", "hoa_member"].includes(role) },
+        });
+      const d = req.postDataJSON();
+      state.bodies.push(d);
+      if (state.fail === 400) {
+        state.fail = 0;
+        return json({ error: "Pick one.", options: options("tree") }, 400);
+      }
+      if (state.fail) {
+        state.fail = 0;
+        return json({ error: "Please retry later" }, 500);
+      }
+      const contractor = options(d.category).find((o) => o.companyId === d.routeTo) ?? options("irrigation")[0];
+      const order = {
+        ...item(1057),
+        ...d,
+        communityId: "villas",
+        communityName: "Villas",
+        contractor,
+        location: { ...d.location, text: d.locationText },
+        actions: [],
+        createdBy: { name: "Sam" },
+        photos: [],
+        followUpOf: d.followUpOfItemId ? { number: 1052, id: "i1052" } : null,
+        ...(d.priceCents
+          ? {
+              status: { key: "price_sent", label: "Price sent", tone: "teal" },
+              price: { cents: d.priceCents, limitCents: 50000, overLimit: true },
+            }
+          : {}),
+      };
+      items.unshift(order);
+      state.created = order;
+      return json(order, 201);
+    }
+    if (url.pathname.endsWith("/history"))
+      return json({
+        events:
+          state.created && url.pathname.includes("i1052")
+            ? [{ at: ago(0), text: "Sam started follow-up #1057", group: "step", tone: "k" }]
+            : [],
+      });
+    if (url.pathname.endsWith("/i1052")) return json(old);
+    if (url.pathname.endsWith("/i1057")) return json(state.created);
+    return route.fallback();
+  });
+  await page.route("**/api/objects/upload", (r) =>
+    r.fulfill({ json: { uploadURL: new URL("/put/" + ++state.uploads, r.request().url()).href } }),
+  );
+  await page.route("**/put/*", async (r) => {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await r.fulfill({ status: 200 });
+  });
+  return state;
+}
+async function fillOrder(page: Page) {
+  const t = by(page);
+  await t("category-irrigation").check();
+  await expect(t("route-preview")).toBeVisible();
+  await t("order-title").fill("Fix the sprinkler");
+  await t("order-spot").fill("North garden");
+}
+async function captureOrder(page: Page, name: string) {
+  if (process.env.HUB_SHOTS) {
+    await page
+      .getByTestId("create-panel")
+      .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `/tmp/l2c-${name}.jpg` });
+  }
+}
+for (const role of ["property_manager", "hoa_admin", "contractor_manager"] as Role[])
+  test("create menu and band " + role, async ({ page }) => {
+    await creation(page, role);
+    const t = by(page);
+    await go(page);
+    await expect(t("new-order-band")).toBeVisible();
+    await expect(t("new-order-empty")).toBeVisible();
+    await t("button-plus").click();
+    const labels = await page.locator('[data-testid^="link-plus-"]').allTextContents();
+    expect(labels.map((s) => s.trim())).toEqual([
+      "Service Request",
+      "Extra Work",
+      ...(role === "property_manager" ? ["Create task"] : role === "hoa_admin" ? ["New request"] : []),
+    ]);
+    await t("link-plus-extra-work").click();
+    await expect(t("kind-extra_work")).toBeChecked();
+    await t("cancel-create").click();
+    await t("new-order-band").click();
+    await expect(t(role === "contractor_manager" ? "kind-extra_work" : "kind-service_request")).toBeChecked();
+  });
+for (const role of ["hoa_member", "contractor"] as Role[])
+  test("create denied " + role, async ({ page }) => {
+    await creation(page, role);
+    await go(page, "?new=extra_work");
+    await expect(page.getByText("You can't send work orders here")).toBeVisible();
+    await expect(page).toHaveURL("/app/synchub");
+    for (const id of ["new-order-band", "new-order-empty", "button-plus", "create-panel"])
+      await expect(page.getByTestId(id)).toHaveCount(0);
+  });
+test("create validation, keyboard, routing choices and discard", async ({ page }) => {
+  const state = await creation(page);
+  const t = by(page);
+  await go(page, "?new=service_request");
+  await expect(t("order-title")).toBeEnabled();
+  await captureOrder(page, "empty");
+  await t("send-order").click();
+  const box = t("missing-fields");
+  for (const label of ["Category", "Title", "Where"]) await expect(box).toContainText(label);
+  await expect(box).toBeFocused();
+  await captureOrder(page, "missing");
+  await t("kind-service_request").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(t("kind-extra_work")).toBeChecked();
+  await fillOrder(page);
+  await expect(t("route-preview")).toContainText("Goes to High Plains");
+  await t("category-snow").check();
+  await expect(t("route-preview")).toContainText("It will wait in your Needs routing");
+  await t("category-tree").check();
+  await expect(t("route-preview")).toContainText("East side");
+  await t("send-order").click();
+  await expect(box).toContainText("Contractor");
+  expect(state.bodies).toHaveLength(0);
+  await page.keyboard.press("Escape");
+  await expect(t("keep-editing")).toBeVisible();
+  await captureOrder(page, "discard");
+  await t("keep-editing").click();
+  await expect(t("order-title")).toHaveValue("Fix the sprinkler");
+  await t("cancel-create").click();
+  await t("discard").click();
+  await expect(t("create-panel")).toHaveCount(0);
+});
+test("create HOA changes automatic route and sends safety and completion choice", async ({ page }) => {
+  const state = await creation(page, "hoa_admin");
+  const t = by(page);
+  await go(page, "?new=service_request");
+  await fillOrder(page);
+  await t("change-route").click();
+  await t("route-c1").click();
+  await expect(t("route-preview")).toContainText("The Property Manager will be told.");
+  await expect(t("require-completion")).toBeChecked();
+  await t("require-completion").uncheck();
+  await t("order-safety").check();
+  await t("send-order").click();
+  await expect(t("order-sent")).toBeVisible();
+  expect(state.bodies[0]).toMatchObject({ routeTo: "c1", safety: true, requireCompletionPhoto: false });
+  await t("open-created").click();
+  await expect(t("details")).toContainText("West");
+});
+test("create price and PDF, account manager skips routing and sends for approval", async ({ page }) => {
+  const state = await creation(page, "contractor_manager");
+  const t = by(page);
+  await go(page, "?new=extra_work");
+  await fillOrder(page);
+  await expect(t("order-safety")).toHaveCount(0);
+  await t("order-price").fill("480");
+  await expect(t("route-preview")).toContainText("The Property Manager approves");
+  await t("order-price").fill("1,260");
+  await t("order-price").blur();
+  await expect(t("order-price")).toHaveValue("$1,260.00");
+  await expect(t("route-preview")).toContainText("the HOA Admin approves");
+  await t("order-pdf").setInputFiles({
+    name: "quote.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF"),
+  });
+  await t("remove-pdf").scrollIntoViewIfNeeded();
+  await captureOrder(page, "price");
+  await t("send-order").click();
+  await expect(t("order-sent")).toContainText("Price sent");
+  expect(state.routes).toBe(0);
+  expect(state.bodies[0].priceCents).toBe(126000);
+  expect(state.bodies[0].quotePdf.fileName).toBe("quote.pdf");
+  await t("send-another").click();
+  await expect(t("kind-extra_work")).toBeChecked();
+  await expect(t("order-title")).toHaveValue("");
+});
+test("create staff chooses a property before editing", async ({ page }) => {
+  await creation(page, "admin");
+  const t = by(page);
+  await go(page);
+  await t("button-plus").click();
+  await page.getByText("Work order (for a property)").click();
+  await expect(t("order-title")).toBeDisabled();
+  await t("create-property").selectOption("villas");
+  await expect(t("order-title")).toBeEnabled();
+  await expect(t("text-active-community")).toContainText("Villas");
+});
+test("create uploads once and retries same key, opens new row", async ({ page }) => {
+  const state = await creation(page);
+  state.fail = 500;
+  const t = by(page);
+  await go(page, "?new=service_request");
+  await fillOrder(page);
+  await t("order-photos").setInputFiles(
+    ["a", "b"].map((name) => ({ name: name + ".png", mimeType: "image/png", buffer: Buffer.from("image") })),
+  );
+  await t("send-order").click();
+  await expect(page.getByText("Uploading photos 1 of 2…")).toBeVisible();
+  await expect(t("order-title")).toBeDisabled();
+  await expect(t("send-error")).toContainText("Please retry later");
+  await expect(t("send-order")).toHaveText("Try again");
+  await t("send-order").click();
+  await expect(t("order-sent")).toContainText("#1057 is in");
+  await captureOrder(page, "sent");
+  expect(state.uploads).toBe(2);
+  expect(state.bodies[1]).toEqual(state.bodies[0]);
+  expect(state.bodies[0].clientKey).toBeTruthy();
+  await expect(t("list-items").getByTestId("row-item-1057")).toHaveCount(1);
+  await t("open-created").click();
+  await expect(t("item-title")).toContainText("Fix the sprinkler");
+});
+test("create route conflict requires new selection", async ({ page }) => {
+  const state = await creation(page);
+  state.fail = 400;
+  const t = by(page);
+  await go(page, "?new=service_request");
+  await fillOrder(page);
+  await t("send-order").click();
+  await expect(t("missing-fields")).toContainText("Contractor");
+  await t("route-c1").click();
+  await t("send-order").click();
+  await expect(t("order-sent")).toBeVisible();
+  expect(state.bodies[1].routeTo).toBe("c1");
+});
+test("create follow-up prefill, linked details and history", async ({ page }) => {
+  const state = await creation(page);
+  const t = by(page);
+  await page.goto(full);
+  await t("action-follow_up").click();
+  await expect(t("order-title")).toHaveValue("Follow-up: Fix sprinkler");
+  await expect(t("order-spot")).toHaveValue("North garden");
+  await expect(t("order-description")).toHaveValue("");
+  await expect(t("category-irrigation")).toBeChecked();
+  await expect(t("route-preview")).toContainText("High Plains");
+  await t("send-order").click();
+  await t("open-created").click();
+  expect(state.bodies[0].followUpOfItemId).toBe("i1052");
+  await expect(t("follow-up-link")).toHaveText("#1052");
+  await t("follow-up-link").click();
+  await expect(t("history")).toContainText("started follow-up #1057");
+});
+
+test("create map uses property bounds and sends the moved pin without spot text", async ({ page }) => {
+  const state = await creation(page);
+  const t = by(page);
+  await page.route("**/app-config/map", (r) => r.fulfill({ json: { mapboxToken: "test-map" } }));
+  await page.route("**/api/communities/villas/bounds", (r) =>
+    r.fulfill({
+      json: {
+        bounds: [
+          [40.09, -105.21],
+          [40.11, -105.19],
+        ],
+      },
+    }),
+  );
+  await page.route("https://api.mapbox.com/**", (r) =>
+    r.fulfill({
+      contentType: "image/png",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: readFileSync(path.join(root, "public/portal/brand/topo-teal.png")),
+    }),
+  );
+  await go(page, "?new=service_request");
+  await t("category-irrigation").check();
+  await t("order-title").fill("Leak");
+  await t("pin-canvas").click();
+  await expect(t("pin-marker")).toBeVisible();
+  await t("remove-pin").click();
+  await expect(t("pin-marker")).toHaveCount(0);
+  await t("pin-canvas").click();
+  const box = (await t("pin-marker").boundingBox())!;
+  await page.mouse.move(box.x + 12, box.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 55, box.y + 12, { steps: 6 });
+  await page.mouse.up();
+  await t("send-order").click();
+  await expect(t("order-sent")).toBeVisible();
+  expect(state.bodies[0].location.lat).toBeCloseTo(40.1, 2);
+  expect(state.bodies[0].location.lng).toBeGreaterThan(-105.2);
+});
+for (const width of [800, 390])
+  test("create panel fits " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 830 });
+    await creation(page);
+    await go(page, "?new=service_request");
+    await fillOrder(page);
+    const panel = page.getByTestId("create-panel");
+    await expect(panel).toHaveCSS("width", width + "px");
+    expect(await panel.evaluate((el) => el.scrollWidth === el.clientWidth)).toBe(true);
+    await captureOrder(page, "width-" + width);
+    await page.getByTestId("close-create").click();
+    await expect(page.getByTestId("discard")).toBeVisible();
+  });

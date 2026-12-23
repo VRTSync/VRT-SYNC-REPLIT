@@ -56,7 +56,7 @@ export function parseQuery(search: string, needsMe = true): ListQuery {
   };
 }
 /** Applies a patch to the current search string, keeping keys it doesn't know. */
-export function buildQuery(search: string, patch: Partial<Record<keyof ListQuery | "item", string | null>>): string {
+export function buildQuery(search: string, patch: Partial<Record<keyof ListQuery | "item" | "new" | "followUp", string | null>>): string {
   const p = new URLSearchParams(search);
   for (const [k, v] of Object.entries(patch)) {
     if (v) p.set(k, v);

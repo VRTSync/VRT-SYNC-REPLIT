@@ -65,8 +65,8 @@ export function CrewFeaturesOff({ company }: { company: string }) {
   );
 }
 
-interface EmptyProps { reason: EmptyCase; viewer: ViewerKind; property: string; company: string; q: string; onClear: () => void }
-export function Empty({ reason, viewer, property, company, q, onClear }: EmptyProps) {
+interface EmptyProps { create?:ReactNode; reason: EmptyCase; viewer: ViewerKind; property: string; company: string; q: string; onClear: () => void }
+export function Empty({ create, reason, viewer, property, company, q, onClear }: EmptyProps) {
   const crew = `When ${company} puts you on a job, it shows up here.`;
   const states: Record<EmptyCase, { icon: ReactNode; quiet?: boolean; title: string; copy: string }> = {
     no_match: { icon: <Icon name="search" size={22} />, quiet: true, title: q ? `No work orders match “${q}”` : "No work orders match these filters", copy: "Search looks at the number, title, description and location." },
@@ -83,6 +83,7 @@ export function Empty({ reason, viewer, property, company, q, onClear }: EmptyPr
         <div className={"sh-eico" + (s.quiet ? " quiet" : "")}>{s.icon}</div>
         <b>{s.title}</b>
         {s.copy}
+        {reason === "brand_new" && create}
         {reason === "no_match" && <div><button type="button" className="btn btn-secondary" onClick={onClear} data-testid="button-empty-clear">Clear search and filters</button></div>}
       </div>
     </div>

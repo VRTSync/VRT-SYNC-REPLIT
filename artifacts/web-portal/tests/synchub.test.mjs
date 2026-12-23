@@ -204,3 +204,50 @@ test("next step: finished outcomes and former contractor", () => {
     /Moved to West on Dec 16: “Change”/,
   );
 });
+
+test("creation requires category, title and location and validates file and price limits", async () => {
+  const { validate, cents } = await load("synchub/create/validate.ts");
+  const draft = {
+    category: "",
+    title: "",
+    description: "",
+    locationText: "",
+    photos: [],
+    price: "",
+    routeTo: "auto",
+  };
+  const check = (changes, priced = false, choice = false) =>
+    validate({ ...draft, ...changes }, "home", priced, choice, true);
+  assert.deepEqual(Object.keys(check({})), ["category", "title", "where"]);
+  const valid = { category: "tree", title: "Remove branch", location: { lat: 10, lng: 10 } };
+  assert.deepEqual(check(valid), {});
+  assert.ok(check({ ...valid, title: "x".repeat(121) }).title);
+  assert.ok(check({ ...valid, description: "x".repeat(2001) }).description);
+  assert.ok(check({ ...valid, locationText: "ab" }).where);
+  assert.ok(validate({ ...draft, ...valid }, "home", false, false, false).where);
+  assert.ok(check(valid, false, true).contractor);
+  for (const price of ["", "0", "0.99", "1.111", "100000.01", "-25", "1,2"])
+    assert.ok(check({ ...valid, price }, true).price);
+  assert.equal(cents("$1,260.01"), 126001);
+  for (const price of ["1", "480.99", "100,000.00"]) assert.deepEqual(check({ ...valid, price }, true), {});
+  assert.ok(check({ ...valid, price: "1", pdf: { file: { type: "application/pdf", size: 20971521 } } }, true).pdf);
+  assert.ok(check({ ...valid, photos: Array(11).fill({}) }).photos);
+});
+test("upload retry reuses photo and PDF keys and URLs, including after partial failure", async () => {
+  const { uploadFiles } = await load("synchub/create/send.ts");
+  const [a, b, p] = ["one", "two", "pdf"].map((key) => ({ key, file: { name: key } }));
+  const urls = new Map(),
+    calls = [];
+  const upload = async (f) => {
+    calls.push(f.name);
+    if (calls.length === 2) throw Error("offline");
+    return "file/" + f.name;
+  };
+  const run = () => uploadFiles([a, b], p, urls, () => {}, upload);
+  await assert.rejects(run(), /offline/);
+  const first = await run();
+  assert.deepEqual(await run(), first);
+  assert.deepEqual(calls, ["one", "two", "two", "pdf"]);
+  assert.equal(first.photos[0].idempotencyKey, "one");
+  assert.equal(first.quotePdf.uploadURL, "file/pdf");
+});

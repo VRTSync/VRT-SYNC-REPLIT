@@ -1,3 +1,4 @@
+import { navigate } from "wouter/use-browser-location";
 import type { HubItem } from "../api";
 const windows = new Map<string, (item: HubItem) => void>();
 export function registerAction(key: string, open: (item: HubItem) => void) {
@@ -9,3 +10,5 @@ export function registered(item: HubItem) {
     return open ? [{ ...a, open: () => open(item) }] : [];
   });
 }
+
+registerAction("follow_up",item=>navigate("/app/synchub?"+new URLSearchParams({new:item.type,followUp:item.id})));

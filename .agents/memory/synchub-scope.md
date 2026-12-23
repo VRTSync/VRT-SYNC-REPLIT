@@ -25,3 +25,9 @@ The web list page and the item page ship together: do not publish the list alone
 **Why:** Stated in the web list brief of Dec 23, 2026.
 
 **How to apply:** The approved mockups are in `docs/mockups/synchub/`. A written brief wins over its mockup on behaviour; report every difference.
+
+For web work order creation, keep the routing API unchanged. Say “the Property Manager” when no contractor holds the category, and describe only whether each contractor holds the selected category.
+
+**Why:** The user chose this preview rather than extending the API to provide management company names and complete category lists.
+
+**How to apply:** Keep Account Managers on their own company without requesting routing options; use the property limit for the live price preview.
