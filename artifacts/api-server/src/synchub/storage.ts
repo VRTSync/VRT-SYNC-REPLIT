@@ -1817,7 +1817,12 @@ export function updateCompanyCrewFeatures(
         .where(openForCompany(companyId))
         .orderBy(hubItems.id)
         .for("update");
+    const [before] = await tx.select({ enabled: companies.crewFeatures }).from(companies)
+      .where(eq(companies.id, companyId)).for("update");
     const company = await updateCompany(companyId, updates, tx);
+    if (company && before && before.enabled !== updates.crewFeatures) {
+      await alerts.onCrewFeaturesChanged(tx, company, updates.crewFeatures);
+    }
     if (updates.crewFeatures) return company;
     const cleared = await tx
       .update(hubItems)
@@ -1869,12 +1874,15 @@ export function setApprovalLimit(a: Actor, communityId: string, input: unknown) 
   return db.transaction(async (tx) => {
     const { user, member } = await person(tx, a.id, communityId);
     if (!user || !policy.canSetApprovalLimit(user, member)) throw denied();
-    const { cents } = z.object({ cents: z.int().min(0).max(10_000_000) }).parse(input);
+    const { cents, reason } = z.object({ cents: z.int().min(0).max(10_000_000),
+      reason: z.string().trim().max(500).optional() }).parse(input);
     const [community] = await tx.select().from(communities).where(eq(communities.id, communityId)).for("update");
     if (!community) throw new SyncHubError(404, "Community not found");
+    if (cents > community.approvalLimitCents && (reason?.length ?? 0) < 10)
+      throw new SyncHubError(400, "Say why the limit is going up.", { code: "LIMIT_REASON" });
     if (community.approvalLimitCents !== cents) {
       await tx.update(communities).set({ approvalLimitCents: cents }).where(eq(communities.id, communityId));
-      await alerts.onLimitChanged(tx, { ...community, approvalLimitCents: cents }, policy.isStaff(user));
+      await alerts.onLimitChanged(tx, { ...community, approvalLimitCents: cents }, policy.isStaff(user), community.approvalLimitCents, reason);
     }
     return { approvalLimitCents: cents };
   });

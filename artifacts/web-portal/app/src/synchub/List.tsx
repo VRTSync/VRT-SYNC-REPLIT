@@ -1,3 +1,5 @@
+import {LimitWindow} from './LimitWindow';
+import {useMe} from '../session';
 import {useMutation,useQueryClient} from "@tanstack/react-query";
 import {requestCrew} from "./api";
 import { ItemPanel } from "./item/ItemView";
@@ -8,7 +10,7 @@ import { Icon } from "../shell/icons";
 import { HubMark } from "../ui/HubMark";
 import { PageBand } from "../ui/PageBand";
 import { useHubList, type HubRow } from "./api";
-import { buildQuery, emptyCase, footText, groupRows, needYou, offersNeedsMe, parseQuery, subLine, type ViewerKind } from "./model";
+import { dollars, buildQuery, emptyCase, footText, groupRows, needYou, offersNeedsMe, parseQuery, subLine, type ViewerKind } from "./model";
 import { Row } from "./Row";
 import { CrewFeaturesOff, Empty, ListHead, LoadError, LoadingRows, NoAccess } from "./States";
 import { Toolbar, type Patch } from "./Toolbar";
@@ -19,6 +21,8 @@ const DONE_STEP = 25;
 interface ListProps { communityId: string; communityName: string; viewer: ViewerKind; company: string; onLeave?: () => void }
 
 export function List({ communityId, communityName, viewer, company, onLeave }: ListProps) {
+  const [changing,change]=useState(false), [saved,toast]=useState(false);
+  useEffect(()=>{if(saved){const timer=setTimeout(()=>toast(false),3500);return ()=>clearTimeout(timer)}},[saved]);
   const search = useSearch();
   const [location, navigate] = useLocation();
   const needsMe = offersNeedsMe(viewer);
@@ -150,7 +154,8 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
     <>
       {item && <ItemPanel id={item} rows={ordered} filter={chip} />}
       {band}
-      {viewer==="am" && first?.viewer.crewFeatures===false && new URLSearchParams(search).get('crew')==='request'&&<RequestCrew requested={!!first.viewer.crewFeaturesRequestedAt}/>}
+      {saved&&<div className="ib-toast" role="status">Limit saved</div>}
+      {changing&&first&&<LimitWindow community={first.community} staff={viewer==='staff'} close={()=>change(false)} done={()=>{change(false);toast(true)}}/>}
       <div className="sh-tabrow">
         <div className="usr-tabs" role="tablist" aria-label="SyncHub sections">
           <button type="button" role="tab" id="sh-tab-work-orders" aria-selected="true" aria-controls="sh-panel" className="usr-tab is-active" data-testid="tab-work-orders">
@@ -158,11 +163,13 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
             <span className={"usr-tab-pill" + (need > 0 ? " hot" : "")} data-testid="pill-work-orders">{counts ? (need > 0 ? `${need} for you` : `${counts.open} open`) : "–"}</span>
           </button>
         </div>
+        {viewer!=="crew"&&first?.community.approvalLimitCents!=null&&<span className="hf-limit" data-testid="approval-limit">Approval limit <b>{dollars(first.community.approvalLimitCents)}</b> {['pm','staff'].includes(viewer)&&<button className="linkbtn" data-testid="limit-change" onClick={()=>change(true)}>Change</button>}</span>}
         {viewer !== "crew" && <Link href="/schedule" className="sh-schedlink" data-testid="link-contract-schedule"><Icon name="calendar" size={15} /> Contract schedule ›</Link>}
       </div>
       <div id="sh-panel" role="tabpanel" aria-labelledby="sh-tab-work-orders" className="sh">
         <Toolbar query={query} filter={chip} counts={counts} needsMe={needsMe} text={text} onText={setText} onChange={patch} onClear={clearAll} />
         {body}
+        {viewer==="am" && first?.viewer.crewFeatures===false && !list.isError && !list.isPlaceholderData && <RequestCrew requested={first.viewer.crewFeaturesRequestedAt} force={new URLSearchParams(search).get('crew')==='request'}/>}
         {viewer === "crew" && (
           <div className="ro-note" data-testid="text-crew-note">
             <Icon name="eye" size={18} /> You see the jobs you're on. Prices aren't shown. Open a job to read {company}'s instructions and mark it done.
@@ -200,29 +207,80 @@ function useSearchText(q: string, write: (q: string) => void) {
   return [text, setText] as const;
 }
 
-function RequestCrew({ requested }: { requested: boolean }) {
-  const cache = useQueryClient();
+function RequestCrew({ requested, force }: { requested: string | null; force: boolean }) {
+  const cache = useQueryClient(),
+    ref = useRef<HTMLDivElement>(null);
+  const key = "synchub:hide-crew:" + useMe().data!.user.id;
+  const [hidden, hide] = useState(() => {
+    try {
+      return localStorage.getItem(key) === "1";
+    } catch {
+      return false;
+    }
+  });
   const request = useMutation({
     mutationFn: requestCrew,
-    onSuccess: () => cache.invalidateQueries({ queryKey: ["synchub", "list"] }),
+    onSuccess: () => {
+      void cache.invalidateQueries({ queryKey: ["synchub", "list"] });
+    },
   });
+  useEffect(() => {
+    if (force) ref.current?.scrollIntoView({ block: "center" });
+  }, [force]);
+  const date = requested || request.data?.requestedAt;
+  if (hidden && !force) return null;
   return (
-    <div className="vrt-state-card" data-testid="crew-request">
-      <b>Add crew features</b>
-      <p>Assign work orders and send instructions to your crew.</p>
-      {requested || request.isSuccess ? (
-        "Request sent to VRTSync staff"
+    <div className="hf-crew" ref={ref} data-testid="crew-request">
+      <span>
+        <Icon name="users" size={20} />
+      </span>
+      {date || request.isSuccess ? (
+        <div>
+          <b>
+            Crew features requested{" "}
+            {new Date(date || Date.now()).toLocaleDateString("en-US", { month: "short", day: "numeric" })}.
+          </b>{" "}
+          VRTSync will be in touch. You'll get an alert when they're on.
+        </div>
       ) : (
-        <button
-          className="btn btn-primary"
-          data-testid="request-crew"
-          disabled={request.isPending}
-          onClick={() => request.mutate()}
-        >
-          Request crew features
-        </button>
+        <>
+          <div>
+            <b>Want your crews to use VRTSync?</b>Put a crew on a job, give them instructions, and let them mark it
+            done from their phone. This is an optional add-on; VRTSync will contact you about it.
+            {request.isError && <p role="alert">{request.error.message}</p>}
+          </div>
+          <aside>
+            <button
+              className="btn btn-secondary"
+              data-testid="crew-not-now"
+              disabled={request.isPending}
+              onClick={() => {
+                try {
+                  localStorage.setItem(key, "1");
+                } catch {
+                  /* browser storage unavailable */
+                }
+                hide(true);
+                if (force) {
+                  const p = new URLSearchParams(location.search);
+                  p.delete("crew");
+                  history.replaceState(history.state, "", location.pathname + "?" + p);
+                }
+              }}
+            >
+              Not now
+            </button>
+            <button
+              className="btn btn-primary"
+              data-testid="request-crew"
+              disabled={request.isPending}
+              onClick={() => request.mutate()}
+            >
+              Request crew features
+            </button>
+          </aside>
+        </>
       )}
-      {request.isError && <p role="alert">{request.error.message}</p>}
     </div>
   );
 }

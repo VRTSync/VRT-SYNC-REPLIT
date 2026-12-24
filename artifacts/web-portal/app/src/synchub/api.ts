@@ -211,7 +211,7 @@ export const pendingOverrides = ({ signal }: { signal: AbortSignal }) =>
   api<{ overrides: PendingOverride[] }>("/api/synchub/overrides/pending", { signal });
 export const answerOverride = (id: string, body: unknown) =>
   api("/api/synchub/overrides/" + encodeURIComponent(id) + "/answer", { method: "POST", body });
-export const requestCrew = () => api("/api/synchub/crew-features/request", { method: "POST", body: {} });
+export const requestCrew = () => api<{requestedAt:string}>("/api/synchub/crew-features/request", { method: "POST", body: {} });
 type Person = { id: string; displayName: string; role: string; isActive: boolean; hoaCommunityId: string | null };
 export const getCrew = (id: string) =>
   api<Pick<Person, "id" | "displayName">[]>("/api/communities/" + encodeURIComponent(id) + "/crew");

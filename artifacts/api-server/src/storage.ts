@@ -844,6 +844,9 @@ export async function getAdminUsersOverview() {
       name: companies.name,
       kind: companies.kind,
       isActive: companies.isActive,
+      crewFeatures: companies.crewFeatures,
+      crewFeaturesRequestedAt: companies.crewFeaturesRequestedAt,
+      crewFeaturesRequestedByName: sql<string | null>`(select display_name from users requester where requester.id = companies.crew_features_requested_by)`,
     }).from(companies).orderBy(asc(companies.name)),
     db.select({
       id: organizations.id,

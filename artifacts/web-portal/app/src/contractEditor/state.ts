@@ -19,7 +19,7 @@ export interface DraftService {
   includedText: string; cadenceText: string; photoRequired: boolean; windows: DraftWindow[];
 }
 export interface DraftRate { key: string; label: string; amount: string; unit: string; note: string }
-export interface DraftContract { title: string; startDate: string; endDate: string; companyId: string; pdfObjectKey: string | null }
+export interface DraftContract { extraContractorReason: string; title: string; startDate: string; endDate: string; companyId: string; pdfObjectKey: string | null }
 export interface Draft { contract: DraftContract; services: DraftService[]; rates: DraftRate[]; copied?: boolean }
 export interface Problem { serviceKey?: string; text: string }
 
@@ -64,7 +64,7 @@ export function copyYears(sourceStart: string, targetStart: string): number {
 /** Copy services (no ids, no completions, windows shifted) and rates from another contract. */
 export function copyFrom(src: ScheduleContract, targetStart: string) {
   const years = targetStart ? copyYears(src.startDate, targetStart) : 0;
-  const copied = fromSchedule({ title: "", startDate: "", endDate: "", companyId: "", pdfObjectKey: null }, src);
+  const copied = fromSchedule({ extraContractorReason: "", title: "", startDate: "", endDate: "", companyId: "", pdfObjectKey: null }, src);
   const services = copied.services.map((s) => ({
     ...s, id: undefined,
     windows: s.windows.map((w) => ({ key: newKey(), startDate: shiftYears(w.startDate, years), endDate: shiftYears(w.endDate, years), completion: null })),
@@ -173,9 +173,11 @@ export function rateError(r: DraftRate): string {
   return "";
 }
 
-export function validate(d: Draft): Problem[] {
+export function validate(d: Draft, shared: string[] = []): Problem[] {
   const p: Problem[] = [];
   const c = d.contract;
+  if (shared.length && (c.extraContractorReason || "").trim().length < 10)
+    p.push({ text: `Say why a second ${shared.join(", ")} contractor is needed.` });
   if (!c.title.trim()) p.push({ text: "Contract needs a title." });
   if (!c.startDate || !c.endDate) p.push({ text: "Contract needs start and end dates." });
   else if (!isCalendarDate(c.startDate) || !isCalendarDate(c.endDate)) p.push({ text: "Enter valid contract dates." });
@@ -218,6 +220,7 @@ export function toPayload(d: Draft) {
       startDate: d.contract.startDate,
       endDate: d.contract.endDate,
       contractorCompanyId: d.contract.companyId,
+      extraContractorReason: orNull(d.contract.extraContractorReason || ""),
       pdfObjectKey: d.contract.pdfObjectKey || null,
     },
     services: d.services.map((s, i) => ({

@@ -26,6 +26,9 @@ export interface OverviewUser {
 }
 
 export interface OverviewCompany {
+  crewFeatures: boolean;
+  crewFeaturesRequestedAt: string|null;
+  crewFeaturesRequestedByName: string|null;
   id: string;
   name: string;
   kind: "contractor" | "management_company";

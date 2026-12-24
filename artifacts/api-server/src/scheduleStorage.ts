@@ -124,6 +124,15 @@ export async function getContractSchedule(contractId: string, actor: Actor) {
   })) };
 }
 
+export async function previewSharedCategories(id: string, draft: {
+  companyId: string; startDate: string; endDate: string; categories: ScheduleCategory[];
+}) {
+  const [contract] = await db.select().from(contracts).where(eq(contracts.id, id));
+  if (!contract) return missing("Contract");
+  return sharedCategories(db, { ...contract, contractorCompanyId: draft.companyId,
+    startDate: draft.startDate, endDate: draft.endDate }, draft.categories);
+}
+
 /** Categories another company's active contract also holds here on any of the same days. */
 async function sharedCategories(database: Pick<typeof db, "selectDistinct">, contract: Contract, categories: ScheduleCategory[]) {
   if (!contract.contractorCompanyId || !categories.length) return [];

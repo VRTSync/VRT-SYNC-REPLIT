@@ -1,3 +1,4 @@
+import SyncHubReports from "./pages/SyncHubReports";
 import { FullItem } from "./synchub/item/ItemView";
 import { Route, Switch } from "wouter";
 import Shell from "./shell/Shell";
@@ -15,6 +16,7 @@ function App() {
         <Route path="/" component={Dashboard} />
         <Route path="/schedule" component={SchedulePage} />
         <Route path="/schedule/contract/:contractId/edit" component={ContractEditorPage} />
+        <Route path="/synchub/reports" component={SyncHubReports} />
         <Route path="/synchub/items/:id">{({id}) => <FullItem key={id} id={id} />}</Route>
         <Route path="/synchub" component={SyncHubPage} />
         <Route path="/users" component={UsersPage} />

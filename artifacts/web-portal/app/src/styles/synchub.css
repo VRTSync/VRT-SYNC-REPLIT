@@ -422,3 +422,44 @@
 .vrt-synchub .cv-picker small{color:var(--gray-500)}
 @media(max-width:1050px){.vrt-synchub .cv-tools small{display:none}.vrt-synchub .cv-tabs{gap:12px}.vrt-synchub .cv-msg{gap:6px}}
 @media print{.vrt-synchub .cv{display:none!important}}
+
+/* Part I — settings and staff reports */
+.vrt-app .hf-limit{align-self:center;margin-left:auto;font-size:13px;color:var(--gray-600)}
+.vrt-app .hf-limit b,.vrt-app :is(.hf-switch,.hf-crew,.hf-table) b{color:var(--navy)}
+.vrt-app .hf-limit button{margin-left:5px;background:none;border:0;font-weight:700;color:var(--teal-dark);cursor:pointer}
+.vrt-app :is(.hf-filters select,.hf-filters input,.hf-overlap textarea,.aw .hf-money input,.aw textarea[data-testid=limit-reason]){background:white;border:1px solid var(--gray-200);padding:9px 12px;border-radius:9px;font:inherit;max-width:100%;color:var(--navy)}
+.vrt-app .hf-money{display:flex;align-items:center;gap:8px;font-size:16px;margin-top:7px}
+.vrt-app .hf-note{background:var(--gray-50);padding:12px 14px;border-radius:10px;font-size:13.5px;line-height:1.55;margin:12px 0}
+.vrt-app .hf-overlap textarea{display:block;width:100%;min-height:72px;margin:8px 0;resize:vertical}
+.vrt-app .hf-overlap small{font-size:13px}
+.vrt-app .hf-pill{display:inline-flex;align-items:center;font-weight:700;font-size:12px;border-radius:30px;padding:4px 9px;background:#eef1f5;color:#495567}
+.vrt-app :is(.hf-note,.hf-pill).amber{background:#fff6df;color:#864c0b}
+.vrt-app .hf-pill.green{background:#def8eb;color:#10714e}
+.vrt-app :is(.hf-note,.hf-pill).red{background:#fff0f1;color:#af2633}
+.vrt-app .btn.hf-danger{color:white;background:#bc2937}
+.vrt-app :is(.hf-crew,.hf-switch){display:flex;align-items:center;gap:14px;line-height:1.5;font-size:13.5px;color:var(--gray-600)}
+.vrt-app :is(.hf-crew,.hf-switch) b{display:block;font-size:14.5px;margin-bottom:2px}
+.vrt-app .hf-crew{background:white;border:1px solid var(--gray-200);border-radius:14px;padding:18px;margin:16px 0;flex-wrap:wrap}
+.vrt-app .hf-crew>span{background:#d5f5ef;color:var(--teal-dark);padding:10px;border-radius:11px;display:flex}
+.vrt-app .hf-crew>div{flex:1 1 290px}
+.vrt-app .hf-crew aside{display:flex;gap:8px;flex-wrap:wrap}
+.vrt-app .hf-switch button{border:none;background:#a4afbc;border-radius:25px;padding:3px;flex:0 0 46px;cursor:pointer;margin-left:auto}
+.vrt-app .hf-switch button:before{content:'';display:block;width:20px;height:20px;border-radius:50%;background:white}
+.vrt-app .hf-switch button[aria-checked=true]{background:var(--teal-dark)}
+.vrt-app .hf-switch button[aria-checked=true]:before{transform:translateX(20px)}
+.vrt-app .hf-switch button:disabled{opacity:.55;cursor:not-allowed}
+.vrt-app .hf-reports{min-width:0;max-width:100%}
+.vrt-app :is(.hf-filters,.hf-chips){display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:16px 0;font-size:13.5px}
+.vrt-app .hf-filters button{margin-left:auto}
+.vrt-app .hf-chips .usr-chip{display:inline-flex;gap:7px;align-items:center;border-radius:24px;padding:7px 12px;font-size:13px;font-weight:600;border:1px solid var(--gray-200);background:white;color:var(--gray-700);cursor:pointer;white-space:normal;text-align:left}
+.vrt-app .hf-chips .usr-chip.is-active{background:var(--navy);color:white;border-color:var(--navy)}
+.vrt-app .hf-chips span{opacity:.75;font-weight:800}
+.vrt-app .hf-table{overflow-x:auto;background:white;border:1px solid var(--gray-200);border-radius:14px}
+.vrt-app .hf-table table{width:100%;border-collapse:collapse;min-width:880px;font-size:13.5px;line-height:1.45;text-align:left;color:var(--gray-700)}
+.vrt-app .hf-table :is(td,th){padding:14px;max-width:270px;overflow-wrap:anywhere}
+.vrt-app .hf-table th{background:var(--gray-50);font-size:11px;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.vrt-app .hf-table td{border-top:1px solid var(--gray-200)}
+.vrt-app .hf-table small{display:block;color:var(--gray-500);font-size:12px;margin-top:3px}
+.vrt-app .hf-table tbody tr{cursor:pointer}
+.vrt-app .hf-table tbody tr:is(:hover,:focus){background:#effaf9}
+@media(max-width:900px){.vrt-synchub .sh-tabrow{flex-wrap:wrap;gap:6px}.vrt-app .hf-limit{margin:0 auto 10px 0}.vrt-app .hf-reports .usr-tabs{flex-wrap:wrap}}

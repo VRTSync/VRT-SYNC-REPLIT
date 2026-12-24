@@ -116,10 +116,25 @@ export async function onCrewFeaturesRequested(
     );
 }
 /** The bell is the only record of a limit change, so it is saved with the change. */
+export async function onCrewFeaturesChanged(tx: Executor & Pick<typeof db, "selectDistinctOn">, company: { id: string; name: string }, enabled: boolean) {
+  const managers = await tx.selectDistinctOn([users.id], {
+    recipientUserId: users.id, communityId: communityMembers.communityId,
+  }).from(users).innerJoin(communityMembers, eq(users.id, communityMembers.userId))
+    .where(and(eq(users.companyId, company.id), eq(users.isActive, true), eq(users.role, "contractor_manager")))
+    .orderBy(users.id, communityMembers.joinedAt, communityMembers.id);
+  const state = enabled ? "on" : "off";
+  for (const manager of managers) await storage.createNotification({
+    ...manager, type: "synchub.crew_features", title: `Crew features are ${state}`,
+    body: `VRTSync turned crew features ${state} for ${company.name}.${enabled ? "" : " Crews were taken off its open jobs."}`,
+  }, tx);
+}
+
 export async function onLimitChanged(
   tx: Executor,
   community: { id: string; name: string; approvalLimitCents: number },
   changedByStaff: boolean,
+  previous: number,
+  reason?: string,
 ) {
   const people = await tx
     .select({ id: users.id })
@@ -146,7 +161,7 @@ export async function onLimitChanged(
         recipientUserId,
         type: "synchub.limit_changed",
         title: "Approval limit changed",
-        body: `The approval limit for ${community.name} is now ${money(community.approvalLimitCents)}`,
+        body: `The approval limit for ${community.name} went from ${money(previous)} to ${money(community.approvalLimitCents)}${reason ? `: “${reason}”` : ""}`,
       },
       tx,
     );

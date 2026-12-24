@@ -6,6 +6,7 @@ import { useCommunity } from "../community";
 import { useMe } from "../session";
 import { scheduleKey, type ScheduleResponse } from "../schedule/api";
 import { addDays, fmt } from "../schedule/model";
+import {OverlapReason, useOverlap, type ScheduleExtras} from "../contractEditor/OverlapReason";
 import ServiceCard from "../contractEditor/ServiceCard";
 import RatesTable from "../contractEditor/RatesTable";
 import CheckPanel from "../contractEditor/CheckPanel";
@@ -135,6 +136,7 @@ function Editor({ contractId }: { contractId: string }) {
       startDate: d10(d.startDate || sc.startDate),
       endDate: d10(d.endDate || sc.endDate),
       companyId: d.contractorCompanyId ?? sc.company?.id ?? "",
+      extraContractorReason: (sc as ScheduleExtras).extraContractorReason ?? "",
       pdfObjectKey: d.pdfObjectKey ?? null,
     };
     const loaded = fromSchedule(contract, sc);
@@ -157,7 +159,8 @@ function Editor({ contractId }: { contractId: string }) {
       .finally(() => setCopyLoading(false));
   }, [detailsQ.data, schedQ.data, contractId, copySource, notify]);
 
-  const problems = useMemo(() => (draft ? validate(draft) : []), [draft]);
+  const overlap = useOverlap(contractId, draft, schedQ.data as ScheduleExtras | undefined);
+  const problems = useMemo(() => (draft ? validate(draft, overlap.categories) : []), [draft, overlap.categories]);
   const dirty = useMemo(() => !!draft && !!base && snapshot(draft) !== snapshot(base), [draft, base]);
 
   /* ---------- leave protection ---------- */
@@ -287,6 +290,7 @@ function Editor({ contractId }: { contractId: string }) {
       if (!details.data || !schedule.data) throw new Error("Could not reload the contract.");
       const d = details.data;
       const next = fromSchedule({ title: d.contractType, startDate: d10(d.startDate), endDate: d10(d.endDate),
+        extraContractorReason: (schedule.data as ScheduleExtras).extraContractorReason ?? "",
         companyId: d.contractorCompanyId ?? "", pdfObjectKey: d.pdfObjectKey }, schedule.data);
       setBase(next);
       dispatch({ type: "reset", draft: next });
@@ -300,7 +304,7 @@ function Editor({ contractId }: { contractId: string }) {
     }
   };
   const save = async () => {
-    if (!draft || problems.length || !dirty || saving) return;
+    if (!draft || overlap.checking || problems.length || !dirty || saving) return;
     setSaving(true);
     setSaveError(null);
     try {
@@ -311,6 +315,7 @@ function Editor({ contractId }: { contractId: string }) {
         startDate: sc?.startDate ?? draft.contract.startDate,
         endDate: sc?.endDate ?? draft.contract.endDate,
         companyId: sc?.company?.id ?? draft.contract.companyId,
+        extraContractorReason: draft.contract.extraContractorReason.trim(),
         pdfObjectKey: draft.contract.pdfObjectKey,
       }, sc ?? null);
       setBase(next);
@@ -414,6 +419,8 @@ function Editor({ contractId }: { contractId: string }) {
           {pdfError && <span className="ce-h ce-h--err" role="alert" data-testid="text-pdf-error">{pdfError}</span>}
         </div>
       </div>
+      {overlap.rows.length > 0 && <OverlapReason {...overlap} value={c.extraContractorReason}
+        change={extraContractorReason=>dispatch({ type:"contract", patch:{extraContractorReason} })} />}
       {datesOk && (
         <div className="ce-hint" data-testid="text-contract-hint">
           Every window must end between {fmt(c.startDate, true)} and {fmt(c.endDate, true)}. A window may start up to {EARLY_DAYS} days earlier (earliest {fmt(addDays(c.startDate, -EARLY_DAYS), true)}), for work like a fall winterization that begins before the contract year.
@@ -483,7 +490,7 @@ function Editor({ contractId }: { contractId: string }) {
               {dirty
                 ? <button type="button" className="btn btn-secondary" onClick={() => { if (base) dispatch({ type: "reset", draft: base }); setSaveError(null); }} disabled={saving} data-testid="button-discard">Discard</button>
                 : <button type="button" className="btn btn-secondary" onClick={() => go("/schedule")} data-testid="button-back-schedule">Back to Schedule</button>}
-              <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={saving || copyLoading || pdfBusy || problems.length > 0 || !dirty} data-testid="button-save">{saveLabel}</button>
+              <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={saving || copyLoading || pdfBusy || overlap.checking || problems.length > 0 || !dirty} data-testid="button-save">{saveLabel}</button>
             </div>
           </div>
         </div>

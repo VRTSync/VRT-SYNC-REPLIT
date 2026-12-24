@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from "express";
-import { ZodError } from "zod/v4";
-import { scheduleDateSchema, replaceContractScheduleSchema, completeContractServiceSchema, contractCompletionPhotoSchema } from "@workspace/db";
+import { z, ZodError } from "zod/v4";
+import { serviceCategoryEnum, scheduleDateSchema, replaceContractScheduleSchema, completeContractServiceSchema, contractCompletionPhotoSchema } from "@workspace/db";
 import { requireAuth } from "../auth";
 import * as policy from "../policy";
 import * as storage from "../storage";
@@ -31,6 +31,15 @@ export function registerScheduleRoutes(app: Express): void {
   app.get("/api/communities/:communityId/schedule", requireAuth, scheduleRoute(async (req, res) => {
     const on = scheduleDateSchema.parse(req.query.on ?? todayInDenver());
     res.json(await storage.getCommunitySchedule(req.params.communityId as string, on, policy.actorFrom(req)));
+  }));
+  app.get("/api/contracts/:id/shared-categories", requireAuth, scheduleRoute(async (req, res) => {
+    policy.assertCan(policy.canEditContractSchedule(policy.actorFrom(req)), "Access denied");
+    const query = z.object({
+      companyId: z.string().trim().min(1), startDate: scheduleDateSchema, endDate: scheduleDateSchema,
+      categories: z.string().default("").transform(value => value ? value.split(",") : [])
+        .pipe(z.array(z.enum(serviceCategoryEnum.enumValues))),
+    }).refine(q => q.endDate > q.startDate).parse(req.query);
+    res.json(await storage.previewSharedCategories(req.params.id as string, query));
   }));
   app.get("/api/contracts/:id/schedule", requireAuth, scheduleRoute(async (req, res) => {
     res.json(await storage.getContractSchedule(req.params.id as string, policy.actorFrom(req)));

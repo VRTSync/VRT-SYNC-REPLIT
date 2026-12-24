@@ -1334,7 +1334,7 @@ test.describe("L2d", () => {
     await t("add-crew-features").click();
     await expect(t("crew-request")).toBeVisible();
     await t("request-crew").click();
-    await expect(t("crew-request")).toContainText("Request sent");
+    await expect(t("crew-request")).toContainText("Crew features requested");
   });
   test("assign crew and remove date", async ({ page }) => {
     const { t, s, open, send } = await windowFixture(page, "assign_crew", "contractor_manager");
@@ -1978,4 +1978,288 @@ test("L2e no crew toggle when off, ten photo cap and reply cleared on lane chang
   await expect(t("message-sent0")).toBeVisible();
   expect(state.posts[0].photos).toHaveLength(10);
   expect(state.posts[0].replyToMessageId).toBeUndefined();
+});
+test.describe("L2f", () => {
+  for (const role of ["property_manager", "hoa_admin", "contractor", "contractor_manager"] as Role[])
+    test("limit and request card for " + role, async ({ page }) => {
+      const t = (id: string) => page.getByTestId(id);
+      let cents = 50000,
+        requestedAt: string | null = null;
+      await start(page, { role });
+      await page.route("**/api/synchub/communities/villas/items*", (r) => {
+        const data = answer(
+          {
+            role,
+            items: [
+              item(1048, {
+                title: "Tree removal",
+                status: { key: "price_sent", label: "Price sent", detail: "$1,260", tone: "amber" },
+                ...(cents >= 126000 ? you : { waitingOn: { label: "HOA Admin", tone: "grey" } }),
+              }),
+            ],
+          },
+          new URL(r.request().url()).searchParams,
+        );
+        return r.fulfill({
+          json: {
+            ...data,
+            community: { ...data.community, approvalLimitCents: cents },
+            viewer: { crewFeatures: role !== "contractor_manager", crewFeaturesRequestedAt: requestedAt },
+          },
+        });
+      });
+      await page.route("**/api/synchub/communities/villas/approval-limit", (r) => {
+        const b = r.request().postDataJSON();
+        expect(b).toEqual({ cents: 250000, reason: "Board approved" });
+        cents = b.cents;
+        return r.fulfill({ json: { approvalLimitCents: cents } });
+      });
+      await page.route("**/api/synchub/crew-features/request", (r) => {
+        requestedAt = ago(0);
+        return r.fulfill({ json: { requestedAt } });
+      });
+      await go(page, "?filter=open");
+      await expect(row(page, 1048)).toBeVisible();
+      if (role === "contractor") {
+        await expect(t("approval-limit")).toHaveCount(0);
+        return;
+      }
+      await expect(t("approval-limit")).toContainText("$500");
+      if (role !== "property_manager") await expect(t("limit-change")).toHaveCount(0);
+      if (role === "property_manager") {
+        await expect(row(page, 1048)).toContainText("HOA Admin");
+        await t("limit-change").click();
+        await t("limit-amount").fill("0");
+        await expect(t("action-window")).toContainText("every price");
+        await t("limit-amount").fill("2,500");
+        await t("aw-submit").click();
+        await expect(t("aw-error")).toContainText("Say why");
+        await t("limit-reason").fill("Board approved");
+        await shot(page, "limit");
+        await t("aw-submit").click();
+        await expect(row(page, 1048)).toContainText("You");
+        await expect(t("approval-limit")).toContainText("$2,500");
+      }
+      if (role === "contractor_manager") {
+        await shot(page,"request");
+        await t("crew-not-now").click();
+        await page.reload();
+        await expect(row(page, 1048)).toBeVisible();
+        await expect(t("crew-request")).toHaveCount(0);
+        await go(page, "?crew=request");
+        await t("request-crew").click();
+        await expect(t("crew-request")).toContainText("Crew features requested");
+        await expect(t("request-crew")).toHaveCount(0);
+      }
+    });
+  test("staff crew switch, failure and confirmation", async ({ page }) => {
+    await start(page, { role: "admin" });
+    const t = (id: string) => page.getByTestId(id);
+    const hp = {
+      id: "hp",
+      kind: "contractor",
+      name: "High Plains",
+      isActive: true,
+      userCount: 0,
+      activeUserCount: 0,
+      crewFeatures: false,
+      crewFeaturesRequestedAt: ago(1) as string | null,
+      crewFeaturesRequestedByName: "Jordan Lee",
+    };
+    await page.route("**/api/admin/users/overview", (r) =>
+      r.fulfill({
+        json: {
+          companies: [hp, { ...hp, id: "pm", kind: "management_company", name: "Westwind" }],
+          users: [],
+          organizations: [],
+          communities: [],
+        },
+      }),
+    );
+    let fail = true;
+    await page.route("**/api/admin/companies/hp", (r) => {
+      if (fail) {
+        fail = false;
+        return r.fulfill({ status: 400, json: { error: "Unable to save" } });
+      }
+      hp.crewFeatures = r.request().postDataJSON().crewFeatures;
+      hp.crewFeaturesRequestedAt = null;
+      return r.fulfill({ json: hp });
+    });
+    await page.goto("/app/users?tab=companies");
+    await t("tab-companies").click();
+    await expect(t("crew-tag-hp")).toHaveText("Crew features requested");
+    await t("card-company-hp").click();
+    await expect(t("crew-section")).toContainText("Jordan Lee");
+    await t("crew-switch").click();
+    await expect(t("crew-section")).toContainText("Unable to save");
+    await expect(t("crew-switch")).toHaveAttribute("aria-checked", "false");
+    await t("crew-switch").click();
+    await expect(t("crew-switch")).toHaveAttribute("aria-checked", "true");
+    await t("crew-switch").click();
+    await expect(t("crew-off")).toBeVisible();
+    expect(hp.crewFeatures).toBe(true);
+    await shot(page, "switch");
+    await t("crew-keep").click();
+    await t("crew-switch").click();
+    await t("crew-off").click();
+    await expect(t("crew-switch")).toHaveAttribute("aria-checked", "false");
+    await t("button-close-company-panel").click();
+    await t("card-company-pm").click();
+    await expect(t("company-panel-details")).toBeVisible();
+    await expect(t("crew-section")).toHaveCount(0);
+  });
+  test("contract overlap responds to unsaved values and survives reload", async ({ page }) => {
+    await start(page, { role: "admin" });
+    const t = (id: string) => page.getByTestId(id);
+    const companies = ["hp", "new"].map((id, i) => ({
+      id,
+      name: i ? "Summit" : "High Plains",
+      kind: "contractor",
+      isActive: true,
+    }));
+    const d = {
+      id: "c",
+      communityId: "villas",
+      contractType: "Winter services",
+      contractorCompanyId: "hp",
+      startDate: "2026-01-01",
+      endDate: "2026-12-31",
+      isActive: true,
+      extraContractorReason: null,
+    };
+    const shared = [{ otherCompany: "High Plains", category: "snow" }];
+    await page.route("**/api/admin/companies?*", (r) => r.fulfill({ json: companies }));
+    await page.route("**/api/contracts/c", (r) => r.fulfill({ json: d }));
+    await page.route("**/api/contracts/c/shared-categories?*", (r) => {
+      const p = new URL(r.request().url()).searchParams;
+      return r.fulfill({
+        json:
+          p.get("companyId") === "new" && p.get("categories") === "snow" && p.get("endDate") === "2026-12-31"
+            ? shared
+            : [],
+      });
+    });
+    await page.route("**/api/contracts/c/schedule", (r) => {
+      if (r.request().method() === "PUT") Object.assign(d, r.request().postDataJSON().contract);
+      return r.fulfill({
+        json: {
+          contracts: [
+            {
+              ...d,
+              title: d.contractType,
+              sharedCategories: d.contractorCompanyId === "new" ? shared : [],
+              company: companies.find((c) => c.id === d.contractorCompanyId),
+              rates: [],
+              services: [{ name: "Snow clearing", id: "s", category: "snow", kind: "as_needed", windows: [] }],
+            },
+          ],
+        },
+      });
+    });
+    await page.goto("/app/schedule/contract/c/edit");
+    await t("select-contract-company").selectOption("new");
+    await expect(t("shared-categories")).toContainText("High Plains");
+    await expect(t("button-save")).toBeDisabled();
+    await t("extra-contractor-reason").fill("Separate north lot");
+    await shot(page, "contract");
+    await t("button-save").click();
+    await expect.poll(() => d.extraContractorReason).toBe("Separate north lot");
+    await page.reload();
+    await expect(t("extra-contractor-reason")).toHaveValue("Separate north lot");
+    await t("input-contract-end").fill("2026-02-01");
+    await expect(t("shared-categories")).toHaveCount(0);
+    await t("input-contract-end").fill("2026-12-31");
+    await expect(t("extra-contractor-reason")).toHaveValue("Separate north lot");
+  });
+  test("reports staff only", async ({ page }) => {
+    await start(page, { role: "property_manager" });
+    await go(page, "/reports");
+    await expect(page.getByTestId("reports-forbidden")).toContainText("This page is for VRTSync staff");
+    await expect(page.getByTestId("link-nav-synchub-reports")).toHaveCount(0);
+  });
+  test("reports dates, counts, property, CSV, empty and drilldown", async ({ page }) => {
+    const t = (id: string) => page.getByTestId(id);
+    await start(page, { role: "admin" });
+    let csv = "";
+    await page.route("**/api/synchub/reports/**", (r) => {
+      const url = new URL(r.request().url()),
+        p = url.searchParams;
+      const base = { itemId: "a", number: 1201, title: "Remove fallen tree", community: "Villas at The Boulders" },
+        person = { name: "Morgan Hall", role: "Property Manager" };
+      if (p.has("format")) {
+        csv = url.search;
+        return r.fulfill({
+          headers: { "Content-Disposition": "attachment; filename=report.csv" },
+          contentType: "text/csv",
+          body: "Title",
+        });
+      }
+      return r.fulfill({
+        json: url.pathname.endsWith("overrides")
+          ? {
+              countsByState: { disputed: 1, pending: 0 },
+              rows: [
+                {
+                  ...base,
+                  overrideId: "o",
+                  reason: "Recorded after call",
+                  action: "Approved",
+                  amountCents: 126000,
+                  authorizedBy: person,
+                  authorizedVia: "Phone",
+                  recordedAt: ago(2),
+                  staffName: "VRTSync Support",
+                  state: "Disputed",
+                  stateCode: "disputed",
+                  answerNote: "Not authorized",
+                  answeredAt: ago(1),
+                },
+              ],
+            }
+          : {
+              countsByReason: { urgent: 1, other: 0 },
+              rows:
+                p.get("reason") === "other"
+                  ? []
+                  : [{ ...base, reason: "Urgent", outsideCompany: "Fir Co", markedBy: person, markedAt: ago(1) }],
+            },
+      });
+    });
+    await go(page, "/reports");
+    await expect(t("link-nav-synchub-reports")).toHaveAttribute("aria-current", "page");
+    await expect(t("link-nav-synchub")).not.toHaveAttribute("aria-current", "page");
+    await expect(t("tab-overrides")).toContainText("1 disputed");
+    await t("report-range").selectOption("custom");
+    await t("report-from").fill("2026-11-01");
+    await t("report-to").fill("2026-10-31");
+    await expect(t("page-synchub-reports")).toContainText("The start date is after");
+    await t("report-to").fill("2026-12-31");
+    await t("report-property").selectOption("villas");
+    await t("report-chip-other").click();
+    await expect(t("report-empty")).toContainText("2026-11-01");
+    await expect(t("report-csv")).toBeDisabled();
+    await t("report-chip-urgent").click();
+    const download = page.waitForEvent("download");
+    await t("report-csv").click();
+    await download;
+    expect(csv).toContain("communityId=villas&reason=urgent&format=csv");
+    await t("tab-overrides").click();
+    await t("report-chip-disputed").click();
+    await page.reload();
+    await expect(t("report-row-o")).toContainText("$1,260");
+    await expect(t("report-property")).toHaveCount(0);
+    await shot(page, "reports");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => page.locator("#sidebar").evaluate(el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
+    expect(await t("report-table").evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+    await shot(page, "reports-mobile");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await t("report-row-o").press("Enter");
+    await expect(page).toHaveURL(/items\/a$/);
+    await page.goBack();
+    await t("tab-outside").click();
+    await t("report-row-a").click();
+    await expect(page).toHaveURL(/items\/a$/);
+  });
 });

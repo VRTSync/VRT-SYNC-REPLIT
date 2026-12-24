@@ -191,7 +191,7 @@ export function useCreateCompany() {
 export function usePatchCompany() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; name?: string; isActive?: boolean }) =>
+    mutationFn: ({ id, ...body }: { id: string; name?: string; isActive?: boolean; crewFeatures?: boolean }) =>
       api<OverviewCompany>(`/api/admin/companies/${id}`, { method: "PATCH", body }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: USERS_OVERVIEW_KEY });

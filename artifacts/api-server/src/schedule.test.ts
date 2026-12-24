@@ -386,6 +386,13 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
       "INSERT INTO contract_services(contract_id,name,category,kind) VALUES ($1,'Snow','snow','as_needed') RETURNING id", [other.id],
     )).rows[0].id;
     const saved = await save(payload([service()]));
+    const preview = `/api/contracts/${contract.id}/shared-categories?companyId=draft&startDate=2028-01-01&endDate=2028-02-01&categories=`;
+    assert.deepEqual((await request(preview+"snow,tree")).body,[{category:"snow",otherCompany:otherCompany.name}]);
+    assert.deepEqual((await request(preview+"snow",crew)).status,403);
+    assert.deepEqual((await request(preview)).body,[]);
+    assert.deepEqual((await request(preview.replaceAll("2028","2029")+"snow")).body,[]);
+    assert.equal((await request(preview+"bad")).status,400);
+    assert.equal((await request(preview.replace("02-01","02-31"))).status,400);
     assert.deepEqual([saved.extraContractorReason, saved.sharedCategories], [null, []]);
     const before = (await request(`/api/contracts/${contract.id}`)).body;
     const refused = async (extra: object | null, message = `${otherCompany.name} already holds Snow here. Say why a second contractor is needed.`) => {

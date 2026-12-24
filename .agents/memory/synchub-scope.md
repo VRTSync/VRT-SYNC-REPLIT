@@ -37,3 +37,9 @@ Property Managers can recommend declining an over-limit price, not decline it or
 **Why:** The owner explicitly chose recommendation only over the mockup’s “Decline instead.” HOA Admin retains the final decision.
 
 **How to apply:** Mirror API action permissions in later clients. Use the contractor company for the price sender, the Property Manager for returns, and one crew supervisor without guessing who is currently assigned.
+
+No personal alert settings at launch.
+
+**Why:** The product owner chose shared notification behavior in the Dec 24, 2026 settings brief.
+
+**How to apply:** Keep the launch settings focused on approval limits and company crew features, without introducing individual notification preferences.

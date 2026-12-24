@@ -158,6 +158,7 @@ export default function CompaniesTab({ overview, onOpenCompany, onAddCompany }: 
             const peopleCount = stats.activeUsers.length;
             const visibleAvatars = stats.avatars.slice(0, 6);
             const overflow = stats.avatars.length - visibleAvatars.length;
+            const crew = item.kind === 'contractor' && overview.companies.find(c=>c.id===item.id);
             const isOrg = item.kind === "organization";
 
             return (
@@ -171,6 +172,7 @@ export default function CompaniesTab({ overview, onOpenCompany, onAddCompany }: 
               >
                 <div className="usr-co-card-top">
                   <span className="usr-co-kind">{companyKindLabel(item.kind)}</span>
+                  {crew&&(crew.crewFeatures||crew.crewFeaturesRequestedAt)&&<span className={"hf-pill "+(crew.crewFeatures?"green":"amber")} data-testid={"crew-tag-"+item.id}>{crew.crewFeatures?"Crew features":"Crew features requested"}</span>}
                   {!item.isActive && <Tag tone="light">Inactive</Tag>}
                 </div>
 

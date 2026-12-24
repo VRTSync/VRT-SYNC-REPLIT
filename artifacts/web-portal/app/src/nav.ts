@@ -25,6 +25,7 @@ function admin(): NavGroup[] {
       { label: "Contracts", icon: "file", href: b + "/contracts" },
       { label: "Invoices", icon: "dollar", href: b + "/invoices" },
       { label: "Reports", icon: "bar", href: b + "/reports" },
+      { label: "SyncHub reports", icon: "hub", href: "/synchub/reports", app: true },
     ] },
     { heading: "Setup", items: [
       { label: "Templates", icon: "template", href: b + "/templates" },

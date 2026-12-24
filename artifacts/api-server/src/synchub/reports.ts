@@ -1,4 +1,4 @@
-import { and, between, desc, eq, inArray, sql, type Column } from "drizzle-orm";
+import { and, between, desc, eq, sql, type Column } from "drizzle-orm";
 import { z } from "zod/v4";
 import { communities, companies, hubItems, hubOverrides, users } from "@workspace/db";
 import { alias } from "drizzle-orm/pg-core";
@@ -89,12 +89,11 @@ export async function handledOutside(a: Actor, query: unknown) {
       and(
         eq(hubItems.status, "handled_outside"),
         between(denverDay(hubItems.outsideAt), from, to),
-        q.reason?.length ? inArray(hubItems.outsideReason, q.reason) : undefined,
         q.communityId ? eq(hubItems.communityId, q.communityId) : undefined,
       ),
     )
     .orderBy(desc(hubItems.outsideAt), desc(hubItems.number));
-  const rows = found.map(({ item: i, community, contractor, byName, byRole }) => ({
+  const rows = found.filter(({item}) => !q.reason?.length || (item.outsideReason && q.reason.some(r => r === item.outsideReason))).map(({ item: i, community, contractor, byName, byRole }) => ({
     itemId: i.id,
     number: i.number,
     communityId: i.communityId,
@@ -149,7 +148,7 @@ export async function handledOutside(a: Actor, query: unknown) {
       ]),
     };
   const countsByReason = Object.fromEntries(
-    reasons.map((reason) => [reason, rows.filter((r) => r.reasonCode === reason).length]),
+    reasons.map((reason) => [reason, found.filter((r) => r.item.outsideReason === reason).length]),
   );
   return { fileName, csv: undefined, from, to, countsByReason, rows };
 }
@@ -183,11 +182,12 @@ export async function overrides(a: Actor, query: unknown) {
     .where(
       and(
         between(denverDay(hubOverrides.createdAt), from, to),
-        q.state ? eq(hubOverrides.state, q.state) : undefined,
       ),
     )
     .orderBy(desc(hubOverrides.createdAt), desc(hubOverrides.id));
-  const rows = found.map(({ o, authName, authRole, ...r }) => ({
+  const countsByState = Object.fromEntries(Object.keys(states).map(state =>
+    [state, found.filter(({o}) => o.state === state).length]));
+  const rows = found.filter(({o}) => !q.state || o.state === q.state).map(({ o, authName, authRole, ...r }) => ({
     overrideId: o.id,
     itemId: o.itemId,
     ...r,
@@ -245,5 +245,5 @@ export async function overrides(a: Actor, query: unknown) {
         ]),
       ]),
     };
-  return { fileName, csv: undefined, from, to, rows };
+  return { fileName, csv: undefined, from, to, countsByState, rows };
 }

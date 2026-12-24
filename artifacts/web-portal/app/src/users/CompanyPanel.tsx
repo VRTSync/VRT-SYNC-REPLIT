@@ -1,3 +1,4 @@
+import {CrewSwitch} from "./CrewSwitch";
 import { useMemo, useRef, useState } from "react";
 import { roleLabel } from "@workspace/roles";
 import { initials } from "../session";
@@ -267,6 +268,7 @@ export default function CompanyPanel({
             </Section>
           )}
 
+          {item.kind==='contractor'&&<CrewSwitch key={item.id} company={overview.companies.find(c=>c.id===item.id)!} notify={notify}/>}
           {/* Details block (contractor & management companies only) */}
           {!isOrg && (
             <Section title="Details" icon="briefcase" tone="gray" data-testid="company-panel-details">
