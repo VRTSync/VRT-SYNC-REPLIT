@@ -1118,6 +1118,22 @@ describe("SyncHub property reads and actions", () => {
     }
     return res;
   };
+  it("lists active mention candidates by lane, including support only after posting", async () => {
+    const people = async (who: string, lane: string, status=200) => api(who, item + "/lanes/" + encodeURIComponent(lane) + "/people", status);
+    const ids = (rows: {userId:string}[]) => rows.map(r => r.userId).sort();
+    await people("am", "board", 403);
+    await people("crew", "everyone", 403);
+    assert.deepEqual(ids(await people("hoa", "board")), ["board", "hoa"]);
+    assert.deepEqual(ids(await people("am", hp)), ["am"]);
+    assert.deepEqual(ids(await people("pm", west)), ["pm"]);
+    assert.deepEqual(ids(await people("pm", "everyone")), ["am", "hoa", "pm"]);
+    await send("staff");
+    assert.deepEqual(ids(await people("pm", "everyone")), ["am", "hoa", "pm", "staff"]);
+    assert.deepEqual(ids(await people("staff", "board")), ["board", "hoa"]);
+    assert.equal((await api("pm")).locked, false);
+    await run("UPDATE hub_items SET status='completed',completed_at=now() WHERE id='a'");
+    assert.equal((await api("pm")).locked, true);
+  });
   it("enforces every lane role, including support alias and invalid company lanes", async () => {
     for (const [u, read, write] of [
       ["am", [0, 2], [0, 2]],
@@ -1260,7 +1276,9 @@ describe("SyncHub property reads and actions", () => {
     await download("second", id, 404);
     await download("crew", id);
     await send("am", hp, { body: "" }, 400);
-    await send("am", hp, { photos: Array(7).fill(photo) }, 400);
+    await send("am", hp, { photos: Array(11).fill(photo) }, 400);
+    const ten = await send("am", hp, { photos: Array.from({length:10}, (_,n) => file(`ten-${n}`)) });
+    assert.equal(ten.photos.length, 10);
     const m = await send("am", hp, { body: "", photos: [file("private")] });
     const privateId = m.photos[0].fileId;
     await download("crew", privateId, 403);

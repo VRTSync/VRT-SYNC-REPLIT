@@ -1,3 +1,4 @@
+import { Conversation } from "../conversation/Conversation";
 import {useActiveAction} from "../actions/register";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -101,9 +102,6 @@ export function ItemPanel({ id, rows = [], filter }: { id: string; rows?: HubRow
       </div>
     </div>
   );
-}
-function ConversationSection() {
-  return null;
 }
 function ItemView({
   id,
@@ -257,7 +255,7 @@ function ItemView({
                 : "No instructions from the office yet."}
             </Section>
           )}
-          <ConversationSection />
+          {viewer !== "crew" && !!item.lanes?.length && <Conversation key={item.id} item={item} viewer={viewer} toast={toast} onViewer={onViewer} />}
         </div>
         <div className="ib-side">
           <Details item={item} />

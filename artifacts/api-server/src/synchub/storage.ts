@@ -1,6 +1,6 @@
 import { alias } from "drizzle-orm/pg-core";
 import { containsPrice } from "./priceGuard";
-import { and, eq, desc, asc, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, or, eq, desc, asc, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   hubAnswer,
@@ -527,6 +527,7 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
     communityName: ctx.community.name,
     description: i.description,
     location: { lat: i.latitude, lng: i.longitude, text: i.locationText },
+    locked: flow.isFinished(i),
     requireCompletionPhoto: i.requireCompletionPhoto,
     createdBy: { name: creator.name, roleLabel: creator.roleLabel, side: i.createdSide },
     contractor: companyId ? { companyId, name: names.company(companyId) } : null,
@@ -1573,6 +1574,34 @@ async function pageSteps(tx: Tx, c: Conversation, before?: string) {
     return { order: r.order, value: { kind: "step", at: e.at, text: eventText(e, c.v, names).text } };
   });
 }
+export async function lanePeople(a: Actor, id: string, key: string) {
+  return db.transaction(async (tx) => {
+    const c = await conversationScope(tx, a, id);
+    if (!policy.seesLane(c.v, key)) throw denied();
+    checkLane(c, key);
+    const { lane, laneCompanyId } = laneFields(key);
+    const writers = tx.select({ id: hubMessages.authorUserId }).from(hubMessages).where(and(
+      eq(hubMessages.itemId, id), eq(hubMessages.lane, lane),
+      laneCompanyId ? eq(hubMessages.laneCompanyId, laneCompanyId) : isNull(hubMessages.laneCompanyId),
+      eq(hubMessages.authorAsSupport, true),
+    ));
+    const rows = await tx.select({ u: users, company: companies, member: communityMembers.id })
+      .from(users).leftJoin(companies, eq(companies.id, users.companyId))
+      .leftJoin(communityMembers, and(eq(communityMembers.userId, users.id), eq(communityMembers.communityId, c.item.communityId)))
+      .where(and(eq(users.isActive, true), or(
+        and(eq(users.role, "admin"), inArray(users.id, writers)),
+        and(inArray(users.role, ["property_manager", "contractor_manager"]), isNotNull(communityMembers.id)),
+        and(inArray(users.role, lane === "board" ? ["hoa_admin", "hoa_member"] : ["hoa_admin"]), eq(users.hoaCommunityId, c.item.communityId)),
+      ))).orderBy(users.displayName, users.id);
+    return rows.flatMap(({ u, company, member }) => {
+      const v = policy.hubViewer(u, c.item, {
+        access: policy.hubAccess(u, c.item.communityId, !!member), company: company ?? undefined, companies: c.links,
+      });
+      if (!v || v.former || !policy.seesLane(v, key) || (v.kind === "am" && v.companyId !== c.item.contractorCompanyId)) return [];
+      return [{ userId: u.id, name: u.displayName, tag: authorTag(u.role, company?.name ?? null) }];
+    });
+  }, readonlySnapshot);
+}
 export async function conversation(a: Actor, id: string, query: unknown) {
   const { lane, before } = z
     .object({
@@ -1603,7 +1632,7 @@ const postBody = z
     crewVisible: z.boolean().default(false),
     photos: z
       .array(z.object({ uploadURL: z.string().min(1), idempotencyKey: z.string().min(1).max(64) }))
-      .max(6)
+      .max(10)
       .default([]),
     clientKey: z
       .string()

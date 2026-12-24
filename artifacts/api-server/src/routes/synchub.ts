@@ -200,6 +200,11 @@ export function registerSyncHubRoutes(app: Express) {
   );
 
   app.get(
+    "/api/synchub/items/:id/lanes/:laneKey/people",
+    requireAuth,
+    hubRoute((r, a) => storage.lanePeople(a, String(r.params.id), String(r.params.laneKey))),
+  );
+  app.get(
     "/api/synchub/items/:id/messages",
     requireAuth,
     hubRoute((r, a) => storage.conversation(a, String(r.params.id), r.query)),

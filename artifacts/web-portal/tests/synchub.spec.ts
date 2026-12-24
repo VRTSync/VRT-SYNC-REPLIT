@@ -459,6 +459,8 @@ async function setupOrder(page: Page, role: Role = "property_manager", over: Rec
     const i = items.find((x) => x.id === key) ?? items[0];
     const json = (body: unknown, status = 200) => route.fulfill({ json: body, status });
     if (state.status) return json({ error: "failed" }, state.status);
+    if (action === "messages") return json({messages:[],nextCursor:null});
+    if (action === "lanes") return json([]);
     if (action === "history") {
       state.history++;
       return json({
@@ -520,7 +522,7 @@ async function setupOrder(page: Page, role: Role = "property_manager", over: Rec
             instructions: [{ author: "From High Plains", body: "Check the walkway", at: ago(1), photos: [] }],
           }
         : {
-            lanes: [{ key: "everyone", unread: i.unread }],
+            lanes: [{ key: "everyone",label:"Everyone",canWrite:role!=="hoa_member", unread: i.unread }],
             price: { cents: 48000, limitCents: 50000, overLimit: false },
           }),
       ...over,
@@ -1163,7 +1165,7 @@ async function windowFixture(
       path = new URL(req.url()).pathname.split("/").at(-1)!;
     if (path === "messages")
       return r.fulfill({
-        json: { messages: [{ body: "What's included: old" }, { body: "What's included: pruning" }] },
+        json: { messages: [line("old", "What's included: old"), line("new", "What's included: pruning")] },
       });
     if (req.method() !== "POST" || ["read", "unread", "banner-seen"].includes(path)) return r.fallback();
     const body = req.postDataJSON();
@@ -1593,4 +1595,387 @@ test('L2d pending check runs again after five minutes without blocking the page'
   const initial=s.pending;
   await page.clock.fastForward(300001);
   await expect.poll(()=>s.pending).toBeGreaterThan(initial);
+});
+
+// Part G: conversation lanes, refresh and pending sends.
+function line(id: string, body: string, over: Record<string, any> = {}) {
+  return {
+    kind: "message",
+    id,
+    body,
+    author: { name: "Jordan Lee", tag: "High Plains", initials: "JL", isYou: false },
+    at: ago(1),
+    mentions: [],
+    photos: [],
+    canReply: true,
+    canEdit: false,
+    canDelete: true,
+    ...over,
+  };
+}
+async function conversation(page: Page, role: Role = "property_manager", locked = false) {
+  const board = role === "hoa_member",
+    staff = role === "admin",
+    am = role === "contractor_manager";
+  const all = [
+    { key: "everyone", label: "Everyone", canWrite: !board, unread: 0 },
+    { key: "board", label: "Board only", canWrite: !staff, unread: 0 },
+    { key: "company:west", label: "Westwind only", canWrite: !staff, unread: 0 },
+    { key: "company:hp", label: "High Plains only", canWrite: !staff, unread: 0 },
+  ];
+  const lanes = all.filter((l, n) => staff || n === 0 || n === (role.startsWith("hoa") ? 1 : am ? 3 : 2));
+  const mine = { name: "Morgan Hill", tag: "Westwind", initials: "MH", isYou: true };
+  const order = await setupOrder(page, role, {
+    locked,
+    lanes,
+    actions: [],
+    contractor: { companyId: "hp", name: "High Plains" },
+    ...(locked
+      ? {
+          status: { key: "completed", label: "Completed" },
+          completion: { on: "2026-12-18", at: ago(5), by: "Jordan", photoCount: 1 },
+        }
+      : {}),
+  });
+  const threads: Record<string, any[]> = {
+    everyone: [
+      line("one", "Can we get this cleared before Friday?", { at: ago(2) }),
+      { kind: "step", text: "<b>High Plains</b> acknowledged it", at: ago(1.5) },
+      line("two", "Yes. We will start at the north gate.", {
+        author: mine,
+        canEdit: true,
+        photos: [{ fileId: "p1" }, { fileId: "p2" }],
+      }),
+    ],
+  };
+  const state = {
+    fail: false,
+    expired: false,
+    slow: false,
+    crew: true,
+    reads: [] as string[],
+    posts: [] as any[],
+    older: [] as any[][],
+    gets: 0,
+    order,
+    threads,
+    lanes,
+  };
+  const t = by(page);
+  await page.route("**/api/synchub/communities/villas/items*", (r) =>
+    r.fulfill({
+      json: { ...answer({ role }, new URL(r.request().url()).searchParams), viewer: { crewFeatures: state.crew } },
+    }),
+  );
+  await page.route("**/api/synchub/items/i1052/**", async (r) => {
+    const req = r.request(),
+      url = new URL(req.url()),
+      path = url.pathname.split("/").at(-1),
+      json = (data: unknown, status = 200) => r.fulfill({ json: data, status });
+    if (path === "people")
+      return json([
+        { userId: "sam", name: "Sam Taylor", tag: "Westwind" },
+        { userId: "jo", name: "Jordan Lee", tag: "High Plains" },
+      ]);
+    if (path === "read") {
+      const k = req.postDataJSON().laneKey;
+      state.reads.push(k);
+      lanes.forEach((l) => {
+        if (k === "all" || k === l.key) l.unread = 0;
+      });
+      return json({ ok: true });
+    }
+    if (path !== "messages") return r.fallback();
+    if (req.method() === "GET") {
+      state.gets++;
+      const lane = url.searchParams.get("lane")!,
+        n = Number(url.searchParams.get("before") || 0);
+      return json({
+        messages: n ? state.older[n - 1] : threads[lane] || [],
+        nextCursor: n < state.older.length ? String(n + 1) : null,
+      });
+    }
+    const b = req.postDataJSON();
+    state.posts.push(b);
+    if (state.fail) return r.abort();
+    if (state.slow) await new Promise((resolve) => setTimeout(resolve, 600));
+    const list = (threads[b.lane] ??= []);
+    const prior = list.find((m) => m.clientKey === b.clientKey);
+    if (prior) return json(prior);
+    const replyTo = b.replyToMessageId
+      ? { id: "one", authorName: "Jordan Lee", excerpt: "Can we get this cleared before Friday?" }
+      : null;
+    const m = line("sent" + list.length, b.body, {
+      at: ago(0),
+      clientKey: b.clientKey,
+      crewVisible: b.crewVisible,
+      author: mine,
+      canEdit: true,
+      replyTo,
+      mentions: b.mentions.map((userId: string) => ({ userId, name: "Sam Taylor" })),
+      photos: b.photos.map((_: unknown, n: number) => ({ fileId: "new" + n })),
+    });
+    list.push(m);
+    return json(m, 201);
+  });
+  await page.route("**/api/synchub/messages/*", (r) => {
+    const m = Object.values(threads)
+        .flat()
+        .find((m) => m.id === r.request().url().split("/").at(-1)),
+      b = r.request().postDataJSON();
+    if (state.expired)
+      return r.fulfill({ status: 403, json: { error: "Messages can be edited for 10 minutes after sending." } });
+    Object.assign(
+      m,
+      r.request().method() === "PATCH"
+        ? { edited: true, body: b.body }
+        : {
+            deleted: { at: ago(0), by: "Morgan Hill" },
+            body: null,
+            photos: [],
+            original: { body: m.body, reason: b.reason },
+          },
+    );
+    return r.fulfill({ json: m });
+  });
+  async function open(panel = false) {
+    if (panel) {
+      await go(page);
+      await row(page, 1052).click();
+    } else await page.goto(full);
+    await expect(t("message-list")).toBeVisible();
+    await t("conversation").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  }
+  return { t, state, open };
+}
+test.describe("L2e", () => {
+  for (const role of ["property_manager", "contractor_manager", "hoa_admin", "admin", "hoa_member"] as Role[])
+    test("lane privacy " + role, async ({ page }) => {
+      const { t, state, open } = await conversation(page, role);
+      await open();
+      const lanes = t("conversation").getByRole("tab");
+      await expect(lanes).toHaveCount(state.lanes.length);
+      for (const l of state.lanes) await expect(t("lane-" + l.key)).toContainText(l.label);
+      if (role === "hoa_member") {
+        await expect(t("lane-board")).toHaveAttribute("aria-selected", "true");
+        await t("lane-everyone").click();
+        await expect(t("message-input")).toHaveCount(0);
+        await t("go-board").click();
+      } else {
+        await expect(t("lane-who")).toContainText("Westwind");
+        await expect(t("message-list").locator("[data-entry]")).toHaveText([
+          /cleared/,
+          /acknowledged/,
+          /north gate/,
+        ]);
+        if (role === "admin") await expect(t("conversation")).toContainText("Posting as VRTSync Support.");
+        await t("lane-" + state.lanes[1].key).click();
+      }
+      await expect(t("lane-who")).toHaveClass(/private/);
+      await expect(lanes.nth(1).locator("svg")).toBeVisible();
+      await expect(t("message-list")).toContainText("No messages");
+      await expect(t("message-step")).toHaveCount(0);
+      await expect.poll(() => state.reads).toContain(state.lanes[1].key);
+      if (role === "admin") {
+        await expect(t("conversation")).toContainText("Staff read this lane for support");
+        await expect(t("message-input")).toHaveCount(0);
+      }
+    });
+  test("mention, optimistic Enter, reply, quote jump and photo viewer", async ({ page }) => {
+    const { t, state, open } = await conversation(page);
+    await open(true);
+    await shot(page, "conversation");
+    await t("message-photo-two-0").click();
+    await t("next-photo").click();
+    await expect(page.locator(".ib-viewer img")).toHaveAttribute("src", "/api/synchub/files/p2");
+    await page.keyboard.press("Escape");
+    await expect(t("item-panel")).toBeVisible();
+    await t("message-one").hover();
+    await t("reply-one").click();
+    await expect(t("conversation")).toContainText("Replying to Jordan");
+    const box = t("message-input");
+    await box.fill("@Sa");
+    await expect(t("mention-sam")).toBeVisible();
+    await box.press("Enter");
+    await expect(box).toHaveValue("@Sam Taylor ");
+    await box.press("Shift+Enter");
+    await box.pressSequentially("Thanks!");
+    state.slow = true;
+    await box.press("Enter");
+    await expect(t("pending-message")).toContainText("Thanks!");
+    await expect(t("message-sent3").locator("mark")).toHaveText("@Sam Taylor");
+    expect(state.posts[0]).toMatchObject({
+      mentions: ["sam"],
+      body: "@Sam Taylor \nThanks!",
+      replyToMessageId: "one",
+    });
+    await t("quote-sent3").click();
+    await expect(t("message-one")).toHaveClass(/cv-flash/);
+    await expect(t("pending-message")).toHaveCount(0);
+  });
+  test("unsent photo retry survives lane switch and reuses key and photo", async ({ page }) => {
+    const { t, state, open } = await conversation(page);
+    await open();
+    state.fail = true;
+    await t("message-photos").setInputFiles(image);
+    await t("message-send").click();
+    await expect(t("pending-message")).toContainText("Not sent.");
+    await t("lane-company:west").click();
+    await expect(t("pending-message")).toHaveCount(0);
+    await t("lane-everyone").click();
+    state.fail = false;
+    await t("pending-message").getByText("Try again").click();
+    await expect(t("message-sent3")).toBeVisible();
+    expect(state.posts[0]).toEqual(state.posts[1]);
+    expect(state.order.uploads).toBe(1);
+    expect(state.threads.everyone.length).toBe(4);
+    state.fail = true;
+    await t("message-input").fill("Remove this");
+    await t("message-send").click();
+    await t("pending-message").getByText("Delete").click();
+    await expect(t("pending-message")).toHaveCount(0);
+  });
+  test("crew tag guards send and edit; instructions remain read-only", async ({ page }) => {
+    const { t, state, open } = await conversation(page, "contractor_manager");
+    await open();
+    await expect(t("tag-crew")).toHaveCount(0);
+    await t("lane-company:hp").click();
+    await t("tag-crew").click();
+    await t("message-input").fill("$480");
+    await expect(t("message-send")).toBeDisabled();
+    await expect(t("conversation")).toContainText("Leave prices out");
+    await t("message-input").fill("Take the south path");
+    await t("message-send").click();
+    await expect(t("message-sent0")).toContainText("Crew can see this");
+    expect(state.posts[0].crewVisible).toBe(true);
+    await t("message-sent0").hover();
+    await t("edit-sent0").click();
+    await t("edit-body").fill("480 dollars");
+    await expect(t("save-edit")).toBeDisabled();
+    await setupOrder(page, "contractor", {
+      actions: [],
+      instructions: [{ author: "From High Plains", at: ago(0), body: state.posts[0].body, photos: [] }],
+    });
+    await page.reload();
+    await expect(t("instructions")).toContainText("Take the south path");
+    await expect(t("conversation")).toHaveCount(0);
+  });
+  test("edit, expiry, delete confirmation and staff only original", async ({ page }) => {
+    const { t, state, open } = await conversation(page);
+    await open(true);
+    const row = t("message-two");
+    await row.hover();
+    await t("edit-two").click();
+    await t("edit-body").press("Escape");
+    await expect(t("item-panel")).toBeVisible();
+    await row.hover();
+    await t("edit-two").click();
+    await t("edit-body").fill("New wording");
+    await t("edit-body").press("Enter");
+    await expect(row).toContainText("edited");
+    state.expired = true;
+    await row.hover();
+    await t("edit-two").click();
+    await t("edit-body").fill("Too late");
+    await t("save-edit").click();
+    await expect(row).toContainText("10 minutes");
+    await expect(row).toContainText("New wording");
+    state.expired = false;
+    await row.hover();
+    await t("delete-two").click();
+    await expect(t("delete-confirm")).toBeVisible();
+    await t("delete-reason").fill("Wrong details");
+    await shot(page, "delete");
+    await t("delete-confirm").click();
+    await expect(row).toContainText("Message deleted by");
+    await expect(t("original-two")).toHaveCount(0);
+    const staff = await conversation(page, "admin");
+    staff.state.threads.everyone = state.threads.everyone;
+    await staff.open();
+    await t("original-two").click();
+    await expect(row).toContainText("Wrong details");
+    await expect(row).toContainText("New wording");
+  });
+  test("locked thread allows replies only, mobile lane tabs fit", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { t, open } = await conversation(page, "admin", true);
+    await open();
+    await expect(t("conversation")).toContainText("Completed Dec 18.");
+    await expect(t("delete-two")).toHaveCount(0);
+    await expect(t("edit-two")).toHaveCount(0);
+    await shot(page, "mobile");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await t("message-one").hover();
+    await t("reply-one").click();
+    await t("message-input").fill("Thank you");
+    await t("message-send").click();
+    await expect(t("quote-sent3")).toBeVisible();
+  });
+  test("jump loads older pages, deleted reply is grey", async ({ page }) => {
+    const { state, t, open } = await conversation(page);
+    state.older = [[line("old", "Start", { at: ago(4) })], [line("older", "First", { at: ago(5) })]];
+    state.threads.everyone.push(
+      line("new", "Agree", { replyTo: { id: "older", authorName: "Sam", excerpt: "First" } }),
+      line("deleted", "Reply", { replyTo: { id: "missing", deleted: true } }),
+    );
+    await open();
+    await expect(t("message-deleted")).toContainText("Replying to a message that was deleted");
+    await t("quote-new").click();
+    await expect(t("message-older")).toHaveClass(/cv-flash/);
+  });
+  test("first unread lane and 15 second polling clear read markers", async ({ page }) => {
+    await page.clock.install();
+    const { t, state, open } = await conversation(page, "hoa_admin");
+    state.lanes[1].unread = 2;
+    await open();
+    await expect(t("lane-board")).toHaveAttribute("aria-selected", "true");
+    state.threads.board = [line("new", "Another person posted")];
+    await page.clock.fastForward(15100);
+    await expect(t("message-new")).toBeVisible();
+    await expect.poll(() => state.reads).toContain("board");
+    await expect(t("lane-board")).toHaveText("Board only");
+  });
+});
+
+test("L2e older messages and new arrivals preserve reading position", async ({ page }) => {
+  const { state, t, open } = await conversation(page);
+  state.threads.everyone = Array.from({ length: 24 }, (_, n) =>
+    line("r" + n, "Conversation line " + n, { at: ago(24 - n) }),
+  );
+  state.older = [Array.from({ length: 20 }, (_, n) => line("earlier" + n, "Earlier " + n, { at: ago(45 - n) }))];
+  await open();
+  const list = t("message-list");
+  await list.evaluate((el) => (el.scrollTop = 0));
+  await t("earlier").scrollIntoViewIfNeeded();
+  const offset = () =>
+    t("message-r0").evaluate(
+      (el) => el.getBoundingClientRect().top - el.parentElement!.getBoundingClientRect().top,
+    );
+  const before = await offset();
+  await t("earlier").click();
+  await expect(t("message-earlier1")).toBeAttached();
+  await expect.poll(offset).toBeCloseTo(before, 0);
+  state.threads.everyone.push(line("fresh", "Posted just now", { at: ago(0) }));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(t("message-fresh")).toBeAttached();
+  expect(await offset()).toBeCloseTo(before, 0);
+});
+test("L2e no crew toggle when off, ten photo cap and reply cleared on lane change", async ({ page }) => {
+  const { state, t, open } = await conversation(page, "contractor_manager");
+  state.crew = false;
+  await open();
+  await t("message-one").hover();
+  await t("reply-one").click();
+  await t("lane-company:hp").click();
+  await expect(t("cancel-reply")).toHaveCount(0);
+  await expect(t("tag-crew")).toHaveCount(0);
+  await t("message-photos").setInputFiles(Array(11).fill(image));
+  await expect(t("conversation")).toContainText("Choose up to 10 images");
+  await expect(t("message-send")).toBeDisabled();
+  await t("message-photos").setInputFiles(Array(10).fill(image));
+  await expect(t("remove-attachment-9")).toBeVisible();
+  await t("message-send").click();
+  await expect(t("message-sent0")).toBeVisible();
+  expect(state.posts[0].photos).toHaveLength(10);
+  expect(state.posts[0].replyToMessageId).toBeUndefined();
 });

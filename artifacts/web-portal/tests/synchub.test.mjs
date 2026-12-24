@@ -290,3 +290,35 @@ test("action validation: guarded crew instructions, decision notes, override, pr
     assert.ok(check("override", { authorizedAt }).authorizedAt);
   assert.ok(!check("override", { authorizedAt: "2026-11-23T11:00" }).authorizedAt);
 });
+
+test("conversation helper orders lines and keeps Denver dates across daylight saving", async () => {
+  const { mergeTimeline, formatMessageTime } = await load("synchub/conversation/messages.ts");
+  const at = (h) => ({ at: `2026-03-08T${h}:00:00Z` });
+  assert.deepEqual(mergeTimeline([at("13"), at("10")], [at("12")]), [at("10"), at("12"), at("13")]);
+  const now = new Date("2026-03-09T06:15Z");
+  assert.equal(formatMessageTime("2026-03-09T06:05Z", now), "12:05 AM");
+  assert.equal(formatMessageTime("2026-03-08T07:05Z", now), "Yesterday 12:05 AM");
+  assert.equal(formatMessageTime("2026-03-08T06:05Z", now), "Mar 7, 11:05 PM");
+});
+test("conversation helper highlights only complete picked names, including punctuation", async () => {
+  const { highlightMentions } = await load("synchub/conversation/messages.ts");
+  const people = ["Ann", "Ann Smith", "J. (AM)"].map((name) => ({ name }));
+  assert.deepEqual(highlightMentions("@Ann Smith, @Anna @J. (AM) @Ann", people), [
+    "",
+    "@Ann Smith",
+    ", @Anna ",
+    "@J. (AM)",
+    " ",
+    "@Ann",
+    "",
+  ]);
+  assert.deepEqual(highlightMentions("@Ann", []), ["@Ann"]);
+});
+test("conversation helper reconciles by local client key without duplicating a polled server message", async () => {
+  const { pendingMessage, reconcile } = await load("synchub/conversation/messages.ts");
+  const p = pendingMessage({ clientKey: "one", body: "same" }),
+    q = pendingMessage({ clientKey: "two", body: "same" });
+  const saved = { id: "abc", body: "same" };
+  assert.deepEqual(reconcile([p, q, saved], "one", saved), [saved, q]);
+  assert.equal(p.failed, false);
+});

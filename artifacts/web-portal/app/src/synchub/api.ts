@@ -140,6 +140,7 @@ export interface HubItem extends Omit<
   screening?: { rec: string; note: string | null; by: string | null; at: string } | null;
   approval?: { at: string; by: string | null; note: string | null; byOverride: boolean } | null;
   override?: { state: string; confirmForYou: boolean } | null;
+  locked: boolean;
   lanes?: { key: string; label: string; canWrite: boolean; unread: number }[];
 }
 const itemPath = (id: string) => "/api/synchub/items/" + encodeURIComponent(id);
@@ -240,3 +241,20 @@ export async function included(id: string, signal: AbortSignal) {
   } while (before);
   return null;
 }
+
+import type { Person as MentionPerson, MessageRow, TimelinePage } from "./conversation/messages";
+export const messageKey = (id: string, lane: string) => ["synchub", "messages", id, lane] as const;
+export const messagesPage = (id: string, lane: string, before: string | null, signal: AbortSignal) =>
+  api<TimelinePage>(itemPath(id) + "/messages?" + new URLSearchParams({ lane, ...(before ? { before } : {}) }), {
+    signal,
+  });
+export const lanePeople = (id: string, lane: string, signal: AbortSignal) =>
+  api<MentionPerson[]>(itemPath(id) + "/lanes/" + encodeURIComponent(lane) + "/people", { signal });
+export const readLane = (id: string, laneKey: string) => post(id, "read", { laneKey });
+export const sendMessage = (id: string, body: unknown) =>
+  api<MessageRow>(itemPath(id) + "/messages", { method: "POST", body });
+const messagePath = (id: string) => "/api/synchub/messages/" + encodeURIComponent(id);
+export const editMessage = (id: string, body: string) =>
+  api<MessageRow>(messagePath(id), { method: "PATCH", body: { body } });
+export const deleteMessage = (id: string, reason?: string) =>
+  api<MessageRow>(messagePath(id), { method: "DELETE", body: { reason } });
