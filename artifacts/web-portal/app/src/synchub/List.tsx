@@ -1,3 +1,5 @@
+import {useMutation,useQueryClient} from "@tanstack/react-query";
+import {requestCrew} from "./api";
 import { ItemPanel } from "./item/ItemView";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
@@ -148,6 +150,7 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
     <>
       {item && <ItemPanel id={item} rows={ordered} filter={chip} />}
       {band}
+      {viewer==="am" && first?.viewer.crewFeatures===false && new URLSearchParams(search).get('crew')==='request'&&<RequestCrew requested={!!first.viewer.crewFeaturesRequestedAt}/>}
       <div className="sh-tabrow">
         <div className="usr-tabs" role="tablist" aria-label="SyncHub sections">
           <button type="button" role="tab" id="sh-tab-work-orders" aria-selected="true" aria-controls="sh-panel" className="usr-tab is-active" data-testid="tab-work-orders">
@@ -195,4 +198,9 @@ function useSearchText(q: string, write: (q: string) => void) {
     return () => window.clearTimeout(t);
   }, [text]);
   return [text, setText] as const;
+}
+
+function RequestCrew({requested}:{requested:boolean}){
+ const cache=useQueryClient(); const request=useMutation({mutationFn:requestCrew,onSuccess:()=>cache.invalidateQueries({queryKey:['synchub','list']})});
+ return <div className="vrt-state-card" data-testid="crew-request"><b>Add crew features</b><p>Assign work orders and send instructions to your crew.</p>{requested||request.isSuccess?'Request sent to VRTSync staff':<button className="btn btn-primary" data-testid="request-crew" disabled={request.isPending} onClick={()=>request.mutate()}>Request crew features</button>}{request.isError&&<p role="alert">{request.error.message}</p>}</div>
 }

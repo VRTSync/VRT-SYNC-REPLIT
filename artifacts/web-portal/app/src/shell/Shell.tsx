@@ -1,3 +1,5 @@
+import {ActionHost} from "../synchub/actions/ActionWindow";
+import {OverrideCheck} from "../synchub/OverrideCheck";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useMe, type Me } from "../session";
 import { CommunityProvider } from "../community";
@@ -60,9 +62,14 @@ function Frame({ me, children }: { me: Me | null; children: ReactNode }) {
   };
 
   const modal = narrow && drawer;
+  const [message,toast]=useState('');
+  useEffect(()=>{if(!message)return;const timeout=setTimeout(()=>toast(''),3500);return ()=>clearTimeout(timeout)},[message]);
 
   return (
     <div id="app" className={"vrt-app" + (modal ? " vrt-drawer-open" : "")}>
+      {me&&<ActionHost toast={toast}/>}
+      {me&&me.user.role!=="contractor"&&<OverrideCheck key={me.user.id} user={me.user.id} toast={toast}/>}
+      {message&&<div className="aw-toast" role="status" data-testid="action-toast">{message}</div>}
       <Sidebar ref={sideRef} me={me} drawerOpen={drawer} narrow={narrow} onClose={closeDrawer} onKeyDown={trap} />
       {narrow && <div className={"vrt-overlay" + (drawer ? " is-visible" : "")} aria-hidden="true" onClick={closeDrawer} data-testid="overlay-drawer" />}
       <div id="main-content" inert={modal ? true : undefined}>

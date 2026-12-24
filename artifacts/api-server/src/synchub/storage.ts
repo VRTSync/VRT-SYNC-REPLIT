@@ -464,7 +464,7 @@ export async function getHistory(a: Actor, id: string) {
     if (!policy.seesHistory(v)) throw denied();
     const { events } = await eventsFor(tx, v, id);
     const names = await namesFor(tx, item, ctx.management, events, overrides);
-    return { events: events.map((e) => eventText(e, v, names)) };
+    return { events: events.filter(e => v.kind !== "am" || e.kind !== "screened").map((e) => eventText(e, v, names)) };
   }, readonlySnapshot);
 }
 async function followUp(tx: Tx, a: Actor, item: HubItem, ctx: Awaited<ReturnType<typeof scope>>) {
@@ -610,7 +610,7 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
           }
         : null,
     screening:
-      !v.former && i.screenedAt
+      v.kind !== "am" && !v.former && i.screenedAt
         ? { rec: i.screenRec, note: i.screenNote, by: by(i.screenedBy), at: i.screenedAt }
         : null,
     approval:
@@ -768,7 +768,7 @@ async function link(tx: Tx, itemId: string, companyId: string, now: Date) {
       set: { removedAt: null, addedAt: now },
     });
 }
-type Batch = { item: HubItem; events: HubEvent[] };
+type Batch = { item: HubItem; events: HubEvent[]; plannedMessage?: HubMessage };
 async function write<T>(fn: (tx: Tx, batches: Batch[]) => Promise<T>) {
   const batches: Batch[] = [];
   const result = await db.transaction((tx) => fn(tx, batches));
@@ -778,6 +778,14 @@ async function write<T>(fn: (tx: Tx, batches: Batch[]) => Promise<T>) {
     } catch (err) {
       console.error("SyncHub post-commit alert failed", err);
     }
+  for (const b of batches) {
+    if (!b.plannedMessage) continue;
+    try {
+      await alerts.onMessage(b.plannedMessage, b.item);
+    } catch (err) {
+      console.error("SyncHub post-commit message alert failed", err);
+    }
+  }
   return result;
 }
 // now() is constant within a PostgreSQL transaction; preserve multi-event order.
@@ -911,7 +919,7 @@ async function insertActionMessage(
   actor: Actor,
   { crewVisible, eventId }: { crewVisible: boolean; eventId: string },
 ) {
-  await tx.insert(hubMessages).values({
+  const [message] = await tx.insert(hubMessages).values({
     itemId: item.id,
     lane,
     laneCompanyId: lane === "company" ? item.contractorCompanyId : null,
@@ -921,7 +929,8 @@ async function insertActionMessage(
     crewVisible,
     clientKey: `action:${lane}:${eventId}`,
     createdAt: new Date(),
-  });
+  }).returning();
+  return message;
 }
 const clearApproval = { approvedBy: null, approvedAt: null, approvalNote: null, approvedByOverrideId: null };
 const clearReview = {
@@ -1034,10 +1043,12 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
         await event("handled_outside", { reason: d.reason, vendor: d.vendor, note: d.note });
         break;
       }
-      case "plan":
+      case "plan": {
         patch.plannedDate = d.plannedDate;
-        await event("planned", { plannedDate: d.plannedDate });
+        const e = await event("planned", { plannedDate: d.plannedDate });
+        if (d.note) b.plannedMessage = await insertActionMessage(tx, i, "everyone", d.note, actor, { crewVisible: false, eventId: e.id });
         break;
+      }
       case "acknowledge":
       case "assign_crew": {
         if (
@@ -1090,7 +1101,8 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
           priceSentAt: now,
           priceSentBy: a.id,
         });
-        await event("price_sent", { cents: d.priceCents, round, reason: d.reason });
+        const e = await event("price_sent", { cents: d.priceCents, round, reason: d.reason });
+        if (d.included) await insertActionMessage(tx, i, "everyone", "What's included: " + d.included, actor, { crewVisible: false, eventId: e.id });
         break;
       }
       case "screen":

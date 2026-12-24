@@ -79,7 +79,7 @@ export function Row({ row, onOpen }: { row: HubRow; onOpen: (id: string) => void
   );
 }
 
-export function CategoryTile({ row }: { row: HubRow }) {
+export function CategoryTile({ row }: { row: Pick<HubRow,"category"> }) {
   return (
     <span className={"sh-tile cat-" + row.category} aria-hidden="true">
       {row.category === "landscape" ? (

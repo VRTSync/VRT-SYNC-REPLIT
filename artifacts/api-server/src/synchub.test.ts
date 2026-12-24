@@ -867,6 +867,18 @@ describe("SyncHub property reads and actions", () => {
     await act("am", w, "price", { priceCents: 1 }, 403);
     await history(w, { planned: { plannedDate: day(1) }, crew_assigned: ack });
   });
+  it("keeps screening private and posts the new price scope to Everyone", async () => {
+    const x = await act("pm", await extra(), "screen", { ...decision, note: "Private recommendation", rec: "approve" });
+    assert.equal((await api("am", `/items/${x.id}`)).screening, null);
+    for (const who of ["am", "hoa"]) {
+      const h = await api(who, `/items/${x.id}/history`);
+      assert.equal(JSON.stringify(h).includes("Private recommendation"), who === "hoa");
+    }
+    await act("am", x, "price", { priceCents: 110000, reason, included: "x".repeat(2001) }, 400);
+    await act("am", x, "price", { priceCents: 110000, reason, included: "Tree removal" });
+    const thread = await api("hoa", `/items/${x.id}/messages?lane=everyone`);
+    assert(thread.messages.some((m: any) => m.body === "What's included: Tree removal"));
+  });
   it("restarts screening on a changed quote and enforces the current approval limit and round", async () => {
     const x = await extra();
     await act("pm", x, "approve", decision, 403);
@@ -1310,6 +1322,17 @@ describe("SyncHub property reads and actions", () => {
       `WITH u AS (INSERT INTO users(id,username,password,display_name,role,company_id,hoa_community_id) VALUES ($1::varchar,$1::varchar,'-',$1::varchar,$2::user_role,$3,$4) RETURNING id) INSERT INTO community_members(user_id,community_id) SELECT id,'home' FROM u`,
       [id, role, company, hoa],
     );
+  it("alerts Everyone only when a date change includes a note", async () => {
+    const x = await act("am", await create("hoa", { routeTo: "hp" }), "acknowledge");
+    await heard();
+    const messages = async () => (await api("hoa", `/items/${x.id}/messages?lane=everyone`)).messages.filter((m: any) => m.body);
+    const y = await act("am", x, "plan", { plannedDate: day(1) });
+    await nobody();
+    assert.equal((await messages()).length, 0);
+    await act("am", y, "plan", { plannedDate: day(2), note: "Weather delay" });
+    assert((await heard()).belled.includes("hoa"));
+    assert.equal((await messages())[0].body, "Weather delay");
+  });
   it("alerts the contractor and the Property Manager once about an HOA Admin's request", async () => {
     await colleague("gone", "contractor_manager", "hp");
     await run("UPDATE users SET is_active=false WHERE id='gone'");

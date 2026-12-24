@@ -9,6 +9,7 @@ import { Menu } from "./Menu";
 import { Icon } from "./icons";
 
 interface Notification {
+  hubItemId?:string|null;
   id: string;
   communityId: string | null;
   type: string;
@@ -73,6 +74,7 @@ export function Notifications({ role }: { role: string }) {
       }
       const type = (n.type || "").toLowerCase();
       let href: string | null = null;
+      if (n.hubItemId) {close(false);setLocation("/synchub/items/"+encodeURIComponent(n.hubItemId));return;}
       if (n.relatedTaskId) {
         const task = await api<{ id: string; communityId: string | null }>("/api/tasks/" + encodeURIComponent(n.relatedTaskId));
         if (!c.persistFor(task.communityId)) throw new Error("That task belongs to a community you can't open from here.");

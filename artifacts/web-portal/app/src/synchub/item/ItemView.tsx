@@ -1,3 +1,4 @@
+import {useActiveAction} from "../actions/register";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -62,7 +63,8 @@ export function ItemPanel({ id, rows = [], filter }: { id: string; rows?: HubRow
     navigate(location + buildQuery(window.location.search, { item }), { replace: true });
   const close = () => swap(null);
   const [viewing, setViewing] = useState(false);
-  const trap = useFocusTrap(ref, close, !viewing);
+  const action=useActiveAction();
+  const trap = useFocusTrap(ref, close, !viewing && !action);
   const index = rows.findIndex((r) => r.id === id);
   const position =
     index < 0
@@ -221,6 +223,7 @@ function ItemView({
             />
             <Tracker item={item} events={events} />
             <NextStep item={item} events={events} />
+            {viewer === "board" && <p>Talk to the HOA Admin in Board only.</p>}
           </header>
           {banner && (
             <div className="ib-banner" data-testid="banner">

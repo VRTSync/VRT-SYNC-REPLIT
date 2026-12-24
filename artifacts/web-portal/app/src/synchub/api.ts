@@ -170,3 +170,24 @@ export const getRouteOptions = (id: string, category: string, signal?: AbortSign
   });
 export const createItem = (id: string, body: unknown) =>
   api<HubItem>(communityPath(id) + "/items", { method: "POST", body });
+
+const change = (path:string)=>(id:string,body:unknown)=>api<HubItem>(itemPath(id)+'/'+path,{method:'POST',body});
+export const changes={route:change('route'),reroute:change('reroute'),not_ours:(id:string,body:unknown)=>post(id,'not-ours',body),handled_outside:change('handled-outside'),acknowledge:change('acknowledge'),plan:change('plan'),assign_crew:change('crew'),send_price:change('price'),screen:change('screen'),approve:change('approve'),decline:change('decline'),override:change('override'),crew_done:change('crew-done'),complete:change('complete'),reopen:change('reopen'),cancel:change('cancel')};
+export type ActionKey=keyof typeof changes;
+export interface PendingOverride {overrideId:string;itemId:string;number:number;title:string;community:string;priceCents:number;action:string;staffName:string;authorizedVia:string;authorizedAt:string;reason:string;proofFileId:string|null}
+export const pendingOverrides=({signal}:{signal:AbortSignal})=>api<{overrides:PendingOverride[]}>('/api/synchub/overrides/pending',{signal});
+export const answerOverride=(id:string,body:unknown)=>api('/api/synchub/overrides/'+encodeURIComponent(id)+'/answer',{method:'POST',body});
+export const requestCrew=()=>api('/api/synchub/crew-features/request',{method:'POST',body:{}});
+type Person={id:string;displayName:string;role:string;isActive:boolean;hoaCommunityId:string|null};
+export const getCrew=(id:string)=>api<Pick<Person,'id'|'displayName'>[]>('/api/communities/'+encodeURIComponent(id)+'/crew');
+export async function authorizers(id:string,over:boolean){
+ const role=over?'hoa_admin':'property_manager';
+ const [people,members]=await Promise.all([api<Person[]>('/api/users?role='+role),over?[]:api<{userId:string;role:string}[]>('/api/communities/'+encodeURIComponent(id)+'/members')]);
+ return people.filter(u=>u.isActive&&u.role===role&&(over?u.hoaCommunityId===id:members.some(m=>m.userId===u.id&&m.role===role)));
+}
+export async function included(id:string,signal:AbortSignal){
+ let before:string|null=null;
+ do{const page:{messages:{body?:string|null}[];nextCursor:string|null}=await api(itemPath(id)+'/messages?lane=everyone'+(before?'&before='+encodeURIComponent(before):''),{signal});
+ const found=page.messages.reverse().find(m=>m.body?.startsWith("What's included: ")); if(found)return found.body!;before=page.nextCursor;
+ }while(before);return null;
+}

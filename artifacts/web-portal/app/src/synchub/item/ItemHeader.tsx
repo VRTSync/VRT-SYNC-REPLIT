@@ -120,7 +120,7 @@ export function ItemHeader({
               {registered(i)
                 .filter((a) => a.style === "menu")
                 .map((a) => (
-                  <button key={a.key} data-testid={"action-" + a.key} onClick={a.open}>
+                  <button key={a.key} data-testid={"action-" + a.key} onClick={e=>{e.currentTarget.closest(".ib-more")?.querySelector("button")?.focus();a.open()}}>
                     {a.label}
                   </button>
                 ))}
