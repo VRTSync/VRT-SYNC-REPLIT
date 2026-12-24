@@ -200,7 +200,29 @@ function useSearchText(q: string, write: (q: string) => void) {
   return [text, setText] as const;
 }
 
-function RequestCrew({requested}:{requested:boolean}){
- const cache=useQueryClient(); const request=useMutation({mutationFn:requestCrew,onSuccess:()=>cache.invalidateQueries({queryKey:['synchub','list']})});
- return <div className="vrt-state-card" data-testid="crew-request"><b>Add crew features</b><p>Assign work orders and send instructions to your crew.</p>{requested||request.isSuccess?'Request sent to VRTSync staff':<button className="btn btn-primary" data-testid="request-crew" disabled={request.isPending} onClick={()=>request.mutate()}>Request crew features</button>}{request.isError&&<p role="alert">{request.error.message}</p>}</div>
+function RequestCrew({ requested }: { requested: boolean }) {
+  const cache = useQueryClient();
+  const request = useMutation({
+    mutationFn: requestCrew,
+    onSuccess: () => cache.invalidateQueries({ queryKey: ["synchub", "list"] }),
+  });
+  return (
+    <div className="vrt-state-card" data-testid="crew-request">
+      <b>Add crew features</b>
+      <p>Assign work orders and send instructions to your crew.</p>
+      {requested || request.isSuccess ? (
+        "Request sent to VRTSync staff"
+      ) : (
+        <button
+          className="btn btn-primary"
+          data-testid="request-crew"
+          disabled={request.isPending}
+          onClick={() => request.mutate()}
+        >
+          Request crew features
+        </button>
+      )}
+      {request.isError && <p role="alert">{request.error.message}</p>}
+    </div>
+  );
 }

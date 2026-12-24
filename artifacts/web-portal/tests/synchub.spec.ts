@@ -510,7 +510,7 @@ async function setupOrder(page: Page, role: Role = "property_manager", over: Rec
       createdBy: { name: "Sam" },
       contractor: { name: "High Plains" },
       photos: state.photos,
-      actions: [{ key: "approve", style: "primary", label: "Approve" }],
+      actions: role === "property_manager" ? [{ key: "approve", style: "primary", label: "Approve" }] : [],
       canAddItemPhotos: role === "property_manager",
       version: state.version,
       ...(crew
@@ -573,7 +573,8 @@ for (const role of [
     await page.goto(full);
     const details = page.getByTestId("details");
     await expect(details).toBeVisible();
-    await expect(page.locator('[data-testid^="action-"]')).toHaveCount(0);
+    if(role==="hoa_member")await expect(page.getByTestId("hub-item")).toContainText("Talk to the HOA Admin in Board only.");
+    await expect(page.locator('[data-testid^="action-"]')).toHaveCount(Number(role === "property_manager"));
     await expect(page.getByTestId("add-photos")).toHaveCount(Number(role === "property_manager"));
     if (role === "contractor") {
       await expect(details).not.toContainText(/Price|limit|Approval|\$/);
@@ -1087,3 +1088,509 @@ for (const width of [800, 390])
     await page.getByTestId("close-create").click();
     await expect(page.getByTestId("discard")).toBeVisible();
   });
+
+// Action windows use the portal's real shell, action registry, queries and uploads.
+const quote = { name: "quote.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") };
+const image = { name: "site.png", mimeType: "image/png", buffer: Buffer.from("site") };
+const priceFor = (cents: number) => ({
+  round: 1,
+  sentAt: ago(1),
+  limitCents: 50000,
+  cents,
+  overLimit: cents > 50000,
+  quotePdf: { fileId: "file1", name: "Quote" },
+});
+async function windowFixture(
+  page: Page,
+  key: string,
+  role: Role = "property_manager",
+  fields: any = {},
+  crewOn = true,
+) {
+  const menu = ["not_ours", "cancel", "reroute", "handled_outside"].includes(key);
+  const fieldsForOrder: any = {
+    category: "irrigation",
+    contractor: { companyId: "hp", name: "High Plains" },
+    price: priceFor(48000),
+    actions: key ? [{ key, label: key.replaceAll("_", " "), style: menu ? "menu" : "primary" }] : [],
+    ...fields,
+  };
+  const state = await setupOrder(page, role, fieldsForOrder);
+  const t = by(page);
+  const s = { posts: [] as any[], failure: 0, empty: false, pending: 0, read: false, changes: {} as any };
+  await page.route("**/api/synchub/communities/*/route-options?*", (r) =>
+    r.fulfill({
+      json: {
+        options: s.empty
+          ? []
+          : [
+              { companyId: "hp", name: "High Plains", holdsCategory: true },
+              { companyId: "west", name: "West", holdsCategory: true, extraContractorReason: "West side" },
+            ],
+      },
+    }),
+  );
+  await page.route("**/api/synchub/communities/*/items*", (r) =>
+    r.fulfill({
+      json: {
+        ...answer({ role }, new URL(r.request().url()).searchParams),
+        community: { id: "villas", approvalLimitCents: 50000 },
+        viewer: { crewFeatures: crewOn },
+      },
+    }),
+  );
+  await page.route("**/api/communities/*/crew", (r) =>
+    r.fulfill({ json: [{ id: "crew1", displayName: "Supervisor" }] }),
+  );
+  await page.route("**/api/users?role=*", (r) =>
+    r.fulfill({
+      json: [
+        { id: "h", role: "hoa_admin", hoaCommunityId: "villas", displayName: "Jo", isActive: true },
+        { id: "pm", role: "property_manager", displayName: "Sam", isActive: true },
+        { id: "other", role: "hoa_admin", hoaCommunityId: "away", displayName: "Elsewhere", isActive: true },
+      ],
+    }),
+  );
+  await page.route("**/api/communities/*/members", (r) =>
+    r.fulfill({ json: [{ userId: "pm", role: "property_manager" }] }),
+  );
+  await page.route("**/api/synchub/overrides/pending", (r) => {
+    s.pending++;
+    return r.fulfill({ json: { overrides: [] } });
+  });
+  await page.route("**/api/synchub/items/i1052/**", (r) => {
+    const req = r.request(),
+      path = new URL(req.url()).pathname.split("/").at(-1)!;
+    if (path === "messages")
+      return r.fulfill({
+        json: { messages: [{ body: "What's included: old" }, { body: "What's included: pruning" }] },
+      });
+    if (req.method() !== "POST" || ["read", "unread", "banner-seen"].includes(path)) return r.fallback();
+    const body = req.postDataJSON();
+    s.posts.push({ path, ...body });
+    if (s.failure) {
+      const status = s.failure;
+      s.failure = 0;
+      state.version++;
+      return r.fulfill({ status, json: { error: "Not allowed", version: state.version } });
+    }
+    if (["reroute", "cancel"].includes(path) && !body.confirmAfterAcceptance && !body.confirmAcknowledged)
+      return r.fulfill({
+        status: 409,
+        json: { needsConfirm: true, ...(path === "reroute" ? { alreadyDone: ["Planned for Dec 24"] } : {}) },
+      });
+    if (path === "not-ours") return r.fulfill({ json: { id: "i1052", status: "needs_routing", version: 3 } });
+    Object.assign(fieldsForOrder, { actions: [] }, s.changes);
+    return r.fulfill({
+      json: {
+        ...standard()[0],
+        ...fieldsForOrder,
+        communityId: "villas",
+        communityName: "Villas",
+        location: {},
+        photos: [],
+        createdBy: { name: "Sam" },
+        version: ++state.version,
+      },
+    });
+  });
+  async function open(panel = false) {
+    if (panel) {
+      await go(page);
+      await row(page, 1052).click();
+    } else await page.goto(full);
+    if (menu) await t("item-menu").click();
+    await t("action-" + key).click();
+    await expect(t("action-window")).toBeVisible();
+  }
+  async function send(label?: string) {
+    if (label) s.changes.status = { key: label.toLowerCase().replaceAll(" ", "_"), label, tone: "green" };
+    await t("aw-submit").click();
+    await expect(t("action-toast")).toBeVisible();
+    await expect(t("action-window")).toHaveCount(0);
+    if (label) await expect(t("hub-item")).toContainText(label);
+  }
+  return { s, t, open, send, state };
+}
+async function shot(page: Page, name: string) {
+  if (process.env.HUB_SHOTS) await page.screenshot({ path: `/tmp/aw-${name}.jpg` });
+}
+test.describe("L2d", () => {
+  test("HOA route, focus and cancel without discard", async ({ page }) => {
+    const { t, s, open, send } = await windowFixture(page, "route", "hoa_admin", { contractor: null, status: {key:"needs_routing",label:"Needs routing"} });
+    await open(true);
+    await t("aw-note").fill("unsaved");
+    await page.keyboard.press("Escape");
+    await expect(t("action-route")).toBeFocused();
+    await t("action-route").click();
+    await expect(t("aw-note")).toHaveValue("");
+    await expect(t("action-window")).toContainText("Holds Irrigation");
+    await t("aw-companyId-hp").check();
+    await expect(t("action-window")).toContainText("The Property Manager is told too");
+    await shot(page, "route");
+    await send("Submitted");
+    expect(s.posts[0].companyId).toBe("hp");
+  });
+  test("no contractors offers outside only", async ({ page }) => {
+    const { t, s, open } = await windowFixture(page, "route", "property_manager", {
+      contractor: null,
+      actions: [
+        { key: "route", label: "Route" },
+        { key: "handled_outside", style: "menu", label: "Outside" },
+      ],
+    });
+    s.empty = true;
+    await open();
+    await expect(t("aw-submit")).toHaveText("Handled outside VRTSync");
+    await t("aw-submit").click();
+    await expect(t("aw-vendor")).toBeVisible();
+    expect(s.posts).toHaveLength(0);
+  });
+  for (const key of ["reroute", "cancel"])
+    test(key + " confirms after acceptance", async ({ page }) => {
+      const { t, s, open, send } = await windowFixture(page, key,"property_manager",{status:{key:"acknowledged",label:"Acknowledged"}});
+      await open();
+      if (key === "reroute") {
+        await expect(t("aw-companyId-hp")).toHaveCount(0);
+        await t("aw-companyId-west").check();
+        await t("aw-reason").fill("Changed contract area");
+      } else {
+        await t("aw-reason-duplicate").check();
+        await t("aw-note").fill("Same work");
+      }
+      await t("aw-submit").click();
+      await expect(t("aw-confirm")).toBeVisible();
+      if (key === "reroute") await expect(t("action-window")).toContainText("Planned for Dec 24");
+      await t("aw-submit").click();
+      await expect(t("aw-error")).toBeVisible();
+      expect(s.posts).toHaveLength(1);
+      await t("aw-confirm").check();
+      await send(key === "cancel" ? "Cancelled" : "Submitted");
+      expect(s.posts[1][key === "cancel" ? "confirmAcknowledged" : "confirmAfterAcceptance"]).toBe(true);
+    });
+  test("not ours loses access without refetch", async ({ page }) => {
+    const { t, s, open, send, state } = await windowFixture(page, "not_ours", "contractor_manager");
+    await open(true);
+    await t("aw-reason-other").check();
+    await t("aw-note").fill("Not our area");
+    const h = state.history;
+    await send();
+    await expect(t("item-panel")).toHaveCount(0);
+    await expect(t("action-toast")).toHaveText("Sent back to route.");
+    expect(state.history).toBe(h);
+    expect(s.posts[0].path).toBe("not-ours");
+    await start(page,{role:"property_manager",items:[item(1052,{status:{key:"needs_routing",label:"Needs routing"},...you})]});
+    await go(page,"?filter=needs_me");
+    await expect(row(page,1052)).toContainText("Needs routing");
+  });
+  test("handled outside validates, uploads once and retries", async ({ page }) => {
+    const { t, s, open, send, state } = await windowFixture(page, "handled_outside");
+    await open();
+    await t("aw-submit").click();
+    await expect(t("aw-error")).toContainText(/Reason.*Note.*Who did the work/);
+    await t("aw-reason-urgent").check();
+    await t("aw-vendor").fill("Shop");
+    await t("aw-note").fill("Urgent repair");
+    await t("aw-photos").setInputFiles(image);
+    await t("aw-pdf").setInputFiles(quote);
+    s.failure = 500;
+    await t("aw-submit").click();
+    await expect(t("aw-submit")).toHaveText("Try again");
+    await send("Handled outside VRTSync");
+    expect(state.uploads).toBe(2);
+    expect(s.posts[0]).toEqual(s.posts[1]);
+  });
+  test("acknowledge and guard instructions", async ({ page }) => {
+    const { t, s, open, send } = await windowFixture(page, "acknowledge", "contractor_manager", {
+      type: "service_request",
+    });
+    await open();
+    await expect(t("action-window")).toContainText("Safety issue");
+    await page.locator('[data-testid^="date-"]').first().click();
+    await t("aw-crewUserId-crew1").check();
+    await t("aw-instructions").fill("Cost $480");
+    await expect(t("action-window")).toContainText("Leave prices out");
+    await t("aw-submit").click();
+    expect(s.posts).toHaveLength(0);
+    await t("aw-instructions").fill("North gate");
+    await send("Scheduled · For Dec 24");
+    expect(s.posts[0]).toMatchObject({
+      crewUserId: "crew1",
+      crewInstructions: "North gate",
+      plannedDate: expect.any(String),
+    });
+  });
+  test("acknowledge without crew features links to request card", async ({ page }) => {
+    const { t, open } = await windowFixture(
+      page,
+      "acknowledge",
+      "contractor_manager",
+      { type: "service_request" },
+      false,
+    );
+    await open();
+    await t("add-crew-features").click();
+    await expect(t("crew-request")).toBeVisible();
+    await t("request-crew").click();
+    await expect(t("crew-request")).toContainText("Request sent");
+  });
+  test("assign crew and remove date", async ({ page }) => {
+    const { t, s, open, send } = await windowFixture(page, "assign_crew", "contractor_manager");
+    await open();
+    await t("aw-crewUserId-crew1").check();
+    await send();
+    expect(s.posts[0].path).toBe("crew");
+    const plan = await windowFixture(page, "plan", "contractor_manager", { plannedDate: "2026-12-29" });
+    await plan.open();
+    await t("date-none").click();
+    await t("aw-note").fill("Delayed");
+    await plan.send();
+    expect(plan.s.posts[0]).toMatchObject({ plannedDate: null, note: "Delayed" });
+  });
+  for (const change of [false, true])
+    test("send price, change=" + change, async ({ page }) => {
+      const { t, s, open, send } = await windowFixture(page, "send_price", "contractor_manager", {
+        price: change ? priceFor(126000) : null,
+      });
+      await open();
+      await t("aw-price").fill(change ? "1,100" : "1,260");
+      await t("aw-included").fill("Labor");
+      await t("aw-pdf").setInputFiles(quote);
+      await expect(t("action-window")).toContainText("HOA Admin approves");
+      if (change) {
+        await t("aw-submit").click();
+        await expect(t("aw-error")).toContainText("Reason");
+        await t("aw-reason").fill("Different materials");
+      }
+      s.changes.price = { ...priceFor(change ? 110000 : 126000), round: change ? 2 : 1 };
+      await send("Price sent");
+      expect(s.posts[0]).toMatchObject({
+        priceCents: change ? 110000 : 126000,
+        included: "Labor",
+        quotePdf: { fileName: "quote.pdf" },
+      });
+    });
+  test("PM approve after stale update keeps note", async ({ page }) => {
+    const { t, s, open, send } = await windowFixture(page, "approve");
+    await open();
+    await expect(t("action-window")).toContainText("What's included: pruning");
+    await expect(t("aw-quote-link")).toHaveAttribute("href", "/api/synchub/files/file1");
+    await t("aw-note").fill("Approved as quoted");
+    s.failure = 409;
+    await t("aw-submit").click();
+    await expect(t("aw-error")).toContainText("Someone else");
+    await expect(t("aw-note")).toHaveValue("Approved as quoted");
+    await shot(page, "approve");
+    await send("Approved");
+    expect(s.posts[1]).toMatchObject({ round: 1, version: 3, note: "Approved as quoted" });
+  });
+  test("screen recommendation only", async ({ page }) => {
+    const { t, s, open, send } = await windowFixture(page, "screen", "property_manager", {
+      price: priceFor(126000),
+    });
+    await open();
+    await expect(t("action-window")).toContainText("$760 over");
+    await expect(t("action-window")).not.toContainText("Decline instead");
+    await t("aw-rec-decline").check();
+    await t("aw-note").fill("Too expensive");
+    await send();
+    expect(s.posts[0].rec).toBe("decline");
+  });
+  for (const screened of [false, true])
+    test("HOA decision screened=" + screened, async ({ page }) => {
+      const { t, open, send } = await windowFixture(page, "approve", "hoa_admin", {
+        price: priceFor(126000),
+        screening: screened ? { by: "Sam", rec: "approve", note: "Good price" } : null,
+      });
+      await open();
+      await expect(t("action-window")).toContainText(screened ? "Good price" : "Not screened yet");
+      await t("aw-note").fill("Board agreed");
+      await send("Approved");
+    });
+  for (const mode of ["revise", "close"])
+    test("decline " + mode, async ({ page }) => {
+      const { t, s, open, send } = await windowFixture(page, "decline");
+      await open();
+      await t("aw-mode-" + mode).check();
+      if (mode === "close") await expect(t("aw-submit")).toHaveClass(/red/);
+      await t("aw-note").fill("Over budget");
+      await send(mode === "close" ? "Declined" : "Submitted");
+      expect(s.posts[0]).toMatchObject({ mode, note: "Over budget", round: 1 });
+    });
+  for (const over of [false, true])
+    test("staff override eligible people over=" + over, async ({ page }) => {
+      const { t, s, open, send } = await windowFixture(page, "override", "admin", {
+        price: priceFor(over ? 126000 : 48000),
+      });
+      await open();
+      await t("aw-submit").click();
+      await expect(t("aw-error")).toContainText("Who authorized");
+      await t("aw-action-approve").check();
+      await t("aw-authorizer").selectOption(over ? "h" : "pm");
+      await expect(t("aw-authorizer").locator("option")).toHaveCount(2);
+      await t("aw-authorizedVia-phone").check();
+      await t("aw-authorizedAt").fill(ago(2).slice(0, 16));
+      await t("aw-reason").fill("Confirmed the total by phone with the approver.");
+      await t("aw-confirm").check();
+      s.changes.override = { state: "pending" };
+      await send("Approved");
+      await expect(t("hub-item")).toContainText(
+        "Staff override · waiting for " + (over ? "HOA Admin" : "Property Manager") + " to confirm",
+      );
+      expect(s.posts[0].confirm).toBe(true);
+    });
+});
+
+test.describe("L2d finish and sign-in", () => {
+  for (const extra of [true, false])
+    test("crew completion extra=" + extra, async ({ page }) => {
+      const { s, t, open, send } = await windowFixture(page, extra ? "crew_done" : "complete", "contractor", {
+        type: extra ? "extra_work" : "service_request",
+        price: undefined,
+        requireCompletionPhoto: extra,
+      });
+      await open();
+      expect(s.pending).toBe(0);
+      await expect(t("aw-pdf")).toHaveCount(0);
+      await expect(t("action-window")).not.toContainText("$");
+      await expect(page.locator('[data-testid^="action-"]:not([data-testid="action-window"])')).toHaveCount(1);
+      if (extra) {
+        await t("aw-submit").click();
+        await expect(t("aw-error")).toContainText("Photos");
+        await t("aw-photos").setInputFiles(image);
+      }
+      await t("date-pick").click();
+      for (const d of [ago(32), ago(-2)]) {
+        await t("aw-date").fill(d.slice(0, 10));
+        await t("aw-submit").click();
+        await expect(t("aw-error")).toContainText("Completed on");
+      }
+      expect(s.posts).toHaveLength(0);
+      await page.getByText("Yesterday", { exact: true }).click();
+      await send(extra ? "Work done" : "Completed");
+      expect(s.posts[0].path).toBe(extra ? "crew-done" : "complete");
+    });
+  for (const done of [true, false])
+    test("AM invoice after crew=" + done, async ({ page }) => {
+      const { s, t, open, send } = await windowFixture(page, "complete", "contractor_manager", {
+        requireCompletionPhoto: true,
+        status: { key: done ? "work_done" : "approved", label: done ? "Work done" : "Approved" },
+        completion: done ? { on: "2026-12-21", photoCount: 2 } : null,
+      });
+      await open();
+      await t("aw-submit").click();
+      await expect(t("aw-error")).toContainText("Final invoice PDF");
+      if (done) {
+        await expect(t("aw-note")).toHaveCount(0);
+        await expect(t("date-pick")).toHaveCount(0);
+      } else await t("aw-photos").setInputFiles(image);
+      await t("aw-pdf").setInputFiles(quote);
+      await send("Completed");
+      expect(s.posts[0].invoicePdf.fileName).toBe("quote.pdf");
+      expect(!!s.posts[0].completedOn).toBe(!done);
+    });
+  test("reopen and retry a rejected action", async ({ page }) => {
+    const { s, t, open, send } = await windowFixture(page, "reopen");
+    await open();
+    await t("aw-reason-damage").check();
+    await t("aw-note").fill("Fence broken");
+    s.failure = 403;
+    await t("aw-submit").click();
+    await expect(t("aw-error")).toHaveText("Not allowed");
+    await send("Reopened");
+    expect(s.posts[1].reason).toBe("damage");
+  });
+  test("old company sees banner but no actions", async ({ page }) => {
+    await setupOrder(page, "contractor_manager", {
+      actions: [],
+      former: { toCompany: "West", removedAt: ago(0) },
+      rerouteBanner: { text: "Moved to West", eventId: "move" },
+    });
+    await page.goto(full);
+    await expect(page.getByTestId("banner")).toContainText("Moved to West");
+    await page.getByTestId("item-menu").click();
+    await expect(page.locator('[data-testid^="action-"]')).toHaveCount(0);
+  });
+  test("session reminder, dispute before work and next approval", async ({ page }) => {
+    const { t } = await windowFixture(page, "", "hoa_admin");
+    let takenBack=false;
+    await page.route("**/api/synchub/items/i1052",async route=>{
+      await route.fulfill({json:{...standard()[0],communityId:"villas",communityName:"Villas",location:{},photos:[],actions:[],createdBy:{name:"Lee"},price:priceFor(126000),version:takenBack?3:2,status:takenBack?{key:"price_sent",label:"Price sent"}:{key:"approved",label:"Approved"}}});
+    });
+    const posts: any[] = [];
+    const overrides = [1, 2].map((n) => ({
+      overrideId: "o" + n,
+      itemId: "i1052",
+      number: 1052,
+      title: "Repair " + n,
+      community: "Villas",
+      action: "approve",
+      priceCents: 126000,
+      staffName: "Lee",
+      authorizedAt: ago(1),
+      authorizedVia: "phone",
+      reason: "Approved by phone",
+      proofFileId: "pdf",
+    }));
+    await page.route("**/api/synchub/overrides/**", async (r) => {
+      if (r.request().method() === "GET") return r.fulfill({ json: { overrides } });
+      posts.push(r.request().postDataJSON());
+      overrides.shift();
+      if(posts.at(-1).answer==="wrong")takenBack=true;
+      await r.fulfill({ json: { status: { key: "price_sent" } } });
+    });
+    await page.goto(full);
+    await expect(t("action-window")).toContainText("Repair 1");
+    await t("aw-back").click();
+    await page.reload();
+    await expect(t("hub-item")).toBeVisible();
+    await expect(t("action-window")).toHaveCount(0);
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await page.setViewportSize({ width: 390, height: 820 });
+    await expect(t("hub-item")).toContainText("Approved");
+    await t("answer-wrong").click();
+    await t("aw-submit").click();
+    await expect(t("aw-error")).toContainText("What's wrong");
+    expect(posts).toHaveLength(0);
+    await shot(page, "answer");
+    await t("answer-note").fill("This was never authorized");
+    await t("aw-submit").click();
+    await expect(t("action-window")).toContainText("Repair 2");
+    await expect(t("hub-item")).toContainText("Price sent");
+    await t("answer-confirm").click();
+    await t("aw-submit").click();
+    await expect(t("action-window")).toHaveCount(0);
+    expect(posts.map((x) => x.answer)).toEqual(["wrong", "confirm"]);
+  });
+  test("notification marks read and opens full detail", async ({ page }) => {
+    const { t } = await windowFixture(page, "", "hoa_admin");
+    let read = false;
+    await page.route("**/api/notifications?limit=20", (r) =>
+      r.fulfill({
+        json: [{ id: "n1", title: "Work order", body: "New price", hubItemId: "i1052", createdAt: ago(1) }],
+      }),
+    );
+    await page.route("**/api/notifications/n1/read", (r) => {
+      read = r.request().method() === "PUT";
+      return r.fulfill({ json: {} });
+    });
+    await go(page);
+    await t("button-notifications").click();
+    await t("button-notification-n1").click();
+    await expect(page).toHaveURL(full);
+    await expect(t("hub-item")).toBeVisible();
+    expect(read).toBe(true);
+  });
+});
+
+test('L2d pending check runs again after five minutes without blocking the page',async({page})=>{
+  await page.clock.install();
+  const {s,t}=await windowFixture(page,'','property_manager');
+  await page.goto(full);
+  await expect(t('hub-item')).toBeVisible();
+  await expect.poll(()=>s.pending).toBeGreaterThan(0);
+  const initial=s.pending;
+  await page.clock.fastForward(300001);
+  await expect.poll(()=>s.pending).toBeGreaterThan(initial);
+});

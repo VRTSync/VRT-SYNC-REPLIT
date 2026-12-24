@@ -251,3 +251,42 @@ test("upload retry reuses photo and PDF keys and URLs, including after partial f
   assert.equal(first.photos[0].idempotencyKey, "one");
   assert.equal(first.quotePdf.uploadURL, "file/pdf");
 });
+
+test("action dates follow Denver, including DST, weekends and the completion window", async () => {
+  const { validate, instant, localTime, workingDays } = await load("synchub/actions/validate.ts");
+  assert.equal(instant("2026-03-08T02:15"), "");
+  assert.equal(instant("2026-07-04T13:00"), "2026-07-04T19:00:00.000Z");
+  const now = new Date("2026-12-24T03:00:00Z");
+  assert.equal(localTime(now), "2026-12-23T20:00");
+  assert.deepEqual(workingDays("2026-12-18"), ["2026-12-21", "2026-12-22", "2026-12-23"]);
+  const errors = (completedOn, extra = {}) =>
+    validate(
+      "complete",
+      { status: { key: "approved" }, ...extra },
+      { v: { completedOn }, photos: [] },
+      false,
+      now,
+    );
+  for (const day of ["2026-11-22", "2026-12-24", ""]) assert.ok(errors(day).completedOn);
+  assert.deepEqual(errors("2026-11-23"), {});
+  assert.ok(errors("2026-12-23", { requireCompletionPhoto: true }).photos);
+  assert.deepEqual(
+    Object.keys(errors("", { status: { key: "work_done" }, type: "extra_work", requireCompletionPhoto: true })),
+    ["pdf"],
+  );
+});
+test("action validation: guarded crew instructions, decision notes, override, pricing and confirmation", async () => {
+  const { validate } = await load("synchub/actions/validate.ts");
+  const check = (key, v = {}, i = {}, confirm = false) =>
+    validate(key, i, { v, photos: [] }, confirm, new Date("2026-12-23T18:00Z"));
+  for (const instructions of ["$480", "$ 1,260", "480 dollars", "about 500 bucks", "1.50 UsD"])
+    assert.ok(check("assign_crew", { crewUserId: "a", instructions }).instructions);
+  for (const instructions of ["4 hours", "#1052"])
+    assert.deepEqual(check("assign_crew", { crewUserId: "a", instructions }), {});
+  assert.ok(check("approve", { note: "  " }).note);
+  assert.ok(check("send_price", { price: "44" }, { price: {} }).reason);
+  assert.ok(check("reroute", { companyId: "c", reason: "long enough" }, {}, true).confirm);
+  for (const authorizedAt of ["2026-12-23T11:01", "2026-11-23T10:59"])
+    assert.ok(check("override", { authorizedAt }).authorizedAt);
+  assert.ok(!check("override", { authorizedAt: "2026-11-23T11:00" }).authorizedAt);
+});

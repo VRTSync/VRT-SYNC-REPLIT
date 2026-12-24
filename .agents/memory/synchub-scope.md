@@ -31,3 +31,9 @@ For web work order creation, keep the routing API unchanged. Say “the Property
 **Why:** The user chose this preview rather than extending the API to provide management company names and complete category lists.
 
 **How to apply:** Keep Account Managers on their own company without requesting routing options; use the property limit for the live price preview.
+
+Property Managers can recommend declining an over-limit price, not decline it or request a revision. Never substitute a decision for a screening recommendation.
+
+**Why:** The owner explicitly chose recommendation only over the mockup’s “Decline instead.” HOA Admin retains the final decision.
+
+**How to apply:** Mirror API action permissions in later clients. Use the contractor company for the price sender, the Property Manager for returns, and one crew supervisor without guessing who is currently assigned.

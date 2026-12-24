@@ -303,3 +303,57 @@
 .vrt-synchub .cr-sent .tabwait{display:block}
 @media(max-width:1024px){.vrt-synchub .ib-panel.cr{width:100%}}
 @media(max-width:550px){.vrt-synchub .cr-body{padding-inline:14px}.vrt-synchub .cr footer{flex-wrap:wrap;padding:12px 14px;justify-content:flex-end}.vrt-synchub .cr footer span{flex-basis:100%}.vrt-synchub .cr-radios.cats{grid-template-columns:1fr 1fr}.vrt-synchub .cr .cr-radios label{padding:9px;gap:6px}.vrt-synchub .cr-sent .sh-row{grid-template-columns:40px minmax(0,1fr)}.vrt-synchub .cr-sent .sh-stat{grid-column:2}}
+
+/* SyncHub D–H: shared action window */
+.vrt-app .aw-bg{max-width:none;position:fixed;inset:0;z-index:2600;background:#091b32a1;display:grid;place-items:center;padding:18px;overscroll-behavior:contain}
+.vrt-app:has(.aw-bg) :is(#page-content,.ib-panel){overflow:hidden}
+.aw-bg .aw{width:560px;max-width:100%;max-height:calc(100dvh - 36px);display:flex;flex-direction:column;background:white;border-radius:18px;box-shadow:0 24px 74px #05142655;overflow:hidden;outline:0;color:var(--navy);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.aw :is(header,footer,.aw-strip){display:flex;align-items:center;gap:12px;padding:14px 22px}
+.aw header{background:linear-gradient(128deg,var(--vrt-band-a),var(--vrt-band-b));justify-content:space-between;color:white;padding-block:18px}
+.aw header small{color:#83dfd4;letter-spacing:1.15px;text-transform:uppercase;font-size:11px;font-weight:750}
+.aw header h2{font-size:21px;margin:3px 0 0;color:white;line-height:1.2;letter-spacing:-.4px}
+.aw button,.aw input[type=radio],.aw label:has(input){cursor:pointer}
+.aw header button,.aw-files span button{flex:none;background:#ffffff16;border:1px solid #ffffff38;border-radius:9px;color:white;font-size:22px;width:34px;height:34px;line-height:1}
+.aw .aw-strip{background:#f7f9fb;border-bottom:1px solid var(--gray-200);font-weight:500}
+.aw small{font-size:12.5px;display:block;color:var(--gray-600);font-weight:500}
+.aw .aw-strip b{display:block;line-height:1.35;margin-bottom:3px}
+.aw .aw-body{overflow:auto;min-height:0;overscroll-behavior:contain;padding:20px 22px;display:flex;flex-direction:column;gap:17px}
+.aw-body>*{flex:none;min-width:0;margin:0}
+.aw fieldset{border:0;padding:0;min-width:0;border-radius:9px}
+.aw legend,.aw-body>label{font-size:13px;font-weight:700;padding:0;margin-bottom:6px}
+.aw .aw-options{display:flex;flex-wrap:wrap;gap:8px}
+.aw-options :is(button,label){display:flex;align-items:center;text-align:left;gap:8px;border-radius:10px;padding:10px 12px;border:1px solid var(--gray-200);background:white;font:inherit;font-size:13px;font-weight:600;color:var(--navy);flex:1 1 auto}
+.aw-options label:has(b){width:100%}
+.aw-options em{display:inline-block;margin-left:10px;font-size:11px;border-radius:12px;color:#10634c;background:#dbf8ec;padding:2px 8px;font-style:normal}
+.aw-options :is(label,button):hover{border-color:#8ecbc7}
+.aw-options :is(label:has(:checked),button[aria-pressed=true]){background:#edfbf8;border-color:var(--teal-dark);box-shadow:inset 0 0 0 1px var(--teal-dark);color:#0e7169}
+.aw :is(input,textarea,select){border:1px solid var(--gray-200);background:white;color:var(--navy);font:inherit;font-weight:500;color-scheme:light;accent-color:var(--teal-dark);margin:0}
+.aw :is(textarea,select,input:not([type=checkbox],[type=radio],[type=file])){display:block;width:100%;border-radius:9px;min-height:41px;padding:10px 12px;resize:vertical}
+.aw .aw-options+input,.aw label textarea,.aw .aw-tick{margin-top:9px}
+.aw input:is([type=radio],[type=checkbox]){width:16px;height:16px;flex:none}
+.aw .aw-tick{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:650}
+.aw :is(.danger,.warn,.info,.aw-price){border:1px solid #bcece6;background:#edfbf8;color:#08675d;font-size:13px;border-radius:11px;padding:12px 14px}
+.aw .danger{color:#a52021;background:#fff3f3;border-color:#fecaca}
+.aw .warn{color:#8d510c;background:#fffaec;border-color:#f5de9a}
+.aw .bad{color:#b11f22;margin-top:5px}
+.aw .invalid{outline:1.5px solid #dc2626;outline-offset:3px;border-radius:7px}
+.aw .aw-price{display:grid;gap:4px;font-weight:600}
+.aw-price strong{font-size:28px;line-height:1.25;letter-spacing:-.7px;color:var(--navy)}
+.aw .aw-price.over{color:#6940aa;background:#f7f4ff;border-color:#e2d6fa}
+.aw-bar{height:7px;background:#cbe6dc;border-radius:8px;overflow:hidden;margin:6px 0 2px}
+.aw-bar i{display:block;height:100%;background:#1ca57c}
+.aw .over .aw-bar{background:#8653ca}.aw .over .aw-bar i{background:#bca0e7}
+.aw-files{display:flex;gap:9px;flex-wrap:wrap;margin-top:7px}
+.aw-files :is(label,span){position:relative;display:flex;align-items:center;border:1px dashed #a2bac7;border-radius:9px;color:var(--teal-dark);font-weight:650;padding:10px;font-size:13px;overflow:hidden;max-width:100%}
+.aw-files span{border:0;background:#eef8f7;gap:8px}.aw-files span:has(img){padding:0}
+.aw-files span button{width:24px;height:24px;background:var(--navy);font-size:17px}
+.aw-files img{width:96px;height:72px;object-fit:cover}.aw-files img+button{position:absolute;top:4px;right:4px}
+.aw-files input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.aw-files label:focus-within{box-shadow:var(--vrt-ring)}
+.aw footer{border-top:1px solid var(--gray-200);background:white;gap:9px}
+.aw footer small{flex:1;min-width:0}
+.aw footer .btn.red{color:white;background:#bc2d36;border-color:#bc2d36}
+.aw .aw-spinner{display:block;width:17px;height:17px;border:2px solid #ffffff77;border-top-color:white;border-radius:50%;animation:aw-spin .8s linear infinite}
+@keyframes aw-spin{to{transform:rotate(360deg)}}
+.aw-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2700;border-radius:11px;background:#0e3d42;color:white;padding:12px 18px;font-weight:600;box-shadow:0 5px 20px #071a302b;pointer-events:none}
+@media(max-width:599px){.vrt-app .aw-bg{padding:0;grid-template-columns:minmax(0,1fr)}.aw-bg .aw{width:100%;max-height:100dvh;border-radius:0}.aw :is(header,footer,.aw-strip,.aw-body){padding:14px}.aw footer{flex-wrap:wrap;justify-content:flex-end}.aw footer small:not(:empty){flex-basis:100%}.aw .btn{white-space:normal}}
