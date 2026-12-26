@@ -842,6 +842,7 @@ test("multiple layers toggle independently and a safety pin opens its item", asy
     });
   });
   await page.goto(view + "?tab=map");
+  await expect(t("open-full-map")).toHaveAttribute("href", "/app/map?community=a");
   await expect(t("manage-assets")).toHaveAttribute(
     "href",
     "/web/admin/community/a/assets",

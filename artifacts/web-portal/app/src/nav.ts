@@ -6,13 +6,14 @@ export interface NavGroup { heading?: string; items: NavItem[] }
 const dash: NavItem = { label: "Dashboard", icon: "grid", href: "/", app: true };
 const schedule: NavItem = { label: "Schedule", icon: "calendar", href: "/schedule", app: true };
 const hub: NavItem = { label: "SyncHub", icon: "hub", href: "/synchub", app: true };
-// Staff and Board Members never have anything waiting on them, so their link has no badge.
+const propertyMap: NavItem = { label: "Map", icon: "map", href: "/map", app: true };
+// Staff and Board Members have no waiting badge.
 const hubCounted: NavItem = { ...hub, badgeKey: "synchub" };
 
 function admin(): NavGroup[] {
   const b = "/web/admin";
   return [
-    { heading: "Overview", items: [{ ...dash, label: "Home" }, {label:"Support",icon:"inbox",href:"/support",app:true}, schedule, hub] },
+    { heading: "Overview", items: [{ ...dash, label: "Home" }, {label:"Support",icon:"inbox",href:"/support",app:true}, schedule, hub, propertyMap] },
     { heading: "Communities", items: [
       { label: "Communities", icon: "building", href: "/communities", app: true },
       { label: "Commercial Clients", icon: "briefcase", href: b + "/organizations" },
@@ -45,20 +46,20 @@ export function navFor(role: string): NavGroup[] {
   switch (role) {
     case "admin": return admin();
     case "property_manager": { const b = "/web/pm"; return [{ items: [dash, schedule, hubCounted,
-      it(b, "Map", "map", "/map"), it(b, "Invoices", "dollar", "/invoices"),
+      propertyMap, it(b, "Invoices", "dollar", "/invoices"),
       it(b, "Documents", "file", "/documents"), it(b, "Reports", "bar", "/reports"), it(b, "Users", "users", "/users"),
       it(b, "Contacts", "contact", "/contacts")] }]; }
     case "hoa_admin": { const b = "/web/hoa"; return [{ items: [dash, schedule, hubCounted,
-      it(b, "Map", "map", "/map"),
+      propertyMap,
       it(b, "Invoices", "dollar", "/invoices"), it(b, "Documents", "file", "/documents"), it(b, "Reports", "bar", "/reports"),
       it(b, "Users", "users", "/users"), it(b, "Contacts", "contact", "/contacts")] }]; }
     case "hoa_member": { const b = "/web/hoa"; return [{ items: [dash, schedule, hub,
-      it(b, "Map", "map", "/map"), it(b, "Invoices", "dollar", "/invoices"),
+      propertyMap, it(b, "Invoices", "dollar", "/invoices"),
       it(b, "Documents", "file", "/documents"), it(b, "Reports", "bar", "/reports"), it(b, "Contacts", "contact", "/contacts")] }]; }
-    case "contractor_manager": { const b = "/web/contractor"; return [{ items: [dash, schedule, hubCounted,
-      it(b, "Map", "map", "/map")] }]; }
-    case "contractor": { const b = "/web/contractor"; return [{ items: [dash, { ...hubCounted, label: "My work" },
-      it(b, "Map", "map", "/map")] }]; }
+    case "contractor_manager": { return [{ items: [dash, schedule, hubCounted,
+      propertyMap] }]; }
+    case "contractor": { return [{ items: [dash, { ...hubCounted, label: "My work" },
+      propertyMap] }]; }
     default: return [{ items: [dash] }];
   }
 }

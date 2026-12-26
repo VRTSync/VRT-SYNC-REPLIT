@@ -1,4 +1,4 @@
-import { isStaff, webBase } from "./session";
+import { isStaff } from "./session";
 
 const enc = encodeURIComponent;
 
@@ -10,10 +10,7 @@ export function taskHref(role: string, taskId: string, communityId: string | nul
   return null;
 }
 
-export function assetHref(role: string, communityId: string | null | undefined): string | null {
-  if (isStaff(role)) {
-    if (!communityId) return null;
-    return "/app/communities/" + enc(communityId) + "?tab=map";
-  }
-  return webBase(role) + "/map";
+export function assetHref(_role: string, communityId: string | null | undefined, itemId: string): string | null {
+  if (!communityId || !itemId) return null;
+  return `/app/map?community=${enc(communityId)}&item=${enc(itemId)}`;
 }

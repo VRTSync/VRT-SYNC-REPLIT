@@ -99,7 +99,7 @@ test(`${route} retry delegates exactly once after repeated renders`, async ({ pa
   expect(await page.evaluate(() => (window as any).calls)).toEqual([['refresh']]);
 });
 
-// Exercise each built customer shell and its real Map and topbar scripts.
+// Exercise each built customer shell and its real menu and topbar scripts.
 // Keep tiles, the API and destination pages independent of live accounts.
 for (const [role, shell] of Object.entries({
   property_manager: 'pm', hoa_admin: 'hoa', hoa_member: 'hoa', contractor_manager: 'contractor', contractor: 'contractor',
@@ -109,8 +109,8 @@ for (const [role, shell] of Object.entries({
     const reads: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    const map = `/web/${shell}/map`;
-    await page.route(map, r => r.fulfill({ path: `dist/templates/${shell}-shell.html` }));
+    const account = `/web/${shell}/account`;
+    await page.route(account, r => r.fulfill({ path: `dist/templates/${shell}-shell.html` }));
     await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
     await page.route('/leaflet-map.html', r => r.fulfill({ contentType: 'text/html', body: '<body></body>' }));
     await page.route(/\/app(?:[/?]|$)/, r => r.fulfill({ contentType: 'text/html', body: '<main>Destination</main>' }));
@@ -125,18 +125,18 @@ for (const [role, shell] of Object.entries({
       if (r.request().method() === 'PUT') reads.push(path);
       return r.fulfill({ json: [] });
     });
-    const links = ['dashboard', ...(role === 'contractor' ? ['my-work'] : ['schedule', 'synchub'])];
+    const links = ['dashboard', 'map', ...(role === 'contractor' ? ['my-work'] : ['schedule', 'synchub'])];
     for (const link of links) {
-      await page.goto(map);
-      await expect(page.locator('#map-iframe')).toBeVisible();
+      await page.goto(account);
+      await expect(page.getByTestId('link-nav-map')).toHaveAttribute('href', '/app/map?community=a');
       await expect(page.locator('#nav-links a[href*="/tasks"], #nav-links a[href*="/requests"]')).toHaveCount(0);
       if (role === 'contractor') await expect(page.getByTestId('link-nav-schedule')).toHaveCount(0);
       await page.getByTestId('link-nav-' + link).click();
-      const dest = link === 'dashboard' ? '/app' : link === 'schedule' ? '/app/schedule' : '/app/synchub';
+      const dest = link === 'map' ? '/app/map?community=a' : link === 'dashboard' ? '/app' : link === 'schedule' ? '/app/schedule' : '/app/synchub';
       await expect(page).toHaveURL(dest);
     }
-    await page.goto(map);
-    await expect(page.locator('#map-iframe')).toBeVisible();
+    await page.goto(account);
+    await expect(page.getByTestId('link-nav-map')).toHaveAttribute('href', '/app/map?community=a');
     if (shell !== 'contractor') {
       const tools = ['Invoices', 'Documents', 'Reports', 'Contacts'];
       if (role !== 'hoa_member') tools.push('Users');
@@ -153,7 +153,7 @@ for (const [role, shell] of Object.entries({
       await expect(page.getByTestId('create-extra-work')).toHaveAttribute('href', '/app/synchub?new=extra_work');
     }
     for (const id of ['old', 'hub']) {
-      await page.goto(map);
+      await page.goto(account);
       await page.getByTestId('button-notifications').click();
       await page.getByTestId('button-notification-' + id).click();
       await expect(page).toHaveURL(id === 'old' ? '/app/synchub' : '/app/synchub/items/i');

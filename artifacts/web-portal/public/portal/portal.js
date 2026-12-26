@@ -21,15 +21,15 @@
   const NAV = {
     contractor: [
       dashboard, { ...hub, label: 'My work' },
-      { route: 'map',              label: 'Map',               icon: iconMap() },
+      { href: '/app/map', label: 'Map', icon: iconMap() },
     ],
     contractor_manager: [
       ...appLinks,
-      { route: 'map',              label: 'Map',               icon: iconMap() },
+      { href: '/app/map', label: 'Map', icon: iconMap() },
     ],
     hoa_admin: [
       ...appLinks,
-      { route: 'map',        label: 'Map',             icon: iconMap() },
+      { href: '/app/map', label: 'Map', icon: iconMap() },
       { route: 'invoices',   label: 'Invoices',        icon: iconDollar() },
       { route: 'documents',  label: 'Documents',       icon: iconFile() },
       { route: 'reports',    label: 'Reports',         icon: iconBarChart() },
@@ -38,7 +38,7 @@
     ],
     hoa_member: [
       ...appLinks,
-      { route: 'map',        label: 'Map',             icon: iconMap() },
+      { href: '/app/map', label: 'Map', icon: iconMap() },
       { route: 'invoices',   label: 'Invoices',        icon: iconDollar() },
       { route: 'documents',  label: 'Documents',       icon: iconFile() },
       { route: 'reports',    label: 'Reports',         icon: iconBarChart() },
@@ -46,7 +46,7 @@
     ],
     property_manager: [
       ...appLinks,
-      { route: 'map',        label: 'Map',             icon: iconMap() },
+      { href: '/app/map', label: 'Map', icon: iconMap() },
       { route: 'invoices',   label: 'Invoices',        icon: iconDollar() },
       { route: 'documents',  label: 'Documents',       icon: iconFile() },
       { route: 'reports',    label: 'Reports',         icon: iconBarChart() },
@@ -217,6 +217,8 @@
     }
 
     /* Community area */
+    const mapLink = document.getElementById('nav-links')?.querySelector('[data-testid="link-nav-map"]');
+    if (mapLink) mapLink.href = PortalRouter.mapHref();
     const communityArea = document.getElementById('community-area');
     if (!communityArea) return;
 

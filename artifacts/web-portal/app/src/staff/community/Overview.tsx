@@ -143,6 +143,9 @@ export function CommunityMap({
     <>
       {large && (
         <div className="cv-actions">
+          <a data-testid="open-full-map" href={`/app/map?community=${encodeURIComponent(row.id)}`}>
+            Open the full map
+          </a>
           <a data-testid="manage-layers" href={legacy(row.id, "layers")}>
             Manage layers
           </a>

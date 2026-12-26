@@ -54,7 +54,7 @@ export function Search({ role }: { role: string }) {
       navigate("/synchub/items/" + encodeURIComponent(r.id));
       return;
     }
-    const href = assetHref(role, rc);
+    const href = assetHref(role, rc, r.id);
     if (!href) { setNavError("That result has no community, so it can't be opened."); return; }
     window.location.assign(href);
   };

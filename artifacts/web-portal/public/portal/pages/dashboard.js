@@ -881,7 +881,7 @@ function _renderMapLayersPanel(layers, communityId) {
     const items = displayable.slice(0, 8).map(function(l) {
       const color = l.color || '#25C1AC';
       const name  = M.esc(l.displayName || l.name || l.layerKey || 'Layer');
-      return `<div class="pm-ml-row" data-portal-nav="map" role="button" tabindex="0" title="Open ${name} on map">
+      return `<div class="pm-ml-row" data-portal-nav="map" data-portal-params="${M.esc(JSON.stringify({ layer: l.layerKey }))}" role="button" tabindex="0" title="Open ${name} on map">
         <span class="pm-ml-dot" style="background:${color}"></span>
         <span class="pm-ml-name">${name}</span>
         <svg class="pm-ml-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
@@ -1062,7 +1062,7 @@ async function _initMapPreview(communityId) {
     return;
   }
 
-  // Portal adapter — same endpoints as portal/pages/map.js
+  // Portal adapter for the shared map renderer
   const portalAdapter = {
     fetchLayers: (cid) =>
       PortalAPI.apiFetch(`/api/map-layers?communityId=${cid}`),

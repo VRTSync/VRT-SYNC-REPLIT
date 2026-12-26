@@ -15,7 +15,17 @@ window.PortalRouter = (function () {
     routes[name] = renderFn;
   }
 
+  function mapHref(layer) {
+    const id = window.PortalState?.getActiveCommunity()?.id;
+    if (!id) return '/app/map';
+    const query = new URLSearchParams({ community: id });
+    const views = { community: 'overview', irrigation: 'water', trees: 'trees', snow: 'snow' };
+    if (Object.hasOwn(views, layer)) query.set('view', views[layer]);
+    return '/app/map?' + query;
+  }
+
   function navigate(routeName, pushState = true, params = {}) {
+    if (routeName === 'map') return window.location.assign(mapHref(params.layer));
     currentParams = params;
     const base = getBase();
     let path = base + '/' + routeName;
@@ -30,6 +40,7 @@ window.PortalRouter = (function () {
   }
 
   function render(routeName, params) {
+    if (routeName === 'map') return window.location.replace(mapHref(params?.layer));
     if (typeof window._dashMapCleanup === 'function') {
       window._dashMapCleanup();
     }
@@ -137,5 +148,5 @@ window.PortalRouter = (function () {
     }
   }
 
-  return { register, navigate, render, refresh, init, getRouteFromPath, getCurrentRoute, getParams, parseRoute };
+  return { mapHref, register, navigate, render, refresh, init, getRouteFromPath, getCurrentRoute, getParams, parseRoute };
 })();

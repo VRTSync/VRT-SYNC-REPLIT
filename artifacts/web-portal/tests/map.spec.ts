@@ -1026,3 +1026,16 @@ for (const [mode, role] of [
     await expect(page.getByTestId("circle")).toBeVisible();
     await expect(page.getByTestId("present")).toHaveCount(0);
   });
+
+test("Dashboard water link, item search and work order open their map destinations", async ({ page }) => {
+  await open(page, "views", "property_manager", "&view=water");
+  await expect(page.getByTestId("view-Water")).toHaveAttribute("aria-pressed", "true");
+  await page.route("**/api/search?**", route => route.fulfill({ json: [
+    { id: "tree0", label: "tree 0", type: "asset", communityId: "a" },
+  ] }));
+  await page.getByLabel("Search work orders and mapped items").fill("tree");
+  await page.getByTestId("option-search-asset-tree0").click();
+  await expect(page.getByTestId("details")).toContainText("tree 0");
+  await page.goto("/app/map?community=a&wo=w");
+  await expect(page.getByTestId("details")).toContainText("Safety work");
+});

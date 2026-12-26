@@ -1,4 +1,4 @@
-import { isStaff, webBase } from "../session";
+import { isStaff } from "../session";
 import type { LayerGroup, PropertyScheduleCounts } from "./types";
 
 export interface LayerDef {
@@ -91,13 +91,13 @@ export function openTarget(
   return cid;
 }
 
-export function fullMapHref(role: string, communityId: string | null): string {
-  if (isStaff(role)) {
-    return communityId
-      ? `/app/communities/${encodeURIComponent(communityId)}?tab=map`
-      : "/web/admin/communities";
-  }
-  return `${webBase(role)}/map`;
+const mapView = { community: "overview", irrigation: "water", trees: "trees", snow: "snow" };
+
+export function fullMapHref(_role: string, communityId: string | null, layer?: LayerGroup | null): string {
+  if (!communityId) return "/app/map";
+  const query = new URLSearchParams({ community: communityId });
+  if (layer) query.set("view", mapView[layer]);
+  return `/app/map?${query}`;
 }
 
 export type WorkPin = {id:string;number:number;title:string;safety:boolean;latitude:number|null;longitude:number|null};

@@ -23,7 +23,7 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     hoa_member: ["Dashboard", "Schedule", "SyncHub", "Map", "Invoices", "Documents", "Reports", "Contacts"],
     contractor_manager: ["Dashboard", "Schedule", "SyncHub", "Map"],
     contractor: ["Dashboard", "My work", "Map"],
-    admin: ["Home", "Support", "Schedule", "SyncHub", "Communities", "Commercial Clients", "Users", "Contacts", "Contracts", "Invoices", "Reports", "SyncHub reports",
+    admin: ["Home", "Support", "Schedule", "SyncHub", "Map", "Communities", "Commercial Clients", "Users", "Contacts", "Contracts", "Invoices", "Reports", "SyncHub reports",
       "Templates", "Asset Types", "Xeriscape Planner", "Data Import", "Exports"],
   };
   for (const [role, labels] of Object.entries(expected)) {
@@ -39,6 +39,7 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     const hub = items[role === "contractor" ? 1 : 2];
     assert.deepEqual([hub.app, hub.href], [true, "/synchub"]);
     const rest = role === "contractor" ? items.slice(2) : items.slice(3);
+    assert.deepEqual(rest.shift(), { label: "Map", icon: "map", href: "/map", app: true });
     assert.ok(rest.every(i =>
       (role === "admin" && i.label === "Communities") ? (i.app === true && i.href === "/communities") :
       (role === "admin" && i.label === "SyncHub reports") ? (i.app === true && i.href === "/synchub/reports") : (role === "admin" && i.label === "Users")

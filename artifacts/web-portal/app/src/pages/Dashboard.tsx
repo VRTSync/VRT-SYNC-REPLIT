@@ -238,7 +238,7 @@ export default function Dashboard() {
     ? `${plural(properties.length, "property", "properties")} · ${plural(totalAssetsMapped, "asset", "assets")} mapped`
     : null;
 
-  const mapHref = fullMapHref(role, isOverview ? null : activeId);
+  const mapHref = fullMapHref(role, isOverview ? null : activeId, selectedLayer);
   const selectedLayerLabel = selectedLayer ? LAYER_BY_KEY[selectedLayer].label : null;
   const fullMapLabel =
     !isOverview && selectedLayerLabel ? `Open full map · ${selectedLayerLabel}` : "Open full map";

@@ -184,12 +184,17 @@ test("layer helpers hide empty layers, resolve starting layer, and flag allHidde
   assert.deepEqual(empty.layers, []);
   assert.equal(resolveStartingLayer({ visible: empty.layers, storedLayer: "community", preference: null }), null);
 
-  // fullMapHref
-  assert.equal(fullMapHref("admin", "c1"), "/app/communities/c1?tab=map");
-  assert.equal(fullMapHref("admin", null), "/web/admin/communities");
-  assert.equal(fullMapHref("hoa_admin", "c1"), "/web/hoa/map");
-  assert.equal(fullMapHref("property_manager", "c1"), "/web/pm/map");
-  assert.equal(fullMapHref("contractor_manager", null), "/web/contractor/map");
+  const { assetHref } = await loadAppModule("dest.ts");
+  for (const role of APP_ROLES) {
+    assert.equal(fullMapHref(role, null), "/app/map");
+    assert.equal(fullMapHref(role, "c1"), "/app/map?community=c1");
+    for (const [layer, view] of Object.entries({community:"overview", irrigation:"water", trees:"trees", snow:"snow"})) {
+      assert.equal(fullMapHref(role, "c1", layer), `/app/map?community=c1&view=${view}`);
+    }
+    assert.equal(assetHref(role, "a&b", "id/1"), "/app/map?community=a%26b&item=id%2F1");
+    assert.equal(assetHref(role, null, "id"), null);
+  }
+
 });
 
 // ── 4. openTarget tests ───────────────────────────────────────────────────────
@@ -380,4 +385,52 @@ test('Dashboard stays single-layer unless staff explicitly supplies a multi-sele
  assert.deepEqual(selectedMapLayers(layers,null,[]),[]);
  assert.equal(located({latitude:0,longitude:0}),true);
  assert.equal(located({latitude:null,longitude:0}),false);
+});
+
+for (const [portal, allowed] of Object.entries({
+  pm: ["property_manager"], hoa: ["hoa_admin", "hoa_member"], contractor: ["contractor_manager", "contractor"],
+})) {
+  test(`${portal} map bookmarks enforce portal access and retain only one valid property id`, async () => {
+    const route = base + `/web/${portal}/map`;
+    for (const role of [null, ...APP_ROLES, "client_admin"]) {
+      const response = await fetch(route + "?community=c-1&item=other", {
+        redirect: "manual", headers: role ? { "x-fixture-user": role } : {},
+      });
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("location"), !role ? "/web/login" : allowed.includes(role)
+        ? "/app/map?community=c-1" : role === "client_admin" ? "/web/portfolio/dashboard" : "/app");
+    }
+    for (const query of ["", "?community=../bad", "?community=a&community=b", "?community=a%26item%3Db"]) {
+      const response = await fetch(route + query, {redirect: "manual", headers: {"x-fixture-user": allowed[0]}});
+      assert.equal(response.headers.get("location"), "/app/map");
+    }
+    const html = await readFile(path.join(root, `templates/${portal}-shell.html`), "utf8");
+    assert.doesNotMatch(html, /portal-static\/pages\/map\.js/);
+    assert.match(html, /common-static\/map-render\.js/);
+  });
+}
+
+test("commercial map and staff map tools still serve their own shells", async () => {
+  for (const [url, user] of [["/web/portfolio/map", "client_admin"], ["/web/admin/community/a/layers", "admin"], ["/web/admin/community/a/assets", "admin"]]) {
+    const response = await fetch(base + url, {redirect: "manual", headers: {"x-fixture-user": user}});
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /<body>/);
+  }
+});
+
+test('legacy dashboard and history navigation use the current property and layer', async () => {
+  const source = await readFile(path.join(root, 'public/portal/portal-router.js'), 'utf8');
+  const calls = [];
+  let active = {id:'a'};
+  const window = { PortalState: {getActiveCommunity: () => active}, location: {
+    assign: url => calls.push(url), replace: url => calls.push(url),
+  }};
+  new Function('window', source)(window);
+  window.PortalRouter.navigate('map', true, {layer:'irrigation'});
+  active = {id:'b'};
+  window.PortalRouter.render('map', {});
+  active = null;
+  window.PortalRouter.navigate('map');
+  assert.deepEqual(calls, ['/app/map?community=a&view=water', '/app/map?community=b', '/app/map']);
 });

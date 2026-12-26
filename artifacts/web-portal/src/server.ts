@@ -656,6 +656,12 @@ function customerPortal(base: string, roles: string[], shell: string) {
     next();
   };
   app.get([base, base + "/dashboard"], noStore, guard, (_req, res) => res.redirect(302, "/app"));
+  app.get(base + "/map", noStore, guard, (req, res) => {
+    const id = req.query.community;
+    // PropertyMap checks membership before applying this selection.
+    const query = typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) ? `?community=${encodeURIComponent(id)}` : "";
+    res.redirect(302, "/app/map" + query);
+  });
   function retireWorkPage(page: string, action: string) {
     app.get(new RegExp(`^${base}/${page}(?:/.*)?$`), noStore, guard, (req, res) => {
       res.redirect(302, req.query.action === action ? "/app/synchub?new=service_request" : "/app/synchub");
