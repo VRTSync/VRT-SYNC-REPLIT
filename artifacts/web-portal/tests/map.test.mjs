@@ -51,7 +51,28 @@ test("guide sections 1 to 4: camera, timing, shadow and outlines", () => {
       m.skip,
       m.all,
     ],
-    [10, 21, 1.3, true, 0, 0, 1100, 0.06, 0.04, 1300, 18.5, 9000, 18.2, 17.3, 18.4, 18.7, 900, 900, 500, 1500],
+    [
+      10,
+      21,
+      1.3,
+      true,
+      0,
+      0,
+      1100,
+      0.06,
+      0.04,
+      1300,
+      18.5,
+      9000,
+      18.2,
+      17.3,
+      18.4,
+      18.7,
+      900,
+      900,
+      500,
+      1500,
+    ],
   );
   assert.deepEqual(
     [
@@ -327,7 +348,18 @@ test("503 hides only imagery and preserves the filled shape, outline, glow and s
   assert.equal(map.getLayer("pictures").layout.visibility, "none");
   assert.deepEqual(
     layers.map((l) => l.id),
-    ["pictures", "mask", "areas:lawn-fill", "areas:lawn", "glow", "outline"],
+    [
+      "pictures",
+      "mask",
+      "areas:lawn-fill",
+      "areas:lawn",
+      "road",
+      "cover-fill",
+      "cover-edge",
+      "cover-point",
+      "glow",
+      "outline",
+    ],
   );
   assert.equal(map.getLayer("areas:lawn-fill").paint["fill-opacity"], 0.3);
   assert.deepEqual(sources.get("areas").data.features[0].geometry.coordinates, [lawn]);
@@ -362,4 +394,288 @@ test("a transient satellite failure retries and does not disable other tiles", a
   await tile(2);
   await tile(3);
   assert.equal(failed, 0);
+});
+const { treeKind, treeGroups } = await import("../app/src/map/trees.ts");
+const { water } = await import("../app/src/map/water.ts");
+const { route } = await import("../app/src/map/player.ts");
+const { calendar, jobs } = await import("../app/src/map/year.ts");
+const { serviceState } = await import("../app/src/map/views/Services.tsx");
+const { snowTotals } = await import("../app/src/map/data.ts");
+for (const [expected, spellings] of Object.entries({
+  "Ponderosa pine": ["ponderosa", " PONDEROSA   pine 11"],
+  Spruce: ["blue spruce", "colorado blue spruce"],
+  Crabapple: ["crab apple", "crab Apple"],
+  Honeylocust: ["honey locust", "honeylocust", "locust"],
+  Linden: ["little leaf", "little leaf linden", "american linden"],
+  "Black walnut": ["black walnu"],
+  "Purple leaf plum": ["purple plum", "purple leaf plum"],
+  Hackberry: ["hack berry", "hackberry"],
+  Pear: ["bradford pear"],
+  "Horse chestnut": ["horse chestnut"],
+  Apple: ["apple tree"],
+  Oak: ["bur oak"],
+  Ash: ["ash", "white ash"],
+  Sumac: ["sumac"],
+  "Not recorded": ["untitled placemark", ""],
+  Flash: ["flash"],
+  Maple: ["red maple"],
+  Elm: ["elm"],
+  Pine: ["pine"],
+  Mulberry: ["mulberry"],
+  Hawthorn: ["hawthorn"],
+  Aspen: ["aspen"],
+  Lilac: ["lilac"],
+  Apricot: ["apricot"],
+}))
+  for (const s of spellings)
+    test("tree grouping: " + (s || "empty"), () => {
+      assert.equal(treeKind("", s), expected);
+      assert.equal(treeKind("spruce", s), "Spruce");
+    });
+test("tree counts and sparse choices", () => {
+  const trees = Array.from({ length: 318 }, (_, n) => ({
+    subLayerKey: "tree",
+    props: {},
+    name: n % 2 ? "blue spruce" : "oak",
+  }));
+  const g = treeGroups(trees, "Kind");
+  assert.equal(
+    g.rows.reduce((n, r) => n + r.list.length, 0),
+    318,
+  );
+  assert.deepEqual(g.choices, ["Kind"]);
+  trees[10].props = { heightFt: "10", condition: "Fair" };
+  assert.equal(treeGroups(trees, "Size").worth.length, 1);
+  assert.equal(treeGroups(trees, "Kind").choices.length, 3);
+});
+test("controller colors reserve later valid colors and split boxes by reference", () => {
+  const cs = Array.from({ length: 10 }, (_, n) => ({
+    id: String(n),
+    subLayerKey: "controller",
+    props: { controllerColor: ["#999999", "#ffa726", "#FFA726", "invalid", "#123"][n] },
+  }));
+  const zs = ["a", "a", "b", "missing", ""].map((ref, n) => ({
+    ...i,
+    id: "z" + n,
+    props: { controllerFeatureRef: ref, controllerKey: "a", valveBoxRef: "shared" },
+  }));
+  const w = water(
+    [...cs, ...zs],
+    new Map([
+      ["a", cs[0]],
+      ["b", cs[1]],
+    ]),
+  );
+  assert.equal(w.colors.get("1"), "#ffa726");
+  assert.equal(w.colors.get("4"), "#112233");
+  assert.equal(new Set(w.colors.values()).size, 10);
+  assert.deepEqual(w.children(), zs.slice(3));
+  assert.equal(w.boxByZone.get("z0").length, 2);
+  assert.equal(w.boxByZone.get("z2").length, 1);
+});
+test("Denver year boundaries and Jan/Feb previous year", () => {
+  assert.deepEqual(calendar(new Date("2027-01-01T06:59Z")), { year: 2026, month: 12, first: 2026 });
+  assert.deepEqual(calendar(new Date("2027-01-01T07:00Z")), { year: 2027, month: 1, first: 2026 });
+  assert.equal(calendar(new Date("2027-03-01T06:59Z")).first, 2026);
+  assert.equal(calendar(new Date("2027-03-01T07:00Z")).first, 2027);
+});
+test("replay counts actual completions and preserves absent coverage", () => {
+  const s = { windows: [{ state: "done", completion: { completedOn: "2026-01-02" } }] };
+  assert.equal(serviceState(s), "Done");
+  const list = jobs(2026, [{ finishedOn: "2025-05-03" }, { finishedOn: "2026-12-02" }], [{ services: [s] }]);
+  assert.deepEqual(
+    list.map((i) => i.month),
+    [0, 11],
+  );
+  assert.equal(list[0].covers, undefined);
+});
+test("snow geometry only contributes area, no invented asset", () => {
+  const d = inventory({
+    layers: [{ ...layer, layerKey: "snow", subLayerKey: "hand_shovel" }],
+    can: {},
+    items: [],
+  });
+  const scene = join(
+    d,
+    new Map([
+      [
+        "a",
+        [
+          {
+            geometry: {
+              type: "Polygon",
+              coordinates: [
+                [
+                  [0, 0],
+                  [0.001, 0],
+                  [0.001, 0.001],
+                  [0, 0.001],
+                  [0, 0],
+                ],
+              ],
+            },
+          },
+        ],
+      ],
+    ]),
+  );
+  assert.equal(snowTotals(d, scene).get("hand_shovel").area, 133089);
+  assert.equal(d.items.length, 0);
+});
+test("truck travels by distance and never connects separate lines", () => {
+  const path = route([
+    [
+      [0, 0],
+      [0.003, 0],
+    ],
+    [
+      [1, 1],
+      [1, 1.001],
+    ],
+  ]);
+  assert.ok(Math.abs(path.ms - 4378) < 5);
+  assert.ok(Math.abs(path.at(0.5).point[0] - 0.002) < 1e-8);
+  assert.equal(path.at(1).parts.length, 2);
+  assert.equal(
+    route([
+      [
+        [0, 0],
+        [0.1, 0],
+      ],
+    ]).ms,
+    11000,
+  );
+  assert.equal(
+    route([
+      [
+        [0, 0],
+        [0.0001, 0],
+      ],
+    ]).ms,
+    2000,
+  );
+});
+test("matched zone imports provide missing details but cannot override edits or order", async () => {
+  const { withDetails } = await import("../app/src/map/data.ts");
+  const items = [{ ...i, props: { zoneNumber: "5" } }];
+  const d = withDetails(
+    { ...data, items },
+    new Map([["a", [{}, { properties: { zoneNumber: 3, controllerFeatureRef: "ref", clearOrder: 1 } }]]]),
+  );
+  assert.deepEqual(d.items[0].props, { zoneNumber: "5", controllerFeatureRef: "ref" });
+});
+test("all views keep the mask and use the motion guide paint values", async () => {
+  const { setup, draw, grow, show, shadow, coverage } = await import("../app/src/map/engine.ts");
+  const sources = new Map(),
+    layers = [];
+  const map = {
+    addSource(id, s) {
+      sources.set(id, {
+        ...s,
+        setData(data) {
+          this.data = data;
+        },
+      });
+    },
+    getSource: (id) => sources.get(id),
+    getStyle: () => ({ layers }),
+    getLayer: (id) => layers.find((l) => l.id === id),
+    addLayer(l, before) {
+      layers.splice(before ? layers.findIndex((a) => a.id === before) : layers.length, 0, l);
+    },
+    setPaintProperty(id, k, v) {
+      this.getLayer(id).paint[k] = v;
+    },
+    setFilter(id, f) {
+      this.getLayer(id).filter = f;
+    },
+    hasImage: () => true,
+  };
+  const ls = ["tree", "controller", "zone", "plow", "hand_shovel"].map((id) => ({
+    id,
+    subLayerKey: id,
+    layerKey: id === "tree" ? "trees" : id === "plow" || id === "hand_shovel" ? "snow" : "irrigation",
+    isEnabled: true,
+  }));
+  const items = ls.map((l) => ({
+    ...i,
+    ...l,
+    name: l.id,
+    type: l.id,
+    feature: { layerId: l.id, index: 0 },
+    props: { species: "spruce", controllerFeatureRef: "auto_0" },
+  }));
+  const d = inventory({ layers: ls, items, can: {} });
+  const scene = join(
+    d,
+    new Map(
+      ls.map((l) => [
+        l.id,
+        [{ geometry: l.layerKey === "snow" ? { type: "Polygon", coordinates: [ring] } : point }],
+      ]),
+    ),
+  );
+  setup(map);
+  draw(map, scene, d, false);
+  const all = new Set(ls.map((l) => l.id));
+  const paint = (id) => map.getLayer(id).paint;
+  for (const view of ["Overview", "Water", "Trees", "Snow", "Work", "Services"]) {
+    show(map, d, all, false, "controller", view, treeGroups(items, "Kind").rows, "Spruce", view === "Snow");
+    grow(map, 1, view === "Trees");
+    for (const style of ["satellite", "street"]) {
+      shadow(map, style, true);
+      assert.deepEqual(paint("mask")["fill-opacity"], [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        14,
+        0,
+        16,
+        style === "satellite" ? 0.62 : 0.3,
+      ]);
+      assert.equal(paint("outline")["line-opacity"], 0);
+    }
+    assert.equal(paint("trees:tree")["circle-stroke-width"], view === "Trees" ? 1.5 : 0.6);
+    assert.equal(paint("trees:tree")["circle-radius"].at(-1), 6.6 * (view === "Trees" ? 1.1 : 0.72));
+    if (view === "Water") {
+      assert.equal(paint("points:zone")["icon-opacity-transition"].duration, 350);
+      assert.equal(paint("points:zone")["icon-opacity"].at(-1), 0.16);
+    }
+    if (view === "Snow") {
+      assert.equal(paint("areas:plow-fill")["fill-opacity"], 0.28);
+      assert.equal(paint("areas:hand_shovel-fill")["fill-opacity"], 0.8);
+    }
+  }
+  coverage(map, scene, new Map([["tree", "#22c55e"]]));
+  assert.equal(sources.get("coverage").data.features.length, 1);
+  assert.equal(paint("cover-edge")["line-width"], 4);
+  assert.equal(paint("cover-point")["circle-radius"], 20);
+  assert.deepEqual(m.year, [1150, 500, 2.5]);
+  assert.equal(m.step, 1500);
+});
+test("year review includes seasonal visits once, including contracts that ended in summer", async () => {
+  const { yearSchedules } = await import("../app/src/map/year.ts");
+  const requests = [];
+  const contract = {
+    id: "season",
+    services: [
+      {
+        name: "Summer service",
+        covers: ["landscape_bed"],
+        windows: [{ completion: { id: "june", completedOn: "2025-06-03" } }],
+      },
+    ],
+  };
+  const read = async (day) => {
+    requests.push(day);
+    return day >= "2025-04-10" && day <= "2025-07-15" ? [contract] : [];
+  };
+  const list = jobs(2025, [], await yearSchedules(2025, 12, read));
+  assert.equal(list.length, 1);
+  assert.deepEqual(list[0].covers, ["landscape_bed"]);
+  assert.equal(list[0].month, 5);
+  assert.equal(requests.length, 12);
+  requests.length = 0;
+  await yearSchedules(2026, 2, read);
+  assert.deepEqual(requests, ["2026-01-01", "2026-02-01"]);
 });

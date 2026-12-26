@@ -14,6 +14,10 @@ export function Overview({
   pick,
   only,
   missing,
+  unlinkedSnow,
+  views,
+  switchView,
+  services,
 }: {
   data: Data;
   work?: Work[];
@@ -23,6 +27,10 @@ export function Overview({
   pick: (i: Work) => void;
   only: (ids: string[]) => void;
   missing: boolean;
+  unlinkedSnow: number;
+  views: string[];
+  switchView: (s: string) => void;
+  services: number;
 }) {
   const [factor, set] = useState(animate ? 0 : 1);
   useEffect(() => {
@@ -44,24 +52,38 @@ export function Overview({
   return (
     <>
       <div className="mp-grid">
-        {tiles(data).map((t) => (
-          <button data-testid={"tile-" + t.key} key={t.key} onClick={() => only(t.ids)}>
+        {tiles(data, unlinkedSnow).map((t) => (
+          <button
+            data-testid={"tile-" + t.key}
+            key={t.key}
+            onClick={() =>
+              t.key === "irrigation"
+                ? switchView("Water")
+                : t.key === "trees"
+                  ? switchView("Trees")
+                  : t.key === "snow"
+                    ? switchView("Snow")
+                    : only(t.ids)
+            }
+          >
             <b>{num(t.value)}</b>
             {t.name}
           </button>
         ))}
         {work && (
-          <button data-testid="tile-work" onClick={() => only([])}>
+          <button data-testid="tile-work" onClick={() => switchView("Work")}>
             <b>{num(work.length)}</b>Open work orders{crew ? " for your crew" : ""}
           </button>
         )}
-        {data.can.seeSchedule && !!schedule?.countedTotal && (
-          <a href="/app/schedule" data-testid="tile-services">
+        {views.includes("Services") && (
+          <button onClick={() => switchView("Services")} data-testid="tile-services">
             <b>
-              {num(schedule.doneThisYear)} of {schedule.countedTotal}
+              {schedule?.countedTotal
+                ? `${num(schedule.doneThisYear)} of ${schedule.countedTotal}`
+                : num(services)}
             </b>
-            Services done
-          </a>
+            Services{schedule?.countedTotal ? " done" : ""}
+          </button>
         )}
       </div>
       {missing && data.can.edit && (

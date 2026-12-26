@@ -139,3 +139,8 @@ test("new services and total counts match the editor model", () => {
   assert.ok(m.validate(added).some(p => p.serviceKey === s.key && /no name/.test(p.text)));
   assert.ok(m.validate(added).some(p => p.serviceKey === s.key && /Enter both dates/.test(p.text)));
 });
+test('coverage survives editing, save and copy, including unmapped types',()=>{
+ const sc=source();sc.services[0].covers=['zone','tree'];const base=m.fromSchedule(contract,sc);const key=base.services[0].key;
+ const changed=m.reducer(base,{type:'service',key,patch:{covers:['zone']}});assert.notEqual(m.snapshot(base),m.snapshot(changed));
+ assert.deepEqual(m.toPayload(changed).services[0].covers,['zone']);assert.deepEqual(m.toPayload(base).services[0].covers,['tree','zone']);assert.deepEqual(m.copyFrom(sc,'2027-11-01').services[0].covers,['zone','tree']);assert.deepEqual(m.emptyService().covers,[]);
+});

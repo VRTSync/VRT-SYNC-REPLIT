@@ -1,3 +1,4 @@
+import { water } from "./water";
 import type { Feature, Geometry, Position, FeatureCollection } from "geojson";
 import type { HubRow } from "../synchub/api";
 import type { MapLayerMeta } from "../dashboard/types";
@@ -7,6 +8,7 @@ export type Layer = Omit<MapLayerMeta, "communityId">;
 type Spot = { lat: number | null; lng: number | null };
 export type Item = Spot & {
   id: string;
+  named?: boolean;
   name: string;
   type: string;
   layerKey: string;
@@ -15,7 +17,12 @@ export type Item = Spot & {
   props: Record<string, string>;
   sqFt: number | null;
 };
-export type Work = Spot & Omit<HubRow, "updatedAt" | "unread" | "reopened">;
+export type Work = Spot & {
+  assetId?: string | null;
+  assetName?: string | null;
+  plannedDate?: string | null;
+  finishedOn?: string | null;
+} & Omit<HubRow, "updatedAt" | "unread" | "reopened">;
 export type Inventory = {
   community: { id: string; name: string; city: string };
   can: { edit: boolean; seeSchedule: boolean };
@@ -153,26 +160,22 @@ export function join(data: Data, shapes: Map<string, Feature[]>) {
     edges: Geometry[] = [],
     counts = new Map<string, number>();
   const collections: Record<string, Feature[]> = { areas: [], lines: [], trees: [], points: [] };
-  const controllers = new Map<string, Item>(),
-    clocks = new Map<string, string>();
-  for (const controller of data.items.filter((i) => i.subLayerKey === "controller")) {
-    const f = controller.feature,
+  const refs = new Map<string, Item>();
+  for (const i of data.items.filter((i) => i.subLayerKey === "controller")) {
+    const f = i.feature,
       shape = f && shapes.get(f.layerId)?.[f.index];
-    const ref = shape
-      ? String(shape.id || shape.properties?.featureId || shape.properties?.id || "auto_" + f!.index)
-      : "";
-    const key = controller.props.controllerKey || ref || controller.id;
-    clocks.set(controller.id, key);
-    controllers.set(key, controller);
-    if (ref) controllers.set(ref, controller);
-  }
-  for (const zone of data.items.filter((i) => i.subLayerKey === "zone")) {
-    const ref = zone.props.controllerFeatureRef || zone.props.controllerKey;
-    if (ref) {
-      const parent = controllers.get(ref);
-      clocks.set(zone.id, parent ? clocks.get(parent.id)! : ref);
+    if (shape) {
+      const ref = String(
+        shape.id != null && shape.id !== ""
+          ? shape.id
+          : shape.properties?.featureId || shape.properties?.id || "auto_" + f!.index,
+      );
+      if (!refs.has(ref)) refs.set(ref, i);
     }
   }
+  const irrigation = water(data.items, refs),
+    { clocks, colors, boxByZone } = irrigation;
+  const displayed = new Set<Item[]>();
   function draw(l: Layer, g: Geometry, i?: Item) {
     if (!usable(g)) return;
     if (l.layerKey === "outline") {
@@ -195,13 +198,21 @@ export function join(data: Data, shapes: Map<string, Feature[]>) {
           ? "trees"
           : "points";
     const ck = (i && clocks.get(i.id)) || "";
-    const parent = controllers.get(ck);
-    const c =
-      (t === "zone" && p.zoneColor) ||
-      p.controllerColor ||
-      (parent && parent.props.controllerColor) ||
-      color(t, l.color);
-    const text = (t === "zone" ? p.zoneNumber : t === "controller" ? p.controllerKey : "") || label(t)[0];
+    const box = i && source === "points" && boxByZone.get(i.id);
+    if (box && displayed.has(box)) {
+      counts.set(l.id, (counts.get(l.id) || 0) + 1);
+      return;
+    }
+    if (box) displayed.add(box);
+    const c = colors.get(ck) || (t === "zone" ? "#999999" : color(t, l.color));
+    const text =
+      box && box.length > 1
+        ? String(box.length)
+        : t === "zone"
+          ? p.zoneNumber || "?"
+          : t === "controller"
+            ? p.controllerKey || i?.name[0] || "?"
+            : label(t)[0];
     collections[source].push({
       type: "Feature",
       geometry: g,
@@ -233,6 +244,69 @@ export function join(data: Data, shapes: Map<string, Feature[]>) {
   const extent = border.lines.length
     ? border.lines.flat()
     : Object.values(collections).flatMap((fs) => fs.flatMap((f) => coords(f.geometry)));
-  return { collections, geometry, border, extent, counts, clocks };
+  return { collections, geometry, border, extent, counts, clocks, irrigation };
 }
 export type Scene = ReturnType<typeof join>;
+// Older snow imports can have real polygons but no asset IDs. Measure them
+// like the API (spherical area, subtract holes), never post them as steps.
+export function snowTotals(data: Data, scene: Scene) {
+  const totals = new Map<string, { area: number; count: number; unlinked: number }>();
+  function add(t: string, area: number, unlinked = false) {
+    if (t === "storage_area") return;
+    const prev = totals.get(t) || { area: 0, count: 0, unlinked: 0 };
+    prev.count++;
+    prev.area += area;
+    if (unlinked) prev.unlinked++;
+    totals.set(t, prev);
+  }
+  for (const i of data.items) if (i.layerKey === "snow") add(i.subLayerKey, i.sqFt || 0);
+  const rad = Math.PI / 180;
+  function ringArea(r: Position[]) {
+    let sum = 0;
+    for (let j = 0; j < r.length - 1; j++)
+      sum += (r[(j + 2) % (r.length - 1)][0] - r[j][0]) * rad * Math.sin(r[j + 1][1] * rad);
+    return (Math.abs(sum) * 6371008.8 ** 2) / 2;
+  }
+  for (const f of scene.collections.areas) {
+    const p = f.properties!,
+      g = f.geometry;
+    if (p.id || !data.layers.some((l) => l.id === p.layer && l.layerKey === "snow")) continue;
+    const polygons = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    const sqm = polygons.reduce(
+      (sum, poly) => sum + ringArea(poly[0]) - poly.slice(1).reduce((s, h) => s + ringArea(h), 0),
+      0,
+    );
+    add(p.t, Math.round(sqm * 10.7639), true);
+  }
+  return totals;
+}
+// Older uploads kept some recorded details on the matched shape only.
+// Do not inherit order, permissions or arbitrary import metadata.
+export function withDetails(data: Data, shapes: Map<string, Feature[]>): Data {
+  const items = data.items.map((i) => {
+    const f = i.feature;
+    if (!f) return i;
+    const p = shapes.get(f.layerId)?.[f.index]?.properties;
+    if (!p) return i;
+    const keys =
+      i.layerKey === "irrigation"
+        ? [
+            "controllerFeatureRef",
+            "controllerColor",
+            "controllerKey",
+            "valveBoxRef",
+            "zoneType",
+            "zoneNumber",
+          ]
+        : i.subLayerKey === "tree"
+          ? ["condition", "species", "heightFt", "trunkIn"]
+          : i.layerKey === "snow"
+            ? ["notes", "note"]
+            : [];
+    const props = { ...i.props };
+    for (const key of keys)
+      if (!(key in props) && ["string", "number"].includes(typeof p[key])) props[key] = String(p[key]).trim();
+    return { ...i, props };
+  });
+  return { ...data, items };
+}

@@ -1,3 +1,9 @@
+import { useViews } from "./useViews";
+import { Water, Zones } from "./views/Water";
+import { Trees } from "./views/Trees";
+import { Snow } from "./views/Snow";
+import { Work, WorkCard, Slider, YearPins } from "./views/Work";
+import { Services } from "./views/Services";
 import { useEffect, useState, useRef, useMemo } from "react";
 import type { Map as GL, MapMouseEvent } from "maplibre-gl";
 import type { Common } from "../pages/Map";
@@ -44,7 +50,11 @@ export function Property({
 }: Props) {
   const { map, simple, left, setLeft, street, expanded } = common;
   const kind = street ? "street" : "satellite";
-  const { data, q, scene, done, work, failed, save, reload } = useData(user.id, id);
+  const source = useData(user.id, id),
+    { data, q, scene, done, work, failed, save, reload } = source;
+  const v = useViews(common, source, id, user.id),
+    { view, playing } = v;
+  const [box, setBox] = useState(false);
   const [layers, setLayers] = useState<Set<string>>(),
     [border, setBorder] = useState(true),
     [pins, setPins] = useState(true),
@@ -82,7 +92,7 @@ export function Property({
   const visible = left && (!right || innerWidth >= 1100);
   const focus = selected && scene && data ? target(selected, scene, data.items) : undefined;
   function fit(duration: number = m.whole) {
-    if (map) move(map, ps, duration, visible, right, simple, m.max, true);
+    if (map) move(map, ps, duration, visible, right, simple, m.max, true, false, view === "Work");
   }
   function toggle(ids: string[], v: boolean) {
     const next = new Set(on);
@@ -91,15 +101,75 @@ export function Property({
       else next.delete(id);
     setLayers(next);
   }
-  function pick(i?: Entry) {
+  function switchView(next: string) {
+    if (!data || !scene) return;
+    desired.current = undefined;
+    v.reset(next);
+    select(undefined);
+    setBox(false);
+    setTab(next);
+    setLeft(true);
+    fill(false);
+    address(id, undefined, next);
+    const group: Record<string, string> = { Water: "irrigation", Trees: "trees", Snow: "snow" };
+    setLayers(
+      next === "Overview"
+        ? undefined
+        : new Set(
+            data.layers
+              .filter((l) =>
+                next === "Work"
+                  ? ["bluegrass_area", "tree"].includes(l.subLayerKey)
+                  : l.layerKey === group[next] || (next === "Trees" && l.subLayerKey === "tree"),
+              )
+              .map((l) => l.id),
+          ),
+    );
+    setPins(next === "Overview" || next === "Work");
+    if (map) move(map, ps, m.whole, true, false, simple, m.max, true, false, next === "Work");
+  }
+  const desired = useRef(params.get("view")?.toLowerCase());
+  useEffect(() => {
+    if (!done || !scene || !data || (!map && !unavailable)) return;
+    const next = v.views.find((k) => k.toLowerCase() === desired.current);
+    if (next) {
+      desired.current = undefined;
+      if (next !== "Overview" && !params.has("item") && !params.has("wo")) switchView(next);
+    } else if (!v.views.includes(view)) switchView("Overview");
+  }, [done, scene, map, v.views.join(), view]);
+  function pick(i?: Entry, fromMap = false) {
+    v.pause();
+    setBox(!!(fromMap && i && (scene?.irrigation.boxByZone.get(i.id)?.length || 0) > 1));
+    if (i && "props" in i) {
+      if (i.subLayerKey === "controller" && selected?.id === i.id) {
+        select(undefined);
+        address(id, undefined, view);
+        if (map) move(map, ps, m.whole, left, false, simple, m.max, true);
+        return;
+      }
+      if (
+        i.subLayerKey === "tree" &&
+        v.filter &&
+        !v.trees.rows.some(
+          (r, n) =>
+            (r.key === v.filter || (n >= 10 && v.filter === "Other kinds")) &&
+            r.list.some((t) => t.id === i.id),
+        )
+      )
+        v.setFilter("");
+    }
+
     select(i);
     fill(false);
-    address(id, i);
+    address(id, i, view);
     if (!i || !scene || !data) return;
-    if ("title" in i) setPins(true);
-    else toggle([data.ids.get(i.id)!], true);
-    const { ps, max } = target(i, scene, data.items);
-    if (map) move(map, ps, m.pick, left && innerWidth >= 1100, true, simple, max);
+    if ("title" in i) {
+      if (!i.finishedOn) v.setMonth(12);
+      setPins(true);
+    } else toggle([data.ids.get(i.id)!], true);
+    const { ps: points, max } = target(i, scene, data.items);
+    if (map)
+      move(map, points, m.pick, left && innerWidth >= 1100, true, simple, max, false, false, view === "Work");
   }
   const pickRef = useRef(pick);
   pickRef.current = pick;
@@ -115,17 +185,24 @@ export function Property({
   useEffect(() => {
     if (map && scene && data) draw(map, scene, data, intro);
   }, [map, data, scene]);
+  const clock = scene?.clocks.get(v.step?.id || selected?.id || "");
+  const activeZone =
+    v.step?.subLayerKey === "zone"
+      ? scene?.collections.points.find((f) =>
+          scene.irrigation.boxByZone.get(f.properties!.id)?.includes(v.step!),
+        )?.properties!.id || v.step.id
+      : undefined;
   // Reapply visibility after draw creates late or retried layers, even when the switch set is unchanged.
   useEffect(() => {
     if (map && data && scene)
-      show(map, data, on, border, selected && "props" in selected ? scene.clocks.get(selected.id) || "" : "");
-  }, [map, data, scene, on, border, selected]);
+      show(map, data, on, border, clock || "", view, v.trees.rows, v.filter, playing, activeZone);
+  }, [map, data, scene, on, border, clock, view, v.trees, v.filter, playing, activeZone]);
   useEffect(() => {
     if (!map || !scene || intro) return;
     line(map, scene.border.lines);
     shadow(map, kind, !!scene.border.holes.length);
-    grow(map, 1);
-  }, [map, scene, kind, intro]);
+    grow(map, 1, view === "Trees");
+  }, [map, scene, kind, intro, view]);
   useEffect(() => {
     if (
       !data ||
@@ -146,7 +223,7 @@ export function Property({
           started.current = map || null;
           return;
         }
-      } else address(id);
+      } else if (!params.has("view")) address(id);
     }
     if (!map || !ps.length || unavailable || simple) {
       if (intro) {
@@ -163,7 +240,12 @@ export function Property({
     started.current = map;
     if (!intro || simple) {
       if (selected && focus) move(map, focus.ps, 0, visible, true, true, focus.max);
-      else fit(from ? m.whole : 0);
+      else if (
+        !params.has("view") ||
+        (view === "Overview" && params.get("view") === "overview") ||
+        !v.views.some((k) => k.toLowerCase() === params.get("view"))
+      )
+        fit(from ? m.whole : 0);
       return;
     }
     storageSet(key, date());
@@ -221,7 +303,7 @@ export function Property({
     const click = (e: MapMouseEvent) => {
       const i = at(e);
       leave();
-      pickRef.current(i);
+      pickRef.current(i, true);
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") pickRef.current();
@@ -277,7 +359,16 @@ export function Property({
     setPins(!ids.length);
     pick();
     if (!ids.length && !list.length) setTab("Find");
-    else if (map) move(map, ids.length ? ps : list.map((a) => a.p), m.whole, left, false, simple, m.max, true);
+    else if (map)
+      move(map, ids.length ? ps : list.map((a) => a.p), m.whole, left, false, simple, m.max, true);
+  }
+  function begin(fn: () => void) {
+    if (playing) {
+      v.cancel();
+      return;
+    }
+    pick();
+    fn();
   }
   const resize = (
     <button className="mp-size" data-testid="sheet-size" onClick={() => fill(!full)}>
@@ -305,8 +396,9 @@ export function Property({
         </div>
       )}
       {allFailed && <Failure retry={reload} />}
-      {map && pins && !intro && (
+      {map && pins && !intro && v.month === 12 && (
         <Markers
+          workView={view === "Work"}
           map={map}
           list={list}
           selected={selected?.id}
@@ -315,6 +407,18 @@ export function Property({
           simple={simple}
           dropped={dropped}
         />
+      )}
+      {map && v.truck && (
+        <Pin map={map} p={v.truck} cls="mtruck">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M2 17V5h13v12H8M15 9h4l3 4v4h-2" />
+            <circle cx="6" cy="18" r="2" />
+            <circle cx="18" cy="18" r="2" />
+          </svg>
+        </Pin>
+      )}
+      {map && v.slider && v.month < 12 && (
+        <YearPins map={map} month={v.month} records={v.records} simple={simple} />
       )}
       {map && focus?.anchor && !simple && (
         <Pin map={map} cls="mring" p={focus.anchor}>
@@ -333,7 +437,14 @@ export function Property({
           </>
         )}
       </div>
-      <Tools {...common} left={visible} right={right} edit={edit} whole={() => fit()} />
+      <Tools
+        work={view === "Work"}
+        {...common}
+        left={visible}
+        right={right}
+        edit={edit}
+        whole={() => fit()}
+      />
       {visible ? (
         <aside id="mleft" inert={intro && !allFailed}>
           <header>
@@ -362,13 +473,13 @@ export function Property({
             </button>
           )}
           <nav>
-            {["Overview", "Layers", "Find"].map((t) => (
+            {[view, "Layers", "Find"].map((t) => (
               <button data-testid={"tab-" + t} key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
                 {t}
               </button>
             ))}
           </nav>
-          {empty && <Empty edit={edit} />}
+          {empty && view === "Overview" && <Empty edit={edit} />}
           {!!failed.size && tab !== "Layers" && (
             <button data-testid="failed-layers" onClick={() => setTab("Layers")}>
               Couldn't load {failed.size} {failed.size === 1 ? "layer" : "layers"}. See Layers
@@ -379,9 +490,99 @@ export function Property({
               Couldn't load work orders. Try again
             </button>
           )}
+          {v.schedule.isError && data.can.seeSchedule && (
+            <button data-testid="retry-services" onClick={() => v.schedule.refetch()}>
+              Could not load services. Try again
+            </button>
+          )}
+          {tab === "Water" && (
+            <Water
+              items={data.items}
+              model={scene.irrigation}
+              pick={(i) => pick(i)}
+              active={clock}
+              step={v.step}
+              playing={playing}
+              play={(steps) => begin(() => v.water(steps))}
+            />
+          )}
+          {tab === "Trees" && (
+            <Trees
+              model={v.trees}
+              by={v.by}
+              change={(s) => {
+                pick();
+                v.setBy(s);
+                v.setFilter("");
+              }}
+              filter={v.filter}
+              choose={(s) => {
+                pick();
+                v.setFilter(s);
+              }}
+              pick={(i) => pick(i)}
+            />
+          )}
+          {tab === "Snow" && (
+            <Snow
+              totals={v.totals}
+              items={v.snow}
+              staff={data.can.edit}
+              community={id}
+              pick={(i) => pick(i)}
+              reload={q.refetch}
+              playing={playing}
+              play={() => begin(v.snowPlay)}
+              step={v.index}
+              canPlay={v.canPlay}
+            />
+          )}
+          {tab === "Services" && (
+            <Services
+              contracts={v.contracts}
+              active={v.active?.id}
+              choose={(s) => {
+                pick();
+                v.choose(s);
+              }}
+            />
+          )}
+          {tab === "Work" && work.data && (
+            <>
+              <Work
+                {...work.data}
+                off={work.data.crewFeaturesOff}
+                company={user.companyName || "your company"}
+                pick={(i) => pick(i)}
+                records={v.records}
+                year={v.year}
+                month={v.month}
+                changeYear={(y) => {
+                  pick();
+                  v.cancel();
+                  v.setYear(y);
+                }}
+                years={v.years}
+              />
+              {v.historical.isError && (
+                <button data-testid="retry-visits" onClick={() => v.historical.refetch()}>
+                  Could not load previous visits. Try again
+                </button>
+              )}
+              {v.previous.isError && (
+                <button data-testid="retry-year" onClick={() => v.previous.refetch()}>
+                  Could not load last year. Try again
+                </button>
+              )}
+            </>
+          )}
           {tab === "Overview" && (
             <Overview
               {...{ data, pick, only, schedule }}
+              unlinkedSnow={[...v.totals.values()].reduce((a, b) => a + b.unlinked, 0)}
+              switchView={switchView}
+              views={v.views}
+              services={v.contracts.reduce((n, c) => n + c.services.length, 0)}
               animate={count && !simple}
               work={work.data?.open}
               crew={user.role === "contractor"}
@@ -427,14 +628,34 @@ export function Property({
           {!focus?.anchor && <p>No spot marked</p>}
           {"props" in selected ? (
             <dl>
-              {selected.sqFt != null && (
+              {selected.subLayerKey === "controller" &&
+                (!visible || tab !== "Water") &&
+                scene.irrigation.children(selected.id).length > 0 && (
+                  <>
+                    <dt>Zones</dt>
+                    <dd>
+                      <Zones zones={scene.irrigation.children(selected.id)} pick={(i) => pick(i)} />
+                    </dd>
+                  </>
+                )}
+              {box && (
                 <>
-                  <dt>Size</dt>
-                  <dd>{selected.sqFt.toLocaleString()} sq ft</dd>
+                  <dt>Zones in this valve box</dt>
+                  <dd>
+                    <Zones zones={scene.irrigation.boxByZone.get(selected.id) || []} pick={(i) => pick(i)} />
+                  </dd>
                 </>
               )}
+              {selected.sqFt != null &&
+                (selected.subLayerKey !== "zone" ||
+                  scene.geometry.get(selected.id)?.type.endsWith("Polygon")) && (
+                  <>
+                    <dt>Size</dt>
+                    <dd>{selected.sqFt.toLocaleString()} sq ft</dd>
+                  </>
+                )}
               {Object.entries(selected.props)
-                .filter(([k]) => k !== "sqFt")
+                .filter(([k]) => k !== "sqFt" && !/(?:Ref|Color)$/i.test(k))
                 .map(([k, v]) => (
                   <div key={k}>
                     <dt>{k.replace(/([A-Z])/g, " $1")}</dt>
@@ -443,14 +664,33 @@ export function Property({
                 ))}
             </dl>
           ) : (
-            <p>{selected.locationText}</p>
+            <WorkCard job={selected} items={data.items} pick={(i) => pick(i)} />
           )}
         </aside>
       )}
       <div className="mp-sr" role="status">
         {selected ? title(selected) : tab}
       </div>
-      <Dock views={["Overview"]} select={setTab} />
+      <Dock
+        views={v.views}
+        active={view}
+        select={switchView}
+        slider={
+          v.slider && (
+            <Slider
+              month={v.month}
+              limit={v.limit}
+              playing={playing}
+              year={v.year}
+              play={() => begin(v.yearPlay)}
+              seek={(n) => {
+                pick();
+                v.setMonth(n);
+              }}
+            />
+          )
+        }
+      />
     </div>
   );
 }

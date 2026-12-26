@@ -5,6 +5,7 @@ import { storageGet } from "../storage";
 import type { Feature, FeatureCollection } from "geojson";
 import {
   inventory,
+  withDetails,
   features,
   usable,
   join,
@@ -16,9 +17,10 @@ import {
   type Scene,
 } from "./data";
 export type Entry = Data["items"][number] | Work;
-export function address(id: string, entry?: Entry) {
+export function address(id: string, entry?: Entry, view = "Overview") {
   const p = new URLSearchParams();
   if (id) p.set("community", id);
+  if (view !== "Overview") p.set("view", view.toLowerCase());
   if (entry) p.set("title" in entry ? "wo" : "item", entry.id);
   history.replaceState(history.state, "", location.pathname + (p.size ? "?" + p : ""));
 }
@@ -63,7 +65,10 @@ export function useData(user: string, id: string) {
   const work = useQuery({
     queryKey: ["map-work", user, id],
     queryFn: ({ signal }) =>
-      api<{ open: Work[]; noSpot: number }>(`/api/synchub/communities/${cid}/map`, { signal }),
+      api<{ open: Work[]; noSpot: number; done: Work[]; crewFeaturesOff: boolean }>(
+        `/api/synchub/communities/${cid}/map`,
+        { signal },
+      ),
     retry: false,
     staleTime: 0,
   });
@@ -108,7 +113,8 @@ export function useData(user: string, id: string) {
       live = false;
     };
   }, [client, data, attempt]);
-  const scene = useMemo(() => data && join(data, batch.shapes), [data, batch.shapes]);
+  const enriched = useMemo(() => data && withDetails(data, batch.shapes), [data, batch.shapes]);
+  const scene = useMemo(() => enriched && join(enriched, batch.shapes), [enriched, batch.shapes]);
   async function save(layer: Layer, color: string) {
     if (!data?.can.edit) return;
     try {
@@ -138,9 +144,9 @@ export function useData(user: string, id: string) {
     }
     return "";
   }
-  return { q, data, scene, work, ...batch, save, reload: () => retry((n) => n + 1) };
+  return { q, data: enriched, scene, work, ...batch, save, reload: () => retry((n) => n + 1) };
 }
-export function tiles(d: Data) {
+export function tiles(d: Data, unlinkedSnow = 0) {
   return [
     ["bluegrass_area", "Lawn"],
     ["landscape_bed", "Beds"],
@@ -150,13 +156,14 @@ export function tiles(d: Data) {
     ["snow", "Snow areas"],
   ].flatMap(([key, name], i) => {
     const matches = d.items.filter((a) => a.subLayerKey === key || a.layerKey === key);
-    if (!matches.length) return [];
+    const count = matches.length + (key === "snow" ? unlinkedSnow : 0);
+    if (!count) return [];
     const area = i < 3 && matches.some((a) => a.sqFt);
     return [
       {
         key,
         name: name + (area ? " (sq ft)" : ""),
-        value: area ? matches.reduce((n, a) => n + (a.sqFt || 0), 0) : matches.length,
+        value: area ? matches.reduce((n, a) => n + (a.sqFt || 0), 0) : count,
         ids: [...new Set(matches.map((a) => d.ids.get(a.id)!))],
       },
     ];

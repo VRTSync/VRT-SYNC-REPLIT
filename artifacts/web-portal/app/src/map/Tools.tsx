@@ -8,6 +8,7 @@ export function Tools({
   toggle,
   street,
   whole,
+  work = false,
   edit,
   simple,
   left,
@@ -18,6 +19,7 @@ export function Tools({
   toggle: () => void;
   street: boolean;
   whole: () => void;
+  work?: boolean;
   edit?: string;
   simple: boolean;
   left: boolean;
@@ -36,6 +38,7 @@ export function Tools({
         map.getZoom() + by,
         false,
         map.getMinZoom() < 10,
+        work,
       );
   }
   return (

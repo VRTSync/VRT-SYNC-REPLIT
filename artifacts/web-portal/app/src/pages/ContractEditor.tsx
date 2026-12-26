@@ -441,7 +441,7 @@ function Editor({ contractId }: { contractId: string }) {
       {copyLoading && <div className="ce-skel" aria-label="Copying"><span /><span /><span /></div>}
       {copyError && <p className="ce-err" role="alert" data-testid="text-copy-error">{copyError}</p>}
       {!copyLoading && (draft.services.length ? draft.services.map((s, i) => (
-        <ServiceCard key={s.key} service={s} index={i} count={draft.services.length} open={open === s.key} hasProblem={svcProblem.has(s.key)}
+        <ServiceCard communityId={communityId} key={s.key} service={s} index={i} count={draft.services.length} open={open === s.key} hasProblem={svcProblem.has(s.key)}
           focusName={focusKey === s.key} contract={c} dispatch={dispatch} onToggle={() => setOpen(open === s.key ? null : s.key)}
           onRemove={() => removeService(s)} onFocused={() => setFocusKey(null)} />
       )) : (

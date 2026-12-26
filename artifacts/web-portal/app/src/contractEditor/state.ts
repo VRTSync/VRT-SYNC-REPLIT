@@ -16,7 +16,7 @@ export const EARLY_DAYS = 92;
 export interface DraftWindow { key: string; id?: string; startDate: string; endDate: string; completion: Completion | null }
 export interface DraftService {
   key: string; id?: string; name: string; description: string; category: string; kind: Kind;
-  includedText: string; cadenceText: string; photoRequired: boolean; windows: DraftWindow[];
+  includedText: string; cadenceText: string; covers: string[]; photoRequired: boolean; windows: DraftWindow[];
 }
 export interface DraftRate { key: string; label: string; amount: string; unit: string; note: string }
 export interface DraftContract { extraContractorReason: string; title: string; startDate: string; endDate: string; companyId: string; pdfObjectKey: string | null }
@@ -40,6 +40,7 @@ export function fromSchedule(contract: DraftContract, sc: ScheduleContract | nul
       key: newKey(), id: s.id, name: s.name, description: s.description ?? "", category: String(s.category),
       kind: toKind(String(s.kind)), includedText: s.includedText ?? "", cadenceText: s.cadenceText ?? "",
       photoRequired: s.photoRequired ?? false,
+      covers: [...(s.covers ?? [])],
       windows: s.windows.map((w) => ({ key: newKey(), id: w.id, startDate: w.startDate, endDate: w.endDate, completion: w.completion ?? null })),
     })),
     rates: (sc?.rates ?? []).map((r) => ({ key: newKey(), label: r.label, amount: centsToAmount(r.amountCents), unit: r.unit ?? "", note: r.note ?? "" })),
@@ -73,14 +74,14 @@ export function copyFrom(src: ScheduleContract, targetStart: string) {
 }
 
 export function emptyService(): DraftService {
-  return { key: newKey(), name: "", description: "", category: "landscape", kind: "counted", includedText: "", cadenceText: "", photoRequired: false, windows: [{ key: newKey(), startDate: "", endDate: "", completion: null }] };
+  return { key: newKey(), name: "", description: "", category: "landscape", kind: "counted", includedText: "", cadenceText: "", covers: [], photoRequired: false, windows: [{ key: newKey(), startDate: "", endDate: "", completion: null }] };
 }
 
 /* ---------- reducer ---------- */
 export type Action =
   | { type: "reset"; draft: Draft }
   | { type: "contract"; patch: Partial<DraftContract> }
-  | { type: "service"; key: string; patch: Partial<Pick<DraftService, "name" | "description" | "category" | "includedText" | "cadenceText" | "photoRequired">> }
+  | { type: "service"; key: string; patch: Partial<Pick<DraftService, "name" | "description" | "category" | "includedText" | "cadenceText" | "photoRequired" | "covers">> }
   | { type: "kind"; key: string; kind: Kind }
   | { type: "addService"; service: DraftService }
   | { type: "removeService"; key: string }
@@ -232,6 +233,7 @@ export function toPayload(d: Draft) {
       includedText: orNull(s.includedText),
       cadenceText: orNull(s.cadenceText),
       photoRequired: s.kind === "counted" ? s.photoRequired : false,
+      covers: [...s.covers].sort(),
       sortOrder: i,
       windows: s.kind === "on_request" ? [] : s.windows.map((w) => ({ ...(w.id ? { id: w.id } : {}), startDate: w.startDate, endDate: w.endDate })),
     })),

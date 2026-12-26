@@ -10,3 +10,6 @@ The approved D4 map look and MAP-motion guide are requirements. The guide wins f
 
 All properties may zoom below 10 only as far as needed to fit all pins. Restore the minimum of 10 for an individual property.
 **Why:** The owner chose fitting every pin over a fixed minimum because phone sheet padding can otherwise hide properties.
+
+
+Use matched imported feature properties when an older property lacks stored irrigation details, never for staff order or access decisions. **Why:** At Miramonte the asset details alone miss most recorded zone references; the matched GeoJSON has them. Some snow shapes have no asset record, so they can contribute measured area but cannot be submitted as order steps.

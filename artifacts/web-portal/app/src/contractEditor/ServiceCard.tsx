@@ -1,9 +1,11 @@
+import { Coverage } from "./Coverage";
 import { useEffect, useRef, type Dispatch } from "react";
 import { catColor, CATEGORIES, catLabel } from "../schedule/model";
 import WindowRows from "./WindowRows";
 import { KIND_LABEL, KINDS, lockedCount, windowsSummary, type Action, type DraftContract, type DraftService } from "./state";
 
 interface Props {
+  communityId: string;
   service: DraftService;
   index: number;
   count: number;
@@ -17,7 +19,7 @@ interface Props {
   onFocused: () => void;
 }
 
-export default function ServiceCard({ service: s, index, count, open, hasProblem, focusName, contract, dispatch, onToggle, onRemove, onFocused }: Props) {
+export default function ServiceCard({ communityId, service: s, index, count, open, hasProblem, focusName, contract, dispatch, onToggle, onRemove, onFocused }: Props) {
   const nameRef = useRef<HTMLInputElement>(null);
   const done = lockedCount(s);
   const name = s.name.trim() || "New service";
@@ -100,6 +102,7 @@ export default function ServiceCard({ service: s, index, count, open, hasProblem
               </span>
             </label>
           )}
+          <Coverage communityId={communityId} index={index} selected={s.covers} set={(covers) => set({ covers })} />
           <WindowRows service={s} contract={contract} dispatch={dispatch} />
           <div className="ce-svc-foot">
             <div className="ce-foot-rm">

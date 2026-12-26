@@ -33,6 +33,7 @@ export interface ScheduleService {
   includedText: string | null;
   cadenceText: string | null;
   photoRequired: boolean;
+  covers?: string[];
   windows: ScheduleWindow[];
 }
 export interface Rate { label: string; amountCents: number; unit: string; note: string | null }

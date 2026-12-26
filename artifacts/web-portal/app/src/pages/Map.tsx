@@ -11,6 +11,7 @@ import { Property } from "../map/Property";
 import { Credit } from "../map/Tools";
 import { Loading, Failure } from "../map/States";
 import "../styles/map.css";
+import "../map/views/styles.css";
 export type Common = {
   map: ReturnType<typeof useEngine>["map"];
   simple: boolean;

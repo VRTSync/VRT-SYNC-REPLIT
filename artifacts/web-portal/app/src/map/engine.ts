@@ -38,6 +38,44 @@ export function setup(map: GL) {
     type: "fill",
     paint: { "fill-color": m.mask, "fill-opacity": 0, "fill-opacity-transition": { duration: m.fade } },
   });
+  for (const id of ["coverage", "road"]) map.addSource(id, { type: "geojson", data: fc(), tolerance: 0 });
+  map.addLayer({
+    id: "road",
+    type: "line",
+    source: "road",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": "#fff",
+      "line-width": ["interpolate", ["linear"], ["zoom"], ...m.truck.slice(0, 4)] as Expr,
+    },
+  });
+  const c: Expr = ["get", "color"];
+  map.addLayer({
+    id: "cover-fill",
+    source: "coverage",
+    type: "fill",
+    filter: ["==", ["geometry-type"], "Polygon"],
+    paint: { "fill-color": c, "fill-opacity": m.services[1] },
+  });
+  map.addLayer({
+    id: "cover-edge",
+    source: "coverage",
+    type: "line",
+    paint: { "line-color": c, "line-width": m.services[0] },
+  });
+  map.addLayer({
+    id: "cover-point",
+    source: "coverage",
+    type: "circle",
+    filter: ["==", ["geometry-type"], "Point"],
+    paint: {
+      "circle-color": c,
+      "circle-radius": m.services[2],
+      "circle-opacity": m.services[3],
+      "circle-stroke-width": m.services[4],
+      "circle-stroke-color": c,
+    },
+  });
   for (const id of ["glow", "outline"])
     map.addLayer({
       id,
@@ -66,10 +104,10 @@ const radius = (k: number): Expr => [
   m.r2 * k,
 ];
 const treeLayers = new WeakMap<GL, string[]>();
-export function grow(map: GL, t: number) {
+export function grow(map: GL, t: number, trees = false) {
   for (const id of treeLayers.get(map) || []) {
-    map.setPaintProperty(id, "circle-radius", radius(t * m.k));
-    map.setPaintProperty(id, "circle-stroke-width", m.stroke * t);
+    map.setPaintProperty(id, "circle-radius", radius(t * (trees ? m.trees : m.k)));
+    map.setPaintProperty(id, "circle-stroke-width", (trees ? m.treesStroke : m.stroke) * t);
   }
 }
 export function draw(map: GL, scene: Scene, data: Data, initial: boolean) {
@@ -77,12 +115,13 @@ export function draw(map: GL, scene: Scene, data: Data, initial: boolean) {
     const fs = scene.collections[source];
     const first =
       map.getStyle().layers.find((l) => order.indexOf(l.id.split(":")[0]) > order.indexOf(source))?.id ||
-      "glow";
+      "road";
     if (source === "points")
       for (const { properties: p } of fs)
         if (p && !map.hasImage(p.icon))
           map.addImage(p.icon, badge(p.t, p.text, p.c), {
-            pixelRatio: p.t === "controller" ? m.controllerRatio : p.t === "zone" ? m.zoneRatio : m.otherRatio,
+            pixelRatio:
+              p.t === "controller" ? m.controllerRatio : p.t === "zone" ? m.zoneRatio : m.otherRatio,
           });
     for (const id of new Set(fs.map((f) => String(f.properties!.layer)))) {
       const tag = source + ":" + id;
@@ -198,19 +237,17 @@ export function draw(map: GL, scene: Scene, data: Data, initial: boolean) {
   );
 }
 export function line(map: GL, lines: XY[][]) {
-  map
-    .getSource<GeoJSONSource>("outline")!
-    .setData(
-      fc(
-        lines
-          .filter((l) => l.length > 1)
-          .map((coordinates) => ({
-            type: "Feature",
-            properties: {},
-            geometry: { type: "LineString", coordinates },
-          })),
-      ),
-    );
+  map.getSource<GeoJSONSource>("outline")!.setData(
+    fc(
+      lines
+        .filter((l) => l.length > 1)
+        .map((coordinates) => ({
+          type: "Feature",
+          properties: {},
+          geometry: { type: "LineString", coordinates },
+        })),
+    ),
+  );
 }
 export function shadow(map: GL, kind: "street" | "satellite", on: boolean) {
   map.setPaintProperty(
@@ -223,39 +260,76 @@ export function clear(map: GL) {
   treeLayers.delete(map);
   map.stop();
   for (const l of map.getStyle().layers) if (order.includes(l.id.split(":")[0])) map.removeLayer(l.id);
-  for (const id of [...order, "mask", "outline"]) {
+  for (const id of [...order, "mask", "outline", "road", "coverage"]) {
     map.removeFeatureState({ source: id });
     map.getSource<GeoJSONSource>(id)!.setData(fc());
   }
   shadow(map, "satellite", false);
   for (const id of map.listImages()) if (id.startsWith("[")) map.removeImage(id);
 }
-export function show(map: GL, d: Data, on: Set<string>, border: boolean, clock: string) {
+export function show(
+  map: GL,
+  d: Data,
+  on: Set<string>,
+  border: boolean,
+  clock: string,
+  view = "Overview",
+  trees: { key: string; list: Item[]; color: string }[] = [],
+  filter = "",
+  route = false,
+  zone?: string,
+) {
   for (const layer of d.layers) {
     const id = layer.id,
       v = Number(on.has(id));
     for (const source of order) {
       const tag = source + ":" + id;
       if (!map.getLayer(tag)) continue;
-      if (source === "areas")
-        map.setPaintProperty(
-          tag + "-fill",
-          "fill-opacity",
-          v * (layer.subLayerKey === "landscape_bed" ? m.bed : m.area),
-        );
+      const dim = v && clock && ["controller", "zone"].includes(layer.subLayerKey);
+      const active: Expr =
+        zone && layer.subLayerKey === "zone" ? ["==", ["get", "id"], zone] : ["==", ["get", "ck"], clock];
+      const opacity = (normal: number) => (dim ? ["case", active, normal, normal * m.dim] : v * normal);
+      if (source === "areas") {
+        const fill =
+          view === "Snow" && layer.subLayerKey === "hand_shovel"
+            ? m.shovel
+            : view === "Snow" && layer.subLayerKey === "plow"
+              ? route
+                ? m.route
+                : m.plow
+              : ["Overview", "Work"].includes(view)
+                ? layer.subLayerKey === "landscape_bed"
+                  ? m.bed
+                  : m.area
+                : m.other;
+        map.setPaintProperty(tag + "-fill", "fill-opacity", opacity(fill));
+      }
       if (source === "trees") {
+        const byKind = view === "Trees";
+        const matches = trees.filter(
+          (r, i) => !filter || r.key === filter || (filter === "Other kinds" && i >= 10),
+        );
+        map.setFilter(tag, [
+          "all",
+          ["==", ["get", "layer"], id],
+          byKind && filter
+            ? ["in", ["get", "id"], ["literal", matches.flatMap((r) => r.list.map((i) => i.id))]]
+            : true,
+        ]);
+        const colors = Object.fromEntries(trees.flatMap((r) => r.list.map((i) => [i.id, r.color])));
+        map.setPaintProperty(tag, "circle-color", [
+          "case",
+          sel,
+          "#fff",
+          byKind ? ["coalesce", ["get", ["get", "id"], ["literal", colors]], m.species[10]] : m.green,
+        ]);
         map.setPaintProperty(tag, "circle-stroke-opacity", v);
         map.setPaintProperty(tag, "circle-opacity", v * m.treeOpacity);
         continue;
       }
       const type = source === "points" ? "icon" : "line";
-      if (type === "icon")
-        map.setPaintProperty(tag, "icon-opacity-transition", { duration: clock ? m.dimTime : m.layer });
-      map.setPaintProperty(
-        tag,
-        type + "-opacity",
-        v && clock && type === "icon" ? ["case", ["in", ["get", "ck"], ["literal", ["", clock]]], 1, m.dim] : v,
-      );
+      map.setPaintProperty(tag, type + "-opacity-transition", { duration: dim ? m.dimTime : m.layer });
+      map.setPaintProperty(tag, type + "-opacity", opacity(1));
     }
   }
   map.setPaintProperty("glow", "line-opacity", border ? m.alpha : 0);
@@ -291,8 +365,8 @@ export function target(item: Item | Work, scene: Scene, items: Item[]) {
       for (const z of items)
         if (z.subLayerKey === "zone" && key && scene.clocks.get(z.id) === key) {
           const point = spot(z);
-          if (point) ps.push(point);
-          else if (scene.geometry.has(z.id)) ps.push(...coords(scene.geometry.get(z.id)!));
+          if (scene.geometry.has(z.id)) ps.push(...coords(scene.geometry.get(z.id)!));
+          else if (point) ps.push(point);
         }
     } else if (g && g.type.endsWith("Polygon")) max = (item.sqFt || 0) > m.threshold ? m.large : m.small;
   }
@@ -308,10 +382,11 @@ export function move(
   max: number = m.max,
   whole = false,
   all = false,
+  work = false,
 ) {
   if (!ps.length) return;
   const el = map.getContainer(),
-    pad = padding(innerWidth < 600, left, right);
+    pad = padding(innerWidth < 600, left, right, work);
   const { w, e, n, s, center } = bounds(ps);
   const project = (lat: number) => gl.MercatorCoordinate.fromLngLat([0, lat]).y;
   const width = Math.max(
@@ -341,4 +416,23 @@ export function move(
     map.once("moveend", () => {
       if (map.getZoom() >= min) map.setMinZoom(min);
     });
+}
+export function coverage(map: GL, scene: Scene, colors: Map<string, string>) {
+  const features: Feature[] = [];
+  for (const [id, color] of colors) {
+    const geometry = scene.geometry.get(id);
+    if (geometry) features.push({ type: "Feature", geometry, properties: { color } });
+  }
+  map.getSource<GeoJSONSource>("coverage")?.setData(fc(features));
+}
+export function road(map: GL, parts: XY[][]) {
+  map.getSource<GeoJSONSource>("road")?.setData(
+    fc(
+      parts.map((coordinates) => ({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates },
+        properties: {},
+      })),
+    ),
+  );
 }
