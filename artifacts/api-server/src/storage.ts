@@ -7,7 +7,7 @@ import { isContractorSide } from "./auth";
 import { getAssetTypeCache } from "./assetTypeCache";
 import { notRetiredContractTask, isRetiredContractTask } from "./retiredContractTasks";
 import {
-  users, communities, communityMembers, tasks, taskCompletions, attachments, pushTokens,
+  users, communities, communityProfiles, communityMembers, tasks, taskCompletions, attachments, pushTokens,
   assets, assetProperties, taskLinks, mapLayers, offlinePacks, taskTemplates, templateRuns,
   taskSchedules, scheduleRuns, scheduleRunItems, serviceSchedules, serviceVisits, assetNotes,
   notifications, driveFolders, driveFiles, invoices, contracts, contacts, pushTickets,
@@ -79,9 +79,16 @@ export async function getAllContractors(): Promise<User[]> {
   return db.select().from(users).where(eq(users.role, "contractor"));
 }
 
-export async function createCommunity(data: { name: string; description?: string }): Promise<Community> {
-  const [community] = await db.insert(communities).values(data).returning();
-  return community;
+export async function createCommunity(
+  data: { name: string; description?: string | null; address?: string; city?: string },
+  profile: Partial<Pick<typeof communityProfiles.$inferInsert, "managementCompanyId" | "selfManaged" | "crmUrl" | "layersNotNeeded">> = {},
+  database: Pick<typeof db, "transaction"> = db,
+): Promise<Community> {
+  return database.transaction(async tx => {
+    const [community] = await tx.insert(communities).values(data).returning();
+    await tx.insert(communityProfiles).values({ ...profile, communityId: community.id, stage: "setup" });
+    return community;
+  });
 }
 
 export async function getCommunities(): Promise<Community[]> {
@@ -4642,16 +4649,11 @@ export async function createBranch(data: {
   city?: string;
   description?: string;
 }): Promise<Community> {
-  // Single atomic insert so a duplicate-code unique violation leaves no orphaned community row
-  const [branch] = await db.insert(communities).values({
-    name: data.name,
-    description: data.description ?? null,
-    organizationId: data.organizationId,
-    code: data.code,
-    address: data.address ?? null,
-    city: data.city ?? null,
-  }).returning();
-  return branch;
+  return db.transaction(async tx => {
+    const [branch] = await tx.insert(communities).values(data).returning();
+    await tx.insert(communityProfiles).values({ communityId: branch.id, stage: "live", liveAt: new Date() });
+    return branch;
+  });
 }
 
 export async function getBranchOrgId(communityId: string): Promise<string | null | undefined> {

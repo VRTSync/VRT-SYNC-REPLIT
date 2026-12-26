@@ -174,7 +174,7 @@ function layerBounds(data: string | null): Bounds | null {
 
 // The shared bounds cache issues one read per miss. Batch counts and bounds in
 // one snapshot instead, transferring GeoJSON only for new or changed layers.
-async function propertyLayers(ids: string[]) {
+export async function propertyLayers(ids: string[], database: Pick<typeof db, "select"> = db) {
   const result = new Map<string, { count: number; bounds: Bounds | null }>();
   if (!ids.length) return result;
   const now = Date.now();
@@ -185,7 +185,7 @@ async function propertyLayers(ids: string[]) {
     else if (scope.has(value.communityId)) cached.set(key, value.bounds);
   }
   const key = sql<string>`(${mapLayers.id} || ':' || ${mapLayers.version})`;
-  const rows = await db.select({ id: mapLayers.communityId, key,
+  const rows = await database.select({ id: mapLayers.communityId, key,
     data: sql<string | null>`case when ${key} = any(${sql.param([...cached.keys()])}::text[]) then null else ${mapLayers.geojsonData} end`,
   }).from(mapLayers).where(inArray(mapLayers.communityId, ids));
   for (const { id, key, data } of rows) {

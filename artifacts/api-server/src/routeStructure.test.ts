@@ -150,7 +150,7 @@ describe("admin-only route extraction", () => {
       "registerHoaRoutes", "registerNotificationRoutes", "registerInvoiceRoutes",
       "registerReportRoutes", "registerContractRoutes", "registerDriveRoutes",
       "registerContactRoutes", "registerPortfolioRoutes", "registerPortfolioWorkOrderRoutes",
-      "registerOrganizationRoutes", "registerScheduleRoutes", "registerSyncHubRoutes", "registerAppDashboardRoutes",
+      "registerOrganizationRoutes", "registerScheduleRoutes", "registerSyncHubRoutes", "registerAppDashboardRoutes", "registerStaffCommunityRoutes",
     ]);
   });
   it("retains the task insertion and extraction boundaries", () => {

@@ -158,3 +158,14 @@ describe("route-wide central permission guard", () => {
     assert.ok(violations(entry.file, extraCheck, [entry]).some(error => error.includes("direct role comparison")));
   });
 });
+
+describe('staff community guards', () => {
+  const source = readFileSync(new URL('./routes/staffCommunities.ts', import.meta.url), 'utf8');
+  for (const [verb,path] of [['get','home'],['get','communities'],['get','communities/:id'],
+    ['post','communities'],['patch','communities/:id'],['put','communities/:id/stage']]) {
+    it(`guards ${verb} staff ${path}`, () => {
+      assert.ok(source.includes(`app.${verb}('/api/staff/${path}', requireAuth, staff(`));
+      assert.ok(source.includes('policy.assertCan(policy.canRunCustomers('));
+    });
+  }
+});

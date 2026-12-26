@@ -10,7 +10,7 @@ import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import bcrypt from "bcryptjs";
 import pg from "pg";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { fixtureDb } from "./testUtils/fixtureDb";
 import { build } from "esbuild";
 
 const require = createRequire(import.meta.url);
@@ -54,7 +54,7 @@ describe("migration-owned sessions (transactional PostgreSQL and HTTP)", () => {
     stores = [];
     client = await pool.connect();
     await client.query("BEGIN");
-    const fixture = { db: drizzle(client), pool: { query: (...args: any[]) => (client.query as any)(...args) } };
+    const fixture = { db: fixtureDb(client), pool: { query: (...args: any[]) => (client.query as any)(...args) } };
     const module = { exports: {} as any };
     new Function("require", "module", "exports", "fixture", bundle)(require, module, module.exports, fixture);
     api = module.exports;

@@ -8,7 +8,7 @@ import { EventEmitter } from "node:events";
 import type { Server } from "node:http";
 import express from "express";
 import pg from "pg";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { fixtureDb } from "./testUtils/fixtureDb";
 import { build } from "esbuild";
 
 const require = createRequire(import.meta.url);
@@ -65,7 +65,7 @@ describe("P2 result equivalence and bounded database queries", () => {
     client.on("notice", notice => { if (notice.message?.startsWith("P2 counts:")) notices.push(notice.message); });
     await client.query("BEGIN");
     queries = [];
-    const database = drizzle(client, { logger: {
+    const database = fixtureDb(client, { logger: {
       logQuery(sql, params) { queries.push({ sql, params }); },
     } });
     const module = { exports: {} as any };

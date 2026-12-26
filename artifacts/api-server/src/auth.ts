@@ -67,6 +67,7 @@ export async function loadCurrentUser(req: Request, res: Response, next: NextFun
       return;
     }
     req.currentUser = user;
+    recordActivity(user.id);
     // Legacy handlers still read scope from the session. Keep those fields
     // authoritative too: a null assignment means access was removed, not that
     // the previous login-time assignment may be used as a fallback.
@@ -571,4 +572,22 @@ export function registerAuthRoutes(app: any) {
       defaultCommunityId,
     });
   });
+}
+
+const recentlyActive = new Map<string, number>();
+function recordActivity(id: string) {
+  const now = Date.now();
+  if ((recentlyActive.get(id) ?? 0) > now) return;
+  recentlyActive.delete(id);
+  if (recentlyActive.size >= 10000) recentlyActive.delete(recentlyActive.keys().next().value!);
+  recentlyActive.set(id, now + 12 * 3600000);
+  void writeActivity(id).catch(() => {
+    // Retry after a short cooldown rather than flooding a failing database.
+    if (recentlyActive.has(id)) recentlyActive.set(id, Date.now() + 60000);
+  });
+}
+async function writeActivity(id: string) {
+  await pool.query(`INSERT INTO user_activity (user_id, last_active_at) VALUES ($1, now())
+    ON CONFLICT (user_id) DO UPDATE SET last_active_at = now()
+    WHERE user_activity.last_active_at < now() - interval '12 hours'`, [id]);
 }

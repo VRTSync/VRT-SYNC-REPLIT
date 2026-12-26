@@ -239,6 +239,13 @@
       "when": 1797975092910,
       "tag": "0033_notifications_hub_item",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798244796522,
+      "tag": "0034_staff_profiles",
+      "breakpoints": true
     }
   ]
 }

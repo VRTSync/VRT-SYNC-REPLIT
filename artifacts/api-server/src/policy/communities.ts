@@ -72,3 +72,7 @@ export async function searchScope(
 export function isAdminView(actor: Actor): boolean {
   return actor.role === "admin";
 }
+
+export function canRunCustomers(actor: Pick<Actor, "role"> & { isActive: boolean }): boolean {
+  return actor.isActive === true && actor.role === "admin";
+}

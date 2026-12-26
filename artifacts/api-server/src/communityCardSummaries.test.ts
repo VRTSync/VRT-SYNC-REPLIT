@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import express from "express";
 import pg from "pg";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { fixtureDb } from "./testUtils/fixtureDb";
 import { build } from "esbuild";
 
 const require = createRequire(import.meta.url);
@@ -48,7 +48,7 @@ describe("community card summaries preserve displayed counts with bounded reads"
     const module = { exports: {} as any };
     new Function("require", "module", "exports", "__db", "__pool", bundle)(
       require, module, module.exports,
-      drizzle(client, { logger: { logQuery(query) { queries.push(query); } } }),
+      fixtureDb(client, { logger: { logQuery(query) { queries.push(query); } } }),
       { query: (...args: any[]) => (client.query as any)(...args) },
     );
     api = module.exports;

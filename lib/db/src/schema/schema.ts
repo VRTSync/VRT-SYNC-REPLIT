@@ -1854,3 +1854,24 @@ export type HubAlertBundle = typeof hubAlertBundles.$inferSelect;
 export type InsertHubAlertBundle = z.infer<typeof insertHubAlertBundleSchema>;
 
 export * from './hubBodies';
+
+// These columns must never join the full community/user rows returned to customers.
+export const communityProfiles = pgTable('community_profiles', {
+  communityId: varchar('community_id').primaryKey().references(() => communities.id, { onDelete: 'cascade' }),
+  stage: text('stage').$type<'setup' | 'live' | 'paused'>().notNull().default('setup'),
+  managementCompanyId: varchar('management_company_id').references(() => companies.id, { onDelete: 'set null' }),
+  selfManaged: boolean('self_managed').notNull().default(false),
+  layersNotNeeded: text('layers_not_needed').array().notNull().default(sql`'{}'::text[]`),
+  crmUrl: text('crm_url'),
+  startedAt: timestamp('started_at').notNull().defaultNow(),
+  liveAt: timestamp('live_at'),
+  liveBy: varchar('live_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, t => [
+  check('community_profiles_stage_check', sql`${t.stage} in ('setup','live','paused')`),
+  check('community_profiles_management_check', sql`not (${t.selfManaged} and ${t.managementCompanyId} is not null)`),
+]);
+export const userActivity = pgTable('user_activity', {
+  userId: varchar('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  lastActiveAt: timestamp('last_active_at').notNull(),
+});

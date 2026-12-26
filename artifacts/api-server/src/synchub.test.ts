@@ -168,6 +168,7 @@ describe("SyncHub property reads and actions", () => {
     "contract_services",
     "communities",
     "users",
+    "user_activity",
     "companies",
     "community_members",
     "organizations",

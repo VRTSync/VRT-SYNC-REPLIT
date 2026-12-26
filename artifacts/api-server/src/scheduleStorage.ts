@@ -510,13 +510,14 @@ export async function scheduleCounts(
   communityIds: string[],
   actor: Actor,
   today = todayInDenver(),
+  database: Pick<typeof db, "select"> = db,
 ): Promise<Record<string, ScheduleCounts>> {
   const result: Record<string, ScheduleCounts> = {};
   for (const id of communityIds) result[id] = emptyScheduleCounts();
   if (communityIds.length === 0 || !policy.seesContractSchedule(actor)) return result;
 
   const company = policy.visibleContractFilter(actor);
-  const rows = await db
+  const rows = await database
     .select({
       communityId: contracts.communityId,
       category: services.category,
