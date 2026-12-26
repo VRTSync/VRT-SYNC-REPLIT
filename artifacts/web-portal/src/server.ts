@@ -478,6 +478,8 @@ async function requireAppUser(req: Request, res: Response, next: NextFunction) {
     if (!access) return res.redirect("/web/login");
     if (access.mustChangePassword) return res.redirect("/web/choose-password");
     const role = access.role;
+    // These two URLs render only NotFound for users outside the app.
+    if (/^\/app\/communities(?:\/[^/]+\/onboarding)?\/?$/.test(req.path) && ["map_creator","client_admin","commercial_viewer"].includes(role)) return next();
     if (role === "client_admin" || role === "commercial_viewer") return res.redirect("/web/portfolio/dashboard");
     if (role === "map_creator") {
       return res.type("html").send(stampHtml(`<!doctype html>
@@ -563,8 +565,16 @@ app.get("/web/admin/login", (_req: Request, res: Response) => {
   res.redirect("/web/login");
 });
 
-app.get("/web/admin", (_req: Request, res: Response) => {
-  res.redirect("/web/admin/dashboard");
+app.get(["/web/admin", "/web/admin/dashboard"], requireRole(["admin"]), (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.redirect(302, "/app");
+});
+app.get("/web/admin/communities", requireRole(["admin"]), (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const query = new URLSearchParams();
+  if (typeof req.query.q === "string") query.set("q",req.query.q);
+  if (req.query.action === "new_community") query.set("add","1");
+  res.redirect(302, "/app/communities" + (query.size ? "?"+query : ""));
 });
 
 app.get("/web/admin/users", requireRole(["admin"]), (req: Request, res: Response) => {
@@ -579,7 +589,17 @@ app.get(/^\/web\/admin\/(?!login).*$/, requireRole(["admin"]), (_req: Request, r
   // Inject the Mapbox token so static admin JS (e.g. xeriscape-planner.js) can
   // access it via window.MAPBOX_TOKEN without hard-coding it.
   const tokenScript = `<script>window.MAPBOX_TOKEN=${JSON.stringify(MAPBOX_TOKEN)};</script>`;
-  res.send(adminShell.replace("</head>", `${tokenScript}</head>`));
+  const flash = _req.path.startsWith("/web/admin/community/") ? `<script>try {
+    const key = 'staff-live:' + location.pathname;
+    const message = sessionStorage.getItem(key);
+    if (message) {
+      sessionStorage.removeItem(key);
+      const notice=document.createElement('div'); notice.setAttribute('role','status');
+      notice.textContent=message; notice.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#075852;color:white;padding:12px 20px;border-radius:12px;z-index:9999';
+      document.body.append(notice); setTimeout(()=>notice.remove(),5000);
+    }
+  } catch {}</script>` : "";
+  res.send(adminShell.replace("</head>", `${tokenScript}</head>`).replace("</body>", flash+"</body>"));
 });
 
 // Keep bookmarks and the remaining pages behind exactly the same guard.

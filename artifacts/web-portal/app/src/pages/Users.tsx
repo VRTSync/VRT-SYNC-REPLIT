@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import { roleLabel } from "@workspace/roles";
 import { initials, isStaff, useMe } from "../session";
 import { PageBand } from "../ui/PageBand";
@@ -48,6 +48,8 @@ export default function UsersPage() {
   const [filters, setFilters] = useState<UserFilters>(DEFAULT_FILTERS);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [openChecklistOnPanel, setOpenChecklistOnPanel] = useState(false);
+  const search = useSearch();
+  const [initialCommunity,setInitialCommunity] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [addInitialRole, setAddInitialRole] = useState<UserRoleKey | "">("");
   const [addInitialCompanyId, setAddInitialCompanyId] = useState("");
@@ -93,7 +95,8 @@ export default function UsersPage() {
   }, []);
 
   const openAddUser = useCallback(
-    (opts?: { role?: UserRoleKey | ""; companyId?: string; organizationId?: string }) => {
+    (opts?: { community?: string; role?: UserRoleKey | ""; companyId?: string; organizationId?: string }) => {
+      setInitialCommunity(opts?.community ?? "");
       setAddInitialRole(opts?.role ?? "");
       setAddInitialCompanyId(opts?.companyId ?? "");
       setAddInitialOrgId(opts?.organizationId ?? "");
@@ -104,16 +107,22 @@ export default function UsersPage() {
 
   // ?add=1 opens Add user on load, then removes the parameter from the URL
   useEffect(() => {
-    if (!staff || typeof window === "undefined") return;
+    if (!staff || !overview || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("add") === "1") {
-      openAddUser();
-      params.delete("add");
-      const nextSearch = params.toString();
-      const nextUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : "") + window.location.hash;
-      window.history.replaceState(null, "", nextUrl);
-    }
-  }, [staff, openAddUser]);
+      const role = ROLE_ORDER.find(r=>r===params.get('role') && ['hoa_admin','hoa_member','property_manager','contractor_manager'].includes(r));
+      const community = overview.communities.find(c=>c.id===params.get('community'))?.id;
+      openAddUser({role,community});
+      params.delete('role');params.delete('community');params.delete('add');
+    } else if (params.has('person') || params.has('company')) {
+      setSelectedUserId(overview.users.find(u=>u.id===params.get('person'))?.id ?? null);
+      if (!params.has('person')) setSelectedCompanyId(overview.companies.find(c=>c.id===params.get('company'))?.id ?? null);
+      params.delete('person');params.delete('company');
+    } else return;
+    const nextSearch = params.toString();
+    const nextUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : "") + window.location.hash;
+    window.history.replaceState(null, "", nextUrl);
+  }, [staff, overview, search, openAddUser]);
 
   const activeUsers = useMemo(
     () => (overview ? overview.users.filter((u) => u.isActive) : []),
@@ -730,6 +739,7 @@ export default function UsersPage() {
       {overview && addOpen && (
         <AddUser
           overview={overview}
+          initialCommunityId={initialCommunity}
           initialRole={addInitialRole}
           initialCompanyId={addInitialCompanyId}
           initialOrganizationId={addInitialOrgId}

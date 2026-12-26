@@ -325,7 +325,7 @@ test("5. propertiesLabel matches every role kind", () => {
   assert.deepEqual(model.propertiesLabel(ov.users[2]), { primary: "2 properties", secondary: "Miramonte Ranch, Huntington Trails" });
 });
 
-test("6 & 7. /web/admin/users redirects to /app/users (?action=create_user -> ?add=1) and other /web/admin/* pages stay unchanged", async () => {
+test("6 & 7. /web/admin/users redirects to /app/users (?action=create_user -> ?add=1) and community detail stay unchanged", async () => {
   const r1 = await fetch(base + "/web/admin/users", {
     redirect: "manual",
     headers: { "x-fixture-user": "admin" },
@@ -340,7 +340,7 @@ test("6 & 7. /web/admin/users redirects to /app/users (?action=create_user -> ?a
   assert.equal(r2.status, 302);
   assert.equal(r2.headers.get("location"), "/app/users?add=1");
 
-  const other = await fetch(base + "/web/admin/communities", {
+  const other = await fetch(base + "/web/admin/community/c1", {
     redirect: "manual",
     headers: { "x-fixture-user": "admin" },
   });

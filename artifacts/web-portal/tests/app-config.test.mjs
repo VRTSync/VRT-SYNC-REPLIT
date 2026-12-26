@@ -23,7 +23,7 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     hoa_member: ["Dashboard", "Schedule", "SyncHub", "Map", "Invoices", "Documents", "Reports", "Contacts"],
     contractor_manager: ["Dashboard", "Schedule", "SyncHub", "Map"],
     contractor: ["Dashboard", "My work", "Map"],
-    admin: ["Dashboard", "Schedule", "SyncHub", "Communities", "Commercial Clients", "Users", "Contacts", "Contracts", "Invoices", "Reports", "SyncHub reports",
+    admin: ["Home", "Schedule", "SyncHub", "Communities", "Commercial Clients", "Users", "Contacts", "Contracts", "Invoices", "Reports", "SyncHub reports",
       "Templates", "Asset Types", "Xeriscape Planner", "Data Import", "Exports"],
   };
   for (const [role, labels] of Object.entries(expected)) {
@@ -39,6 +39,7 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     assert.deepEqual([hub.app, hub.href], [true, "/synchub"]);
     const rest = role === "contractor" ? items.slice(2) : items.slice(3);
     assert.ok(rest.every(i =>
+      (role === "admin" && i.label === "Communities") ? (i.app === true && i.href === "/communities") :
       (role === "admin" && i.label === "SyncHub reports") ? (i.app === true && i.href === "/synchub/reports") : (role === "admin" && i.label === "Users")
         ? (i.app === true && i.href === "/users")
         : (!i.app && i.href.startsWith("/web/"))
@@ -55,7 +56,7 @@ test("only working approved plus actions exist", async () => {
   assert.deepEqual(plusActionsFor("admin").map(a => [a.label, a.href, Boolean(a.app)]), [
     ["Work order", "/synchub?new=service_request", true],
     ["User", "/users?add=1", true],
-    ["Community", "/web/admin/communities?action=new_community", false],
+    ["Community", "/communities?add=1", true],
   ]);
   const work = ["/synchub?new=service_request", "/synchub?new=extra_work"];
   assert.deepEqual(plusActionsFor("contractor_manager").map(a=>a.href),work);

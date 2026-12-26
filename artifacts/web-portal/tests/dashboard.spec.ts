@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const roles = ["property_manager", "contractor_manager", "contractor", "hoa_admin", "hoa_member", "admin"];
+const roles = ["property_manager", "contractor_manager", "contractor", "hoa_admin", "hoa_member"];
 const widths = [1440, 1100, 820, 600, 390];
 const today = "2026-12-25";
 const row = (n: number) => ({

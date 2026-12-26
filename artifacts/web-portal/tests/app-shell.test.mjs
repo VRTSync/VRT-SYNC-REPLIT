@@ -151,10 +151,16 @@ for (const [portal, allowed] of Object.entries({
   });
 }
 
-test('staff dashboard and community Tasks still serve the staff shell', async () => {
-  for (const route of ['/web/admin/dashboard', '/web/admin/community/c1/tasks?task=t1']) {
+test('staff community Tasks still serve the staff shell', async () => {
+  for (const route of ['/web/admin/community/c1/tasks?task=t1']) {
     assert.equal(await (await get(route, 'admin')).text(), 'admin');
     assert.equal((await get(route, 'hoa_admin')).headers.get('location'), '/app');
     assert.equal((await get(route)).headers.get('location'), '/web/login');
   }
+});
+
+test('staff bookmarks redirect after authentication and keep the community search',async()=>{
+ for(const [route,target] of [['/web/admin','/app'],['/web/admin/dashboard','/app'],['/web/admin/communities?q=Fox%20%26%20Co','/app/communities?q=Fox+%26+Co']]){
+ const result=await get(route,'admin');assert.equal(result.status,302);assert.equal(result.headers.get('location'),target);assert.equal(result.headers.get('cache-control'),'no-store');assert.equal((await get(route)).headers.get('location'),'/web/login');assert.equal((await get(route,'hoa_admin')).headers.get('location'),'/app');
+ }
 });

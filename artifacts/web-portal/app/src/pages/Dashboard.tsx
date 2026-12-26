@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import { ApiError } from "../api";
 import { useCommunity } from "../community";
 import { plusActionsFor } from "../nav";
-import { CLASSIC_DASHBOARD, isHoa, isStaff, useMe } from "../session";
+import { isHoa, isStaff, useMe } from "../session";
 import { Icon } from "../shell/icons";
 import { storageGet, storageSet } from "../storage";
 import { PageBand } from "../ui/PageBand";
@@ -160,21 +160,10 @@ export default function Dashboard() {
     setLocation(href);
   };
 
-  const classicHref = CLASSIC_DASHBOARD[role] || "/web/login";
-  const footer = staff && (
-    <footer className="vrt-dash-footer" data-testid="footer-classic-dashboard">
-      Looking for the previous dashboard?{" "}
-      <a href={classicHref} data-testid="link-classic-dashboard">
-        Open it here
-      </a>
-    </footer>
-  );
-
   if (!communitiesReady || !user || (dashQuery.isPending && propsQuery.isPending)) {
     return (
       <section className="vrt-page vrt-dash">
         <DashboardSkeleton />
-        {footer}
       </section>
     );
   }
@@ -466,8 +455,6 @@ export default function Dashboard() {
           select={handleSelectProperty}
         />
       )}
-
-      {footer}
     </section>
   );
 }

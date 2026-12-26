@@ -31,11 +31,6 @@ export const WEB_BASE: Record<string, string> = {
   contractor: "/web/contractor",
 };
 
-/** The previous /web dashboards, kept during the move to /app. */
-export const CLASSIC_DASHBOARD: Record<string, string> = {
-  admin: "/web/admin/dashboard",
-};
-
 export function webBase(role: string): string {
   return WEB_BASE[role] ?? "/web";
 }

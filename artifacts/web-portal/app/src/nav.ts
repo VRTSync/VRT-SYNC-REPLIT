@@ -12,9 +12,9 @@ const hubCounted: NavItem = { ...hub, badgeKey: "synchub" };
 function admin(): NavGroup[] {
   const b = "/web/admin";
   return [
-    { heading: "Overview", items: [dash, schedule, hub] },
+    { heading: "Overview", items: [{ ...dash, label: "Home" }, schedule, hub] },
     { heading: "Communities", items: [
-      { label: "Communities", icon: "building", href: b + "/communities" },
+      { label: "Communities", icon: "building", href: "/communities", app: true },
       { label: "Commercial Clients", icon: "briefcase", href: b + "/organizations" },
     ] },
     { heading: "People", items: [
@@ -73,7 +73,7 @@ export function plusActionsFor(role: string): PlusAction[] {
     case "admin": return [
       { label: "Work order", hint: "Pick the property first", href: work[0].href, icon: "file", app: true },
       { label: "User", hint: "Add someone and set their role", href: "/users?add=1", icon: "user", app: true },
-      { label: "Community", hint: "Set up a new property", href: "/web/admin/communities?action=new_community", icon: "building" },
+      { label: "Community", hint: "Set up a new property", href: "/communities?add=1", app: true, icon: "building" },
     ];
     case "contractor_manager":
     case "property_manager":

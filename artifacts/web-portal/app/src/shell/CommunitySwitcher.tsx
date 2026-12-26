@@ -89,7 +89,9 @@ export function CommunitySwitcher({ staff }: { staff: boolean }) {
                       className={"tb-menu-item vrt-community-item" + (active ? " tb-menu-item--active" : "")}
                       onClick={() => {
                         if (userId) recordRecentProperty(userId, x.id);
-                        c.setActive(x.id);
+                        if (staff && /^\/app(?:\/communities(?:\/[^/]+\/onboarding)?)?\/?$/.test(window.location.pathname)) {
+                          window.location.assign('/web/admin/community/' + encodeURIComponent(x.id));
+                        } else c.setActive(x.id);
                         close(true);
                       }}
                       data-testid={"button-community-" + x.id}

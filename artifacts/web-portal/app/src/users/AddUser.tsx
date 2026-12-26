@@ -25,6 +25,7 @@ import { useCreateCompany, useCreateUser } from "./useUsers";
 
 interface Props {
   overview: UsersOverview;
+  initialCommunityId?: string;
   initialRole?: UserRoleKey | "";
   initialCompanyId?: string;
   initialOrganizationId?: string;
@@ -44,6 +45,7 @@ const ALL_STEPS: { key: StepKey; label: string }[] = [
 
 export default function AddUser({
   overview,
+  initialCommunityId = "",
   initialRole = "",
   initialCompanyId = "",
   initialOrganizationId = "",
@@ -58,10 +60,10 @@ export default function AddUser({
 
   const [step, setStep] = useState<StepKey>("role");
   const [role, setRole] = useState<UserRoleKey | "">(initialRole);
-  const [hoaCommunityId, setHoaCommunityId] = useState("");
+  const [hoaCommunityId, setHoaCommunityId] = useState(initialRole === "hoa_admin" || initialRole === "hoa_member" ? initialCommunityId : "");
   const [organizationId, setOrganizationId] = useState(initialOrganizationId);
   const [companyId, setCompanyId] = useState(initialCompanyId);
-  const [communityIds, setCommunityIds] = useState<string[]>([]);
+  const [communityIds, setCommunityIds] = useState<string[]>(initialCommunityId && (initialRole === "property_manager" || initialRole === "contractor_manager") ? [initialCommunityId] : []);
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState(() => generatePassword());

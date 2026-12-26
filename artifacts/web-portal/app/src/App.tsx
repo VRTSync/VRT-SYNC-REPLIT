@@ -9,15 +9,38 @@ import SyncHubPage from "./pages/SyncHub";
 import UsersPage from "./pages/Users";
 import NotFound from "./pages/NotFound";
 
+import { useMe, isStaff } from "./session";
+import StaffHome from "./pages/StaffHome";
+import Communities from "./pages/Communities";
+import Onboarding from "./pages/Onboarding";
+import "./styles/staff.css";
 function App() {
+  const role = useMe().data?.user.role ?? "";
+  const staff = isStaff(role);
+  // Portfolio and mobile accounts must not mount the app shell on a staff link.
+  if (["map_creator", "client_admin", "commercial_viewer"].includes(role))
+    return (
+      <div className="vrt-app">
+        <NotFound />
+      </div>
+    );
   return (
     <Shell>
       <Switch>
-        <Route path="/" component={Dashboard} />
+        <Route path="/" component={staff ? StaffHome : Dashboard} />
+        <Route path="/communities" component={staff ? Communities : NotFound} />
+        <Route path="/communities/:id/onboarding">
+          {({ id }) => (staff ? <Onboarding key={id} id={id} /> : <NotFound />)}
+        </Route>
         <Route path="/schedule" component={SchedulePage} />
-        <Route path="/schedule/contract/:contractId/edit" component={ContractEditorPage} />
+        <Route
+          path="/schedule/contract/:contractId/edit"
+          component={ContractEditorPage}
+        />
         <Route path="/synchub/reports" component={SyncHubReports} />
-        <Route path="/synchub/items/:id">{({id}) => <FullItem key={id} id={id} />}</Route>
+        <Route path="/synchub/items/:id">
+          {({ id }) => <FullItem key={id} id={id} />}
+        </Route>
         <Route path="/synchub" component={SyncHubPage} />
         <Route path="/users" component={UsersPage} />
         <Route component={NotFound} />
