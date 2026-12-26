@@ -253,6 +253,13 @@
       "when": 1798257882508,
       "tag": "0035_support",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798257882509,
+      "tag": "0036_map",
+      "breakpoints": true
     }
   ]
 }

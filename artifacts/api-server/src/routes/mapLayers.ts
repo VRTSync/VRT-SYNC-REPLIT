@@ -15,7 +15,44 @@ import { upload } from "./upload";
 import { isUniqueViolation } from "./errors";
 import { route } from "./handler";
 
+import { mapItems } from "../mapItems";
+import * as changes from "../mapChanges";
+import { ObjectForbiddenError, ObjectNotFoundError } from "../objectStorage";
+import { ZodError } from "zod/v4";
+
+function mapRoute(fn: (a: policy.Actor, id: string, req: Request, res: Response) => Promise<unknown>) {
+  return route(async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const result = await fn(policy.actorFrom(req), String(req.params.id), req, res);
+      res.json(result);
+    } catch (e) {
+      if (e instanceof changes.MapError) return void res.status(e.status).json({ error: e.message });
+      if (e instanceof ZodError) return void res.status(400).json({ error: "Invalid input" });
+      if (e instanceof ObjectForbiddenError) return void res.status(403).json({ error: "You do not own this file" });
+      if (e instanceof ObjectNotFoundError) return void res.status(422).json({ error: "Upload not received" });
+      throw e;
+    }
+  });
+}
+
 export function registerMapLayerRoutes(app: Express): void {
+  app.get("/api/communities/:id/map-items", requireAuth, mapRoute(async (a, id, req, res) => {
+    const data = await mapItems(a, id);
+    if (!data) throw new changes.MapError(404, "Property not found");
+    // Express hashes the serialized representation and handles If-None-Match.
+    res.set("Cache-Control", "private, no-cache");
+    return data;
+  }));
+  app.put("/api/communities/:id/snow-order", requireAuth, mapRoute((a, id, req) => changes.snowOrder(a, id, req.body)));
+  app.post("/api/communities/:id/map-suggestions", requireAuth, mapRoute(async (a, id, req, res) => {
+    const saved = await changes.suggest(a, id, req.body);
+    res.status(saved.created ? 201 : 200);
+    return saved.row;
+  }));
+  app.get("/api/communities/:id/map-suggestions", requireAuth, mapRoute((a, id, req) => changes.review(a, id, req.query.status)));
+  app.get("/api/communities/:id/map-suggestions/mine", requireAuth, mapRoute(changes.mine));
+  app.post("/api/map-suggestions/:id/decide", requireAuth, mapRoute((a, id, req) => changes.decide(a, id, req.body)));
   /**
    * Validates that (layerKey, subLayerKey) resolves to an active asset type in the
    * asset_types catalogue. Returns null on success, or an error message on failure.

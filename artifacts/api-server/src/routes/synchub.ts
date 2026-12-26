@@ -30,6 +30,9 @@ function hubRoute(fn: (req: Request, actor: policy.Actor, res: Response) => Prom
   });
 }
 export function registerSyncHubRoutes(app: Express) {
+  app.get("/api/synchub/communities/:communityId/map", requireAuth,
+    hubRoute((req, a) => storage.mapWork(a, String(req.params.communityId), req.query.year)));
+  app.get("/api/assets/:id/work", requireAuth, hubRoute((req, a) => storage.assetWork(a, String(req.params.id))));
   app.get(
     "/api/synchub/communities/:communityId/items",
     requireAuth,

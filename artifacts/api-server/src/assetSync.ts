@@ -271,7 +271,11 @@ export async function getMissingRequiredKeys(assetType: string, properties: { ke
   const template = await getAssetTypeTemplate(assetType);
   if (!template) return [];
   const existingKeys = new Set(properties.map(p => p.key));
-  return template.requiredKeys.filter(k => !existingKeys.has(k));
+  return missingRequiredKeys(template.requiredKeys, existingKeys);
+}
+
+export function missingRequiredKeys(required: string[], existing: Set<string>): string[] {
+  return required.filter(k => !existing.has(k));
 }
 
 export { extractFeatureId, extractLabel, resolveGeometry };

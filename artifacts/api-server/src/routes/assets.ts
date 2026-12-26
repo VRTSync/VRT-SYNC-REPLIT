@@ -499,7 +499,7 @@ export function registerAssetRoutes(app: Express): void {
     }
   }));
 
-  app.get("/api/assets/:id/attachments", requireAdminOrMapCreator, route(async (req: Request, res: Response) => {
+  app.get("/api/assets/:id/attachments", requireAuth, route(async (req: Request, res: Response) => {
     try {
       const assetId = req.params.id as string;
       const asset = await storage.getAssetById(assetId);

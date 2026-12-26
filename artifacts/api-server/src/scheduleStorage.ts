@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, lte, gte, ne, sql } from "drizzle-orm";
 import {
-  contracts, companies, users, communityMembers, contractServices as services,
+  assetTypes, contracts, companies, users, communityMembers, contractServices as services,
   contractServiceWindows as windows, contractServiceCompletions as completions,
   contractCompletionPhotos as photos, contractRates as rates,
   replaceContractScheduleSchema, completeContractServiceSchema, contractCompletionPhotoSchema,
@@ -69,7 +69,7 @@ async function loadSchedule(
     const canComplete = await policy.canCompleteContractService(actor, contract);
     const serviceMap = new Map<string, {
       id: string; name: string; description: string | null; category: string; kind: string;
-      includedText: string | null; cadenceText: string | null; photoRequired: boolean;
+      includedText: string | null; cadenceText: string | null; photoRequired: boolean; covers: string[];
       windows: { id: string; seq: number; startDate: string; endDate: string; state: ReturnType<typeof windowState>;
         completion: null | { id: string; completedOn: string; completedBy: { id: string; name: string };
           note: string | null; photoCount: number; canUndo: boolean } }[];
@@ -78,7 +78,7 @@ async function loadSchedule(
       const s = row.service;
       if (!serviceMap.has(s.id)) serviceMap.set(s.id, {
         id: s.id, name: s.name, description: s.description, category: s.category, kind: s.kind,
-        includedText: s.includedText, cadenceText: s.cadenceText, photoRequired: s.photoRequired, windows: [],
+        includedText: s.includedText, cadenceText: s.cadenceText, photoRequired: s.photoRequired, covers: s.covers, windows: [],
       });
       if (row.window) {
         const c = row.completion;
@@ -171,6 +171,11 @@ export async function replaceContractSchedule(contractId: string, input: Replace
     const { actor } = context;
     let { contract } = context;
     policy.assertCan(policy.canEditContractSchedule(actor), "Access denied");
+    const keys = new Set(body.services.flatMap(s => s.covers ?? []));
+    if (keys.size) {
+      const found = await tx.select({ key: assetTypes.key }).from(assetTypes).where(inArray(assetTypes.key, [...keys]));
+      if (found.length !== keys.size) throw new ScheduleError(400, "Choose a valid map item type.");
+    }
     if (body.contract) {
       const details = body.contract;
       if (details.endDate <= details.startDate) throw new ScheduleError(400, "The contract must end after it starts.");
@@ -266,7 +271,7 @@ export async function replaceContractSchedule(contractId: string, input: Replace
         : incomingPhotoRequired !== undefined
           ? incomingPhotoRequired
           : (storedService?.photoRequired ?? false);
-      const values = { ...s, description: s.description ?? null, includedText: s.includedText ?? null, cadenceText: s.cadenceText ?? null, photoRequired, updatedAt: now };
+      const values = { ...s, covers: s.covers ?? storedService?.covers ?? [], description: s.description ?? null, includedText: s.includedText ?? null, cadenceText: s.cadenceText ?? null, photoRequired, updatedAt: now };
       const [saved] = id
         ? await tx.update(services).set(values).where(eq(services.id, id)).returning()
         : await tx.insert(services).values({ ...values, contractId }).returning();

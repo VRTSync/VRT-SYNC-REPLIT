@@ -1581,6 +1581,9 @@ describe("map layers, asset types and offline pack route structure", () => {
     {
       file: "mapLayers", register: "registerMapLayerRoutes",
       inventory: [
+        "get /api/communities/:id/map-items", "put /api/communities/:id/snow-order",
+        "post /api/communities/:id/map-suggestions", "get /api/communities/:id/map-suggestions",
+        "get /api/communities/:id/map-suggestions/mine", "post /api/map-suggestions/:id/decide",
         "get /api/map-layers", "get /api/map-layers/:id/geojson", "get /api/layer-hierarchy",
         "post /api/map-layers", "post /api/map-layers/upload-validate", "post /api/map-layers/upload",
         "post /api/map-layers/preview-irrigation", "post /api/map-layers/upload-irrigation",
@@ -1613,7 +1616,7 @@ describe("map layers, asset types and offline pack route structure", () => {
       assert.deepEqual([...source.matchAll(/app\.(get|post|patch|put|delete)\("([^"]+)"/g)]
         .map(([, method, path]) => `${method} ${path}`), module.inventory);
       assert.equal(main.split(`${module.register}(app);`).length - 1, 1);
-      assert.equal((source.match(/route\(async /g) ?? []).length, module.inventory.length);
+      assert.equal((source.match(/require(?:Auth|Admin), (?:upload\.single\("file"\), )?(?:route\(async |mapRoute\()/g) ?? []).length, module.inventory.length);
       assert.doesNotMatch(main, /app\.\w+\(["']\/api\/(?:map-layers|layer-hierarchy|asset-types|offline-packs|communities\/:communityId\/(?:offline-pack|generate-offline-pack))/);
     });
     it(`keeps ${module.file} role and membership checks in policy`, () => {

@@ -22,6 +22,7 @@ export const hubCreate = z
     description: text(0, 4000).nullish(),
     safety: z.boolean().default(false),
     location: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullish(),
+    assetId: id.nullish(),
     locationText: text(3, 200).nullish(),
     requireCompletionPhoto: z.boolean().default(true),
     routeTo: id.default("auto"),
@@ -31,7 +32,7 @@ export const hubCreate = z
     followUpOfItemId: id.nullish(),
     clientKey: id,
   })
-  .refine((x) => x.location || x.locationText, "Where is the work?");
+  .refine((x) => x.location || x.locationText || x.assetId, "Where is the work?");
 export const hubAnswer = z
   .object({ answer: z.enum(["confirm", "wrong"]), note: note.optional() })
   .refine((x) => x.answer === "confirm" || (x.note?.length ?? 0) >= 10);

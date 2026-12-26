@@ -43,7 +43,7 @@ export function readRouteFixtureSource(): string {
     ["portfolioWorkOrders", "registerPortfolioWorkOrderRoutes", 9],
     ["portfolio", "registerPortfolioRoutes", 25],
     ["assets", "registerAssetRoutes", 16],
-    ["mapLayers", "registerMapLayerRoutes", 17],
+    ["mapLayers", "registerMapLayerRoutes", 23],
     ["assetTypes", "registerAssetTypeRoutes", 4],
     ["offlinePacks", "registerOfflinePackRoutes", 7],
     ["invoices", "registerInvoiceRoutes", 5],

@@ -26,3 +26,7 @@ Always exercise correlated subqueries against real rows with different inner and
 **Why:** Drizzle removes interpolated column qualifiers in single-table selection expressions. An unqualified outer ID inside EXISTS can silently bind to the inner table's primary key instead.
 
 **How to apply:** Qualify outer references explicitly in static SQL or use joins. Test both matching and nonmatching rows through the actual data loader, not just the downstream rule.
+
+When testing migrations in a scratch schema on a connection already holding temporary tables, set the local search path to the scratch schema followed by `pg_temp` explicitly.
+
+**Why:** PostgreSQL implicitly searches temporary tables first if `pg_temp` is omitted. An unqualified migration can target a fixture table instead of the same-named scratch table, even after changing search_path.

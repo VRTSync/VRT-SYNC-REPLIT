@@ -4683,6 +4683,7 @@ export async function deleteBranch(communityId: string): Promise<{
       ('tasks',            (SELECT COUNT(*) FROM tasks            WHERE community_id = $1)),
       ('assets',           (SELECT COUNT(*) FROM assets           WHERE community_id = $1)),
       ('members',          (SELECT COUNT(*) FROM community_members WHERE community_id = $1)),
+      ('map suggestions',  (SELECT COUNT(*) FROM map_suggestions  WHERE community_id = $1)),
       ('map layers',       (SELECT COUNT(*) FROM map_layers       WHERE community_id = $1)),
       ('asset notes',      (SELECT COUNT(*) FROM asset_notes      WHERE community_id = $1)),
       ('template runs',    (SELECT COUNT(*) FROM template_runs    WHERE community_id = $1)),

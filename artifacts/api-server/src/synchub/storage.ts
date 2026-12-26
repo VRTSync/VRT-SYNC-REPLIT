@@ -3,6 +3,7 @@ import { containsPrice } from "./priceGuard";
 import { and, or, eq, desc, asc, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
+  assets,
   hubAnswer,
   hubChange,
   hubCreate,
@@ -27,6 +28,7 @@ import {
   type HubFile,
   type HubOverride,
 } from "@workspace/db";
+import { namedAssets, activeAsset } from "../mapItems";
 import { db } from "../db";
 import * as policy from "../policy";
 import type { Actor, HubViewer } from "../policy";
@@ -303,9 +305,9 @@ async function visibleWork(a: Actor, { ids, filter, activeOnly }: {
   ids?: string[];
   filter?: ReturnType<typeof and>;
   activeOnly?: boolean;
-}) {
+}, database: Pick<typeof db, "select"> = db) {
   const pendingOverride = sql<boolean>`exists(select 1 from hub_overrides o where o.item_id=${hubItems.id} and o.authorized_by_user_id=${a.id} and o.state='pending')`;
-  const rows = await db.select({
+  const rows = await database.select({
     item: hubItems, link: hubItemCompanies, company: companies,
     community: { id: communities.id, name: communities.name, limit: communities.approvalLimitCents },
     member: communityMembers.id, joinedAt: communityMembers.joinedAt, pendingOverride,
@@ -334,6 +336,61 @@ async function visibleWork(a: Actor, { ids, filter, activeOnly }: {
     return viewer ? [{ item, community, viewer }] : [];
   });
   return { visible, crewFeaturesOff };
+}
+
+async function mapRows(a: Actor, id: string, assetId?: string) {
+  if (!await policy.canUseCommunityMapData(a, id)) throw denied();
+  const access = await policy.canAccessCommunity(a, id);
+  return db.transaction(async tx => {
+    const ctx = await scope(tx, a, id, false, access);
+    const { visible, crewFeaturesOff } = await visibleWork(a, {
+      ids: [id], filter: assetId ? eq(hubItems.assetId, assetId) : undefined,
+    }, tx);
+    const now = new Date();
+    const current = visible.filter(({ viewer, item }) => !viewer.former && item.status !== "cancelled" && item.status !== "declined")
+      .sort(({ item: x }, { item: y }) => +y.createdAt - +x.createdAt || y.number - x.number);
+    const selected = crewFeaturesOff ? [] : assetId ? current.slice(0, 50) : current;
+    const linked = selected.some(r => r.item.assetId) ? await namedAssets(tx, id) : null;
+    const ids = selected.map(r => r.item.id);
+    const meta = ids.length ? await tx.select({ id: hubItems.id, contractor: companies.name,
+      photoCount: sql<number>`(select count(*)::int from hub_files f where f.item_id=${hubItems.id} and f.kind='item_photo')` })
+      .from(hubItems).leftJoin(companies, eq(companies.id, hubItems.contractorCompanyId))
+      .where(sql`${hubItems.id} = any(${sql.param(ids)}::varchar[])`) : [];
+    const byId = new Map(meta.map(r => [r.id, r]));
+    const rows = selected.map(({ item: i, viewer: v, community }) => {
+      const info = byId.get(i.id);
+      const asset = i.assetId ? linked?.get(i.assetId) : null;
+      const hasSpot = i.latitude != null && i.longitude != null;
+      const finishedOn = i.status === "completed" ? i.completedOn ?? todayInDenver(i.completedAt ?? i.updatedAt)
+        : i.status === "handled_outside" ? i.outsideDoneOn ?? todayInDenver(i.outsideAt ?? i.updatedAt) : null;
+      const safe = (s: string | null) => s && !policy.seesPrices(v) && containsPrice(s) ? null : s;
+      const row = summary(i, v, community.limit, { management: ctx.management, contractor: info?.contractor ?? "Contractor" }, now);
+      return { finished: flow.isFinished(i), work: {
+        ...row, title: safe(row.title) ?? `#${i.number}`, status: { ...row.status, detail: safe(row.status.detail) },
+        waitingOn: { ...row.waitingOn, label: row.waitingOn.label === "—" ? "None" : safe(row.waitingOn.label) ?? "Contractor" },
+        lat: hasSpot ? i.latitude : asset?.lat ?? null, lng: hasSpot ? i.longitude : asset?.lng ?? null,
+        assetId: asset?.id ?? null, assetName: safe(asset?.name ?? null), locationText: safe(i.locationText),
+        plannedDate: i.plannedDate, photoCount: info?.photoCount ?? 0, finishedOn,
+      } };
+    });
+    return { rows, crewFeaturesOff };
+  }, readonlySnapshot);
+}
+
+export async function mapWork(a: Actor, communityId: string, year?: unknown) {
+  const current = Number(todayInDenver().slice(0, 4));
+  const target = year === undefined ? current : z.union([z.string().regex(/^\d{4}$/), z.int()]).transform(Number).parse(year);
+  if (target < current - 2 || target > current) throw invalid("Choose this year or one of the last two years.");
+  const { rows, crewFeaturesOff } = await mapRows(a, communityId);
+  const open = rows.filter(r => !r.finished).map(r => r.work);
+  const done = rows.filter(r => r.finished && r.work.finishedOn?.startsWith(`${target}-`)).map(r => r.work);
+  return { open, noSpot: open.filter(r => r.lat == null || r.lng == null).length, done, crewFeaturesOff };
+}
+
+export async function assetWork(a: Actor, id: string) {
+  const [asset] = await db.select({ community: assets.communityId }).from(assets).where(eq(assets.id, id));
+  if (!asset) throw missing();
+  return { items: (await mapRows(a, asset.community, id)).rows.map(r => r.work) };
 }
 
 type VisibleWork = Awaited<ReturnType<typeof visibleWork>>["visible"];
@@ -590,12 +647,14 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
     .filter((f) => policy.seesHubPhoto(v, i, events, f.kind))
     .map((f) => ({ fileId: f.id, kind: f.kind, by: by(f.uploadedBy), at: f.createdAt }));
   const companyId = v.former ? v.companyId : i.contractorCompanyId;
+  const linked = i.assetId && !v.former ? (await namedAssets(tx, communityId)).get(i.assetId) : null;
   const base = {
     ...summary(i, v, limit, names, new Date()),
+    asset: linked ? { id: linked.id, name: policy.seesPrices(v) || !containsPrice(linked.name) ? linked.name : "Map item" } : null,
     communityId: i.communityId,
     communityName: ctx.community.name,
     description: i.description,
-    location: { lat: i.latitude, lng: i.longitude, text: i.locationText },
+    location: { lat: i.latitude, lng: i.longitude, text: i.assetId && !policy.seesPrices(v) && i.locationText && containsPrice(i.locationText) ? null : i.locationText },
     locked: flow.isFinished(i),
     requireCompletionPhoto: i.requireCompletionPhoto,
     createdBy: { name: creator.name, roleLabel: creator.roleLabel, side: i.createdSide },
@@ -900,6 +959,9 @@ export function createItem(a: Actor, community: string, input: unknown) {
       .orderBy(desc(hubEvents.at))
       .limit(1);
     if (retry) return itemView(tx, actor, retry.itemId, community);
+    const asset = d.assetId ? await activeAsset(tx, community, d.assetId) : null;
+    if (d.assetId && !asset) throw invalid("That item isn't on this property's map.");
+    const fallback = !d.location && !d.locationText ? asset : null;
     const choices = await options(tx, community, d.category),
       holders = choices.filter((o) => o.holdsCategory),
       auto = holders.length === 1 ? holders[0].companyId : null;
@@ -946,9 +1008,10 @@ export function createItem(a: Actor, community: string, input: unknown) {
         title: d.title,
         description: d.description,
         safety: d.safety,
-        latitude: d.location?.lat,
-        longitude: d.location?.lng,
-        locationText: d.locationText,
+        assetId: d.assetId,
+        latitude: d.location?.lat ?? fallback?.lat,
+        longitude: d.location?.lng ?? fallback?.lng,
+        locationText: d.locationText ?? fallback?.name,
         requireCompletionPhoto: d.requireCompletionPhoto,
         createdSide: contractor ? "contractor" : "hoa",
         createdBy: a.id,
