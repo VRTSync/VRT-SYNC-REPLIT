@@ -35,6 +35,7 @@ export function opening(
   kind: "street" | "satellite",
   visit: string,
   done: (simple: boolean) => void,
+  present = false,
 ) {
   const {
     center: [x, y],
@@ -43,8 +44,8 @@ export function opening(
     ended = false;
   const el = map.getContainer(),
     draw = trace(lines),
-    duration = lines.length ? (from ? m.fromAll : m.flight) : m.short,
-    at = from ? m.fromAllDrawAt : m.drawAt;
+    duration = present ? m.present[0] : lines.length ? (from ? m.fromAll : m.flight) : m.short,
+    at = from || present ? m.fromAllDrawAt : m.drawAt;
   const stage = (s: string) => {
     el.dataset.phase = s;
   };
@@ -63,7 +64,7 @@ export function opening(
     line(map, lines);
     grow(map, 1);
     shadow(map, kind, true);
-    if (skip) move(map, ps, m.skip, left, false, simple, m.max, true);
+    if (skip) move(map, ps, m.skip, left, false, simple, m.max, true, false, false, present);
     done(simple);
   }
   function skip() {
@@ -86,7 +87,7 @@ export function opening(
     if (!flight) {
       stage("flight");
       flight = last = now;
-      move(map, ps, duration, left, false, false, m.max, true);
+      move(map, ps, duration, left, false, false, m.max, true, false, false, present);
       return;
     }
     const elapsed = now - flight;

@@ -1,3 +1,4 @@
+import { readArea } from "../../map/tools/areaState";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -184,6 +185,13 @@ function Editor({
     am = viewer === "am";
   const [picker] = useState(!id || (!!linked && !parent && communities.length > 1));
   const property = useRef(id);
+  const [area] = useState(() => (!parent && !linked && !missing ? readArea(id) : undefined));
+  useEffect(() => {
+    if (history.state?.area) {
+      const { area: _, ...rest } = history.state;
+      history.replaceState(rest, "");
+    }
+  }, []);
   useEffect(() => {
     if (property.current !== id) {
       property.current = id;
@@ -191,6 +199,7 @@ function Editor({
       set((old) => ({
         ...old,
         asset: undefined,
+        description: area ? "" : old.description,
         location: null,
         locationText: old.asset ? "" : old.locationText,
         routeTo: "auto",
@@ -202,14 +211,14 @@ function Editor({
     asset: linked ? { id: linked.id, name: linked.name } : undefined,
     category: (parent?.category as Category) || (linked && categories[linked.layerKey]) || "",
     title: parent ? ("Follow-up: " + parent.title).slice(0, 120) : "",
-    description: "",
+    description: area?.description ?? "",
     locationText: parent?.location.text ?? linked?.name ?? "",
     location:
       parent?.location.lat != null && parent.location.lng != null
         ? { lat: parent.location.lat, lng: parent.location.lng }
         : point
           ? { lng: point[0], lat: point[1] }
-          : null,
+          : (area?.location ?? null),
     routeTo: "auto",
     safety: false,
     requireCompletionPhoto: true,
@@ -337,6 +346,7 @@ function Editor({
           : []),
       ])
         void cache.invalidateQueries({ queryKey: ["synchub", ...key] });
+      if (area) void cache.invalidateQueries({ queryKey: ["map-work"] });
       if (d.asset)
         for (const key of [["map-work"], ["asset-work", d.asset.id]])
           void cache.invalidateQueries({ queryKey: key });

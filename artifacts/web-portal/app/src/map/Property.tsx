@@ -1,3 +1,8 @@
+import { Area } from "./tools/Area";
+import { Measure } from "./tools/Measure";
+import { Present } from "./Present";
+import { slides } from "./tour";
+import "./tools/styles.css";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import type { Work as MapWork } from "./data";
@@ -126,6 +131,52 @@ export function Property({
   const guard = useRef(() => true),
     placing = useRef<((p: XY) => void) | null>(null),
     aside = useRef<HTMLElement>(null);
+  const [tool, chooseTool] = useState<"circle" | "measure">();
+  const [tour, present] = useState(false);
+  const deck = useMemo(
+    () => (data && scene && done ? slides(data, scene, work.isError ? undefined : work.data) : []),
+    [data, scene, done, work.data, work.isError],
+  );
+  const showing = tour && deck.length >= 2 && !!map;
+  useEffect(() => {
+    if (!showing) present(false);
+  }, [showing]);
+  // A touch drag can suppress the next synthesized click on mobile.
+  function tapTool(e: React.TouchEvent<HTMLButtonElement>) {
+    e.preventDefault();
+    const touch = e.changedTouches[0];
+    if (document.elementFromPoint(touch.clientX, touch.clientY) === e.currentTarget) e.currentTarget.click();
+  }
+  function activate(next: typeof tool) {
+    map?.stop();
+    if (!guard.current()) return;
+    panel(undefined);
+    v.pause();
+    select(undefined);
+    fill(false);
+    address(id, undefined, view);
+    chooseTool(next === tool ? undefined : next);
+  }
+  useEffect(() => {
+    if (!tool) return;
+    const redraw = () => refresh((n) => n + 1);
+    map?.on("move", redraw);
+    map?.on("resize", redraw);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopImmediatePropagation();
+        chooseTool(undefined);
+      }
+    };
+    document.addEventListener("keydown", esc, true);
+    document.querySelector<SVGSVGElement>("[data-testid=measure-surface]")?.focus();
+    return () => {
+      map?.off("move", redraw);
+      map?.off("resize", redraw);
+      document.removeEventListener("keydown", esc, true);
+    };
+  }, [tool, map]);
+  const [, refresh] = useState(0);
   const right = !!selected || !!mode;
   const item = selected && "props" in selected ? data?.items.find((i) => i.id === selected.id) : undefined;
   useEffect(() => {
@@ -176,7 +227,11 @@ export function Property({
     setLeft(true);
     fill(false);
     address(id, undefined, next);
-    const group: Record<string, string> = { Water: "irrigation", Trees: "trees", Snow: "snow" };
+    const group: Record<string, string> = {
+      Water: "irrigation",
+      Trees: "trees",
+      Snow: "snow",
+    };
     setLayers(
       next === "Overview"
         ? undefined
@@ -203,6 +258,7 @@ export function Property({
     } else if (!v.views.includes(view)) switchView("Overview");
   }, [done, scene, map, v.views.join(), view]);
   function pick(i?: Entry, fromMap = false) {
+    chooseTool(undefined);
     if (!guard.current()) return;
     panel(undefined);
     v.pause();
@@ -341,7 +397,7 @@ export function Property({
     };
   }, [map, selected, scene]);
   useEffect(() => {
-    if (!map || intro || !data) return;
+    if (!map || intro || !data || tool || showing) return;
     let current = "";
     const at = (e: MapMouseEvent) => {
       const id = hitId(e);
@@ -393,7 +449,7 @@ export function Property({
       map.off("mouseout", leave);
       map.off("movestart", leave);
     };
-  }, [map, data, intro, on]);
+  }, [map, data, intro, on, tool, showing]);
   useEffect(() => {
     if (!intro || running.current) return;
     function skip() {
@@ -413,7 +469,7 @@ export function Property({
     };
   }, [map, intro, key]);
   useEffect(() => {
-    if (!right) return;
+    if (!right || showing) return;
     function esc(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.stopImmediatePropagation();
@@ -422,7 +478,7 @@ export function Property({
     }
     document.addEventListener("keydown", esc, true);
     return () => document.removeEventListener("keydown", esc, true);
-  }, [right]);
+  }, [right, showing]);
   if (q.isError) return <Failure retry={q.refetch} />;
   if (!data || !scene) return <Loading />;
   const empty = done && !scene.extent.length && !failed.size;
@@ -459,365 +515,463 @@ export function Property({
     </button>
   );
   return (
-    <div className={"mp-ui" + (intro && !allFailed ? " intro" : "") + (full ? " tall" : "")}>
-      {intro && !allFailed && (
-        <div className="mttl">
-          <b>{data.community.name}</b>
-          <span>{data.community.city}</span>
-          <button
-            data-testid="skip"
-            onClick={() => {
-              if (running.current) running.current.skip();
-              else {
-                storageSet(key, date());
-                start(false);
-              }
-            }}
-          >
-            Skip
-          </button>
-        </div>
-      )}
-      {allFailed && <Failure retry={reload} />}
-      {map && pins && !intro && v.month === 12 && (
-        <Markers
-          workView={view === "Work"}
-          map={map}
-          list={list}
-          selected={selected?.id}
-          select={(i) => pick(work.data?.open.find((w) => w.id === i))}
-          left={visible}
-          simple={simple}
-          dropped={dropped}
+    <>
+      {showing && (
+        <Present
+          {...{ data, scene, street, simple, visit }}
+          slides={deck}
+          close={() => present(false)}
+          slow={() => animations.change(true)}
         />
       )}
-      {map && v.truck && (
-        <Pin map={map} p={v.truck} cls="mtruck">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M2 17V5h13v12H8M15 9h4l3 4v4h-2" />
-            <circle cx="6" cy="18" r="2" />
-            <circle cx="18" cy="18" r="2" />
-          </svg>
-        </Pin>
-      )}
-      {map && v.slider && v.month < 12 && (
-        <YearPins map={map} month={v.month} records={v.records} simple={simple} />
-      )}
-      {map && focus?.anchor && !simple && (
-        <Pin map={map} cls="mring" p={focus.anchor}>
-          <i />
-          <i />
-        </Pin>
-      )}
-      <div
-        className="mtip"
-        style={{ opacity: hover ? 1 : 0, transform: `translate(${hover?.x || 0}px,${hover?.y || 0}px)` }}
-      >
-        {hover && (
+      <div className={"mp-ui" + (intro && !allFailed ? " intro" : "") + (full ? " tall" : "")}>
+        {intro && !allFailed && (
+          <div className="mttl">
+            <b>{data.community.name}</b>
+            <span>{data.community.city}</span>
+            <button
+              data-testid="skip"
+              onClick={() => {
+                if (running.current) running.current.skip();
+                else {
+                  storageSet(key, date());
+                  start(false);
+                }
+              }}
+            >
+              Skip
+            </button>
+          </div>
+        )}
+        {allFailed && <Failure retry={reload} />}
+        {tool &&
+          map &&
+          (tool === "circle" ? (
+            <Area {...{ data, scene, map, pick }} work={work.data?.open || []} />
+          ) : (
+            <Measure map={map} />
+          ))}
+        {!tool && map && pins && !intro && v.month === 12 && (
+          <Markers
+            workView={view === "Work"}
+            map={map}
+            list={list}
+            selected={selected?.id}
+            select={(i) => pick(work.data?.open.find((w) => w.id === i))}
+            left={visible}
+            simple={simple}
+            dropped={dropped}
+          />
+        )}
+        {map && v.truck && (
+          <Pin map={map} p={v.truck} cls="mtruck">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M2 17V5h13v12H8M15 9h4l3 4v4h-2" />
+              <circle cx="6" cy="18" r="2" />
+              <circle cx="18" cy="18" r="2" />
+            </svg>
+          </Pin>
+        )}
+        {map && v.slider && v.month < 12 && (
+          <YearPins map={map} month={v.month} records={v.records} simple={simple} />
+        )}
+        {map && focus?.anchor && !simple && (
+          <Pin map={map} cls="mring" p={focus.anchor}>
+            <i />
+            <i />
+          </Pin>
+        )}
+        <div
+          className="mtip"
+          style={{
+            opacity: hover ? 1 : 0,
+            transform: `translate(${hover?.x || 0}px,${hover?.y || 0}px)`,
+          }}
+        >
+          {hover && (
+            <>
+              <b>{title(hover.entry)}</b>
+              <small>{detail(hover.entry)}</small>
+            </>
+          )}
+        </div>
+        {!tool && !intro && !right && (
+          <div className="mi-actions">
+            {data.can.review && (
+              <button data-testid="map-review" onClick={() => openPanel("review")}>
+                Suggestions <b>{data.openSuggestions ?? 0}</b>
+              </button>
+            )}
+            {data.can.suggest && (
+              <button data-testid="map-suggest" onClick={() => openPanel("suggest")}>
+                Suggest a change
+              </button>
+            )}
+          </div>
+        )}
+        <Tools
+          work={view === "Work"}
+          {...common}
+          left={visible}
+          right={right}
+          edit={tool ? undefined : edit}
+          whole={() => fit()}
+        >
+          {!intro && done && (
+            <>
+              <button
+                className="mp-tool"
+                data-testid="circle"
+                onTouchEnd={tapTool}
+                aria-pressed={tool === "circle"}
+                onClick={() => activate("circle")}
+              >
+                Circle
+              </button>
+              <button
+                className="mp-tool"
+                data-testid="measure"
+                onTouchEnd={tapTool}
+                aria-pressed={tool === "measure"}
+                onClick={() => activate("measure")}
+              >
+                Measure
+              </button>
+              {tool ? (
+                <button
+                  className="mp-tool"
+                  onTouchEnd={tapTool}
+                  data-testid="tool-close"
+                  onClick={() => chooseTool(undefined)}
+                >
+                  Close
+                </button>
+              ) : (
+                deck.length >= 2 && (
+                  <button
+                    className="mp-tool"
+                    data-testid="present"
+                    onTouchEnd={tapTool}
+                    onClick={() => {
+                      map?.stop();
+                      v.pause();
+                      present(true);
+                    }}
+                  >
+                    Present
+                  </button>
+                )
+              )}
+            </>
+          )}
+        </Tools>
+        {!tool && (
           <>
-            <b>{title(hover.entry)}</b>
-            <small>{detail(hover.entry)}</small>
+            {visible ? (
+              <aside id="mleft" inert={intro && !allFailed}>
+                <header>
+                  <PropertyBadge id={id} name={data.community.name} size={46} />
+                  <div>
+                    <b>{data.community.name}</b>
+                    <small>
+                      {data.community.city} · {data.items.length} mapped items
+                    </small>
+                  </div>
+                  {!right && resize}
+                  <button
+                    aria-label="Hide card"
+                    data-testid="hide-card"
+                    onClick={() => {
+                      setLeft(false);
+                      fill(false);
+                    }}
+                  >
+                    ×
+                  </button>
+                </header>
+                {back && (
+                  <button
+                    data-testid="all-properties"
+                    onClick={() => {
+                      if (guard.current()) back();
+                    }}
+                  >
+                    All properties
+                  </button>
+                )}
+                <nav>
+                  {[view, "Layers", "Find"].map((t) => (
+                    <button
+                      data-testid={"tab-" + t}
+                      key={t}
+                      aria-pressed={tab === t}
+                      onClick={() => setTab(t)}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </nav>
+                {empty && view === "Overview" && <Empty edit={edit} />}
+                {!!failed.size && tab !== "Layers" && (
+                  <button data-testid="failed-layers" onClick={() => setTab("Layers")}>
+                    Couldn't load {failed.size} {failed.size === 1 ? "layer" : "layers"}. See Layers
+                  </button>
+                )}
+                {work.isError && (
+                  <button data-testid="work-retry" onClick={() => work.refetch()}>
+                    Couldn't load work orders. Try again
+                  </button>
+                )}
+                {v.schedule.isError && data.can.seeSchedule && (
+                  <button data-testid="retry-services" onClick={() => v.schedule.refetch()}>
+                    Could not load services. Try again
+                  </button>
+                )}
+                {tab === "Water" && (
+                  <Water
+                    items={data.items}
+                    model={scene.irrigation}
+                    pick={(i) => pick(i)}
+                    active={clock}
+                    step={v.step}
+                    playing={playing}
+                    play={(steps) => begin(() => v.water(steps))}
+                  />
+                )}
+                {tab === "Trees" && (
+                  <Trees
+                    model={v.trees}
+                    by={v.by}
+                    change={(s) => {
+                      pick();
+                      v.setBy(s);
+                      v.setFilter("");
+                    }}
+                    filter={v.filter}
+                    choose={(s) => {
+                      pick();
+                      v.setFilter(s);
+                    }}
+                    pick={(i) => pick(i)}
+                  />
+                )}
+                {tab === "Snow" && (
+                  <Snow
+                    totals={v.totals}
+                    items={v.snow}
+                    staff={data.can.edit}
+                    community={id}
+                    pick={(i) => pick(i)}
+                    reload={q.refetch}
+                    playing={playing}
+                    play={() => begin(v.snowPlay)}
+                    step={v.index}
+                    canPlay={v.canPlay}
+                  />
+                )}
+                {tab === "Services" && (
+                  <Services
+                    contracts={v.contracts}
+                    active={v.active?.id}
+                    choose={(s) => {
+                      pick();
+                      v.choose(s);
+                    }}
+                  />
+                )}
+                {tab === "Work" && work.data && (
+                  <>
+                    <Work
+                      {...work.data}
+                      off={work.data.crewFeaturesOff}
+                      company={user.companyName || "your company"}
+                      pick={(i) => pick(i)}
+                      records={v.records}
+                      year={v.year}
+                      month={v.month}
+                      changeYear={(y) => {
+                        pick();
+                        v.cancel();
+                        v.setYear(y);
+                      }}
+                      years={v.years}
+                    />
+                    {v.historical.isError && (
+                      <button data-testid="retry-visits" onClick={() => v.historical.refetch()}>
+                        Could not load previous visits. Try again
+                      </button>
+                    )}
+                    {v.previous.isError && (
+                      <button data-testid="retry-year" onClick={() => v.previous.refetch()}>
+                        Could not load last year. Try again
+                      </button>
+                    )}
+                  </>
+                )}
+                {tab === "Overview" && (
+                  <Overview
+                    {...{ data, pick, only, schedule }}
+                    unlinkedSnow={[...v.totals.values()].reduce((a, b) => a + b.unlinked, 0)}
+                    switchView={switchView}
+                    views={v.views}
+                    services={v.contracts.reduce((n, c) => n + c.services.length, 0)}
+                    animate={count && !simple}
+                    work={work.data?.open}
+                    crew={user.role === "contractor"}
+                    missing={
+                      done &&
+                      !scene.border.lines.length &&
+                      !data.layers.some((l) => failed.has(l.id) && l.layerKey === "outline")
+                    }
+                  />
+                )}
+                {tab === "Layers" &&
+                  data.layers.some((l) => l.layerKey === "outline" && failed.has(l.id)) && (
+                    <button data-testid="retry-outline" onClick={reload}>
+                      Property line: Couldn't load. Try again
+                    </button>
+                  )}
+                {tab === "Layers" && (
+                  <Layers
+                    {...{
+                      data,
+                      scene,
+                      failed,
+                      on,
+                      toggle,
+                      save,
+                      pins,
+                      border,
+                      simple,
+                      change,
+                    }}
+                    reduced={animations.reduced}
+                    retry={reload}
+                    work={work.data?.open.length || 0}
+                    noSpot={work.data?.noSpot || 0}
+                  />
+                )}
+                {tab === "Find" && (
+                  <Find
+                    suggest={data.can.suggest ? () => openPanel("suggest") : undefined}
+                    entries={[...data.items, ...(work.data?.open || [])]}
+                    pick={pick}
+                  />
+                )}
+              </aside>
+            ) : !right || innerWidth >= 1100 ? (
+              <button className="mp-show" data-testid="show-card" onClick={() => setLeft(true)}>
+                {data.community.name}
+              </button>
+            ) : null}
+            {!visible && !right && empty && <Empty edit={edit} />}
+            {right && (
+              <aside
+                className="md-p in"
+                aria-labelledby="mi-title"
+                data-testid="details"
+                ref={aside}
+                tabIndex={-1}
+              >
+                <header>
+                  {item && !mode && (
+                    <i
+                      className="mic"
+                      style={{
+                        background:
+                          scene.irrigation.colors.get(clock || "") ||
+                          color(
+                            item.subLayerKey,
+                            data.layers.find((l) => l.id === data.ids.get(item.id))?.color,
+                          ),
+                      }}
+                    >
+                      <CategoryIcon
+                        category={
+                          item.layerKey === "trees"
+                            ? "tree"
+                            : item.layerKey === "community"
+                              ? "landscape"
+                              : item.layerKey
+                        }
+                      />
+                    </i>
+                  )}
+                  <div>
+                    <h2 id="mi-title">
+                      {mode
+                        ? mode === "review"
+                          ? "Suggestions"
+                          : mode === "mine"
+                            ? "Map changes"
+                            : "Suggest a change"
+                        : selected && title(selected)}
+                    </h2>
+                    {item && <small>{mode ? item.name : detail(item) + " · " + groups[item.layerKey]}</small>}
+                  </div>
+                  {resize}
+                  <button data-testid="close-details" aria-label="Close details" onClick={() => pick()}>
+                    ×
+                  </button>
+                </header>
+                {mode === "review" && data.can.review ? (
+                  <SuggestionsPanel
+                    {...{ data, scene, map, simple, guard }}
+                    close={closePanel}
+                    work={view === "Work"}
+                    left={visible}
+                  />
+                ) : mode && data.can.suggest ? (
+                  <SuggestPanel
+                    key={mode}
+                    {...{ mode, id, item, map, guard, placing }}
+                    origin={focus?.anchor}
+                    close={closePanel}
+                  />
+                ) : item ? (
+                  <ItemPanel
+                    key={item.id}
+                    {...{ data, item, user, scene, box, pick }}
+                    point={focus?.anchor}
+                    suggest={(details) => openPanel(details ? "details" : "suggest")}
+                  />
+                ) : selected && "title" in selected ? (
+                  <>
+                    <p>{detail(selected)}</p>
+                    {!focus?.anchor && <p>No spot marked</p>}
+                    <WorkCard job={selected} items={data.items} pick={(i) => pick(i)} />
+                  </>
+                ) : (
+                  <p>That map item couldn't be found.</p>
+                )}
+              </aside>
+            )}
+            <div className="mp-sr" role="status">
+              {selected ? title(selected) : tab}
+            </div>
+            <Dock
+              views={v.views}
+              active={view}
+              select={switchView}
+              slider={
+                v.slider && (
+                  <Slider
+                    month={v.month}
+                    limit={v.limit}
+                    playing={playing}
+                    year={v.year}
+                    play={() => begin(v.yearPlay)}
+                    seek={(n) => {
+                      pick();
+                      v.setMonth(n);
+                    }}
+                  />
+                )
+              }
+            />
           </>
         )}
       </div>
-      {!intro && !right && (
-        <div className="mi-actions">
-          {data.can.review && (
-            <button data-testid="map-review" onClick={() => openPanel("review")}>
-              Suggestions <b>{data.openSuggestions ?? 0}</b>
-            </button>
-          )}
-          {data.can.suggest && (
-            <button data-testid="map-suggest" onClick={() => openPanel("suggest")}>
-              Suggest a change
-            </button>
-          )}
-        </div>
-      )}
-      <Tools
-        work={view === "Work"}
-        {...common}
-        left={visible}
-        right={right}
-        edit={edit}
-        whole={() => fit()}
-      />
-      {visible ? (
-        <aside id="mleft" inert={intro && !allFailed}>
-          <header>
-            <PropertyBadge id={id} name={data.community.name} size={46} />
-            <div>
-              <b>{data.community.name}</b>
-              <small>
-                {data.community.city} · {data.items.length} mapped items
-              </small>
-            </div>
-            {!right && resize}
-            <button
-              aria-label="Hide card"
-              data-testid="hide-card"
-              onClick={() => {
-                setLeft(false);
-                fill(false);
-              }}
-            >
-              ×
-            </button>
-          </header>
-          {back && (
-            <button
-              data-testid="all-properties"
-              onClick={() => {
-                if (guard.current()) back();
-              }}
-            >
-              All properties
-            </button>
-          )}
-          <nav>
-            {[view, "Layers", "Find"].map((t) => (
-              <button data-testid={"tab-" + t} key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
-                {t}
-              </button>
-            ))}
-          </nav>
-          {empty && view === "Overview" && <Empty edit={edit} />}
-          {!!failed.size && tab !== "Layers" && (
-            <button data-testid="failed-layers" onClick={() => setTab("Layers")}>
-              Couldn't load {failed.size} {failed.size === 1 ? "layer" : "layers"}. See Layers
-            </button>
-          )}
-          {work.isError && (
-            <button data-testid="work-retry" onClick={() => work.refetch()}>
-              Couldn't load work orders. Try again
-            </button>
-          )}
-          {v.schedule.isError && data.can.seeSchedule && (
-            <button data-testid="retry-services" onClick={() => v.schedule.refetch()}>
-              Could not load services. Try again
-            </button>
-          )}
-          {tab === "Water" && (
-            <Water
-              items={data.items}
-              model={scene.irrigation}
-              pick={(i) => pick(i)}
-              active={clock}
-              step={v.step}
-              playing={playing}
-              play={(steps) => begin(() => v.water(steps))}
-            />
-          )}
-          {tab === "Trees" && (
-            <Trees
-              model={v.trees}
-              by={v.by}
-              change={(s) => {
-                pick();
-                v.setBy(s);
-                v.setFilter("");
-              }}
-              filter={v.filter}
-              choose={(s) => {
-                pick();
-                v.setFilter(s);
-              }}
-              pick={(i) => pick(i)}
-            />
-          )}
-          {tab === "Snow" && (
-            <Snow
-              totals={v.totals}
-              items={v.snow}
-              staff={data.can.edit}
-              community={id}
-              pick={(i) => pick(i)}
-              reload={q.refetch}
-              playing={playing}
-              play={() => begin(v.snowPlay)}
-              step={v.index}
-              canPlay={v.canPlay}
-            />
-          )}
-          {tab === "Services" && (
-            <Services
-              contracts={v.contracts}
-              active={v.active?.id}
-              choose={(s) => {
-                pick();
-                v.choose(s);
-              }}
-            />
-          )}
-          {tab === "Work" && work.data && (
-            <>
-              <Work
-                {...work.data}
-                off={work.data.crewFeaturesOff}
-                company={user.companyName || "your company"}
-                pick={(i) => pick(i)}
-                records={v.records}
-                year={v.year}
-                month={v.month}
-                changeYear={(y) => {
-                  pick();
-                  v.cancel();
-                  v.setYear(y);
-                }}
-                years={v.years}
-              />
-              {v.historical.isError && (
-                <button data-testid="retry-visits" onClick={() => v.historical.refetch()}>
-                  Could not load previous visits. Try again
-                </button>
-              )}
-              {v.previous.isError && (
-                <button data-testid="retry-year" onClick={() => v.previous.refetch()}>
-                  Could not load last year. Try again
-                </button>
-              )}
-            </>
-          )}
-          {tab === "Overview" && (
-            <Overview
-              {...{ data, pick, only, schedule }}
-              unlinkedSnow={[...v.totals.values()].reduce((a, b) => a + b.unlinked, 0)}
-              switchView={switchView}
-              views={v.views}
-              services={v.contracts.reduce((n, c) => n + c.services.length, 0)}
-              animate={count && !simple}
-              work={work.data?.open}
-              crew={user.role === "contractor"}
-              missing={
-                done &&
-                !scene.border.lines.length &&
-                !data.layers.some((l) => failed.has(l.id) && l.layerKey === "outline")
-              }
-            />
-          )}
-          {tab === "Layers" && data.layers.some((l) => l.layerKey === "outline" && failed.has(l.id)) && (
-            <button data-testid="retry-outline" onClick={reload}>
-              Property line: Couldn't load. Try again
-            </button>
-          )}
-          {tab === "Layers" && (
-            <Layers
-              {...{ data, scene, failed, on, toggle, save, pins, border, simple, change }}
-              reduced={animations.reduced}
-              retry={reload}
-              work={work.data?.open.length || 0}
-              noSpot={work.data?.noSpot || 0}
-            />
-          )}
-          {tab === "Find" && (
-            <Find
-              suggest={data.can.suggest ? () => openPanel("suggest") : undefined}
-              entries={[...data.items, ...(work.data?.open || [])]}
-              pick={pick}
-            />
-          )}
-        </aside>
-      ) : !right || innerWidth >= 1100 ? (
-        <button className="mp-show" data-testid="show-card" onClick={() => setLeft(true)}>
-          {data.community.name}
-        </button>
-      ) : null}
-      {!visible && !right && empty && <Empty edit={edit} />}
-      {right && (
-        <aside className="md-p in" aria-labelledby="mi-title" data-testid="details" ref={aside} tabIndex={-1}>
-          <header>
-            {item && !mode && (
-              <i
-                className="mic"
-                style={{
-                  background:
-                    scene.irrigation.colors.get(clock || "") ||
-                    color(item.subLayerKey, data.layers.find((l) => l.id === data.ids.get(item.id))?.color),
-                }}
-              >
-                <CategoryIcon
-                  category={
-                    item.layerKey === "trees"
-                      ? "tree"
-                      : item.layerKey === "community"
-                        ? "landscape"
-                        : item.layerKey
-                  }
-                />
-              </i>
-            )}
-            <div>
-              <h2 id="mi-title">
-                {mode
-                  ? mode === "review"
-                    ? "Suggestions"
-                    : mode === "mine"
-                      ? "Map changes"
-                      : "Suggest a change"
-                  : selected && title(selected)}
-              </h2>
-              {item && <small>{mode ? item.name : detail(item) + " · " + groups[item.layerKey]}</small>}
-            </div>
-            {resize}
-            <button data-testid="close-details" aria-label="Close details" onClick={() => pick()}>
-              ×
-            </button>
-          </header>
-          {mode === "review" && data.can.review ? (
-            <SuggestionsPanel
-              {...{ data, scene, map, simple, guard }}
-              close={closePanel}
-              work={view === "Work"}
-              left={visible}
-            />
-          ) : mode && data.can.suggest ? (
-            <SuggestPanel
-              key={mode}
-              {...{ mode, id, item, map, guard, placing }}
-              origin={focus?.anchor}
-              close={closePanel}
-            />
-          ) : item ? (
-            <ItemPanel
-              key={item.id}
-              {...{ data, item, user, scene, box, pick }}
-              point={focus?.anchor}
-              suggest={(details) => openPanel(details ? "details" : "suggest")}
-            />
-          ) : selected && "title" in selected ? (
-            <>
-              <p>{detail(selected)}</p>
-              {!focus?.anchor && <p>No spot marked</p>}
-              <WorkCard job={selected} items={data.items} pick={(i) => pick(i)} />
-            </>
-          ) : (
-            <p>That map item couldn't be found.</p>
-          )}
-        </aside>
-      )}
-      <div className="mp-sr" role="status">
-        {selected ? title(selected) : tab}
-      </div>
-      <Dock
-        views={v.views}
-        active={view}
-        select={switchView}
-        slider={
-          v.slider && (
-            <Slider
-              month={v.month}
-              limit={v.limit}
-              playing={playing}
-              year={v.year}
-              play={() => begin(v.yearPlay)}
-              seek={(n) => {
-                pick();
-                v.setMonth(n);
-              }}
-            />
-          )
-        }
-      />
-    </div>
+    </>
   );
 }

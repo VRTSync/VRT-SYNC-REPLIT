@@ -13,8 +13,10 @@ export function Tools({
   simple,
   left,
   right,
+  children,
   full,
 }: {
+  children?: React.ReactNode;
   map?: GL;
   toggle: () => void;
   street: boolean;
@@ -48,6 +50,7 @@ export function Tools({
           <button data-testid="basemap" onClick={toggle}>
             {street ? "Satellite" : "Street"}
           </button>
+          {children}
           <button data-testid="full" onClick={full} aria-label="Full screen" title="Full screen">
             ⛶
           </button>

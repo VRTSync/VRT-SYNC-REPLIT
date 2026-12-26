@@ -110,6 +110,8 @@ export const motion = {
   property: [50, 600, 70, 1.12],
   propertyLimit: 30,
   tools: [0.26, 3, 2, 1.4, 4, 34],
+  tourTree: 17.9,
+  tourOrder: 18.4,
   present: [2600, 2800, 3000, 18, 600, 34, 17],
   intro: [340, 130, 44, 16],
 } as const;

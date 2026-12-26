@@ -36,7 +36,7 @@ const patterns = [
   /\bash\b/,
   /pine/,
 ];
-const names = [
+export const names = [
   ...kinds,
   "Horse chestnut",
   "Mulberry",

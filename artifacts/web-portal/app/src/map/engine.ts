@@ -383,10 +383,11 @@ export function move(
   whole = false,
   all = false,
   work = false,
+  present = false,
 ) {
   if (!ps.length) return;
   const el = map.getContainer(),
-    pad = padding(innerWidth < 600, left, right, work);
+    pad = padding(innerWidth < 600, left, right, work, present);
   const { w, e, n, s, center } = bounds(ps);
   const project = (lat: number) => gl.MercatorCoordinate.fromLngLat([0, lat]).y;
   const width = Math.max(

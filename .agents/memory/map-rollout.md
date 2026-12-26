@@ -13,3 +13,5 @@ All properties may zoom below 10 only as far as needed to fit all pins. Restore 
 
 
 Use matched imported feature properties when an older property lacks stored irrigation details, never for staff order or access decisions. **Why:** At Miramonte the asset details alone miss most recorded zone references; the matched GeoJSON has them. Some snow shapes have no asset record, so they can contribute measured area but cannot be submitted as order steps.
+
+Present uses category and number for decision slides and year markers, not work order titles. **Why:** The owner chose privacy over showing unrestricted free text, which can contain names or prices.

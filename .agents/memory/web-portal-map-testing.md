@@ -26,3 +26,5 @@ Distinguish application handlers from development-preview injected handlers befo
 Run browser specs against a local production-mode portal build, not the development workflow's assets.
 
 **Why:** React development Strict Mode replays map setup and cleanup, doubling the creation counter even on an untouched map. Do not relax lifecycle assertions. For consecutive selections at equal zoom, wait for the camera to finish before checking its center.
+
+On mobile, verify the first tap immediately after dragging, not just isolated taps. **Why:** In the managed Chromium touch environment the first tap after a captured drag delivered pointerdown, pointerup and touchend to the correct button but no click, even with touch-action manipulation.

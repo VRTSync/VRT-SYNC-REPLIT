@@ -1,0 +1,207 @@
+.mpg #mtools button {touch-action: manipulation;}
+.mpg #mtools button.mp-tool {
+  font-size: 12px;
+  padding: 0 3px;
+}
+.mpg #mtools .mp-tool[aria-pressed="true"],
+.mpg .mp-result button.mp-order {
+  background: #149483;
+  color: white;
+}
+.mpg .mp-drawing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+  z-index: 2;
+}
+.mp-drawing [data-handle] {
+  cursor: ew-resize;
+}
+.mp-drawing:not(:focus-visible) .mp-aim {
+  display: none;
+}
+.mpg .mp-how {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  transform: translateX(-50%);
+  z-index: 15;
+  background: rgba(9, 24, 41, 0.93);
+  color: #fff;
+  border-radius: 99px;
+  padding: 10px 17px;
+  font-size: 13px;
+  font-weight: 600;
+  width: max-content;
+  max-width: calc(100% - 180px);
+  pointer-events: none;
+}
+.mpg aside.mp-result {
+  top: auto;
+  bottom: 36px;
+  max-height: 45%;
+  height: auto;
+}
+.mpg .mp-result p {
+  margin: 5px 0;
+}
+.mpg .mp-result button:not(.mp-row) {
+  border-radius: 10px;
+  background: #edf2f7;
+  padding: 9px 6px;
+  margin: 4px 2px;
+  font-weight: 600;
+  font-size: 12px;
+}
+.mpg .mp-result button:disabled {
+  opacity: 0.5;
+}
+.mpg .mp-result button.mp-order {
+  width: 100%;
+  background: #149483;
+}
+.mpg dialog.mp-tour {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: #23303a;
+  color: white;
+  overflow: hidden;
+}
+.mp-tour::backdrop {
+  background: #07131f;
+}
+.vrt-app .mpg .mp-tour .mttl button {
+  bottom: 200px;
+}
+.vrt-app .mpg .mp-tour .mwp.dr {
+  --d: 0s;
+}
+.vrt-app .mpg .mp-tour .mwp span {
+  opacity: 1;
+}
+.mp-tour .mpres {
+  position: absolute;
+  bottom: 0;
+  z-index: 15;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 24px;
+  align-items: end;
+  padding: 90px 40px 30px;
+  background: linear-gradient(0deg, rgba(4, 14, 26, 0.94), rgba(4, 14, 26, 0));
+  color: #fff;
+  pointer-events: none;
+}
+.mp-tour .mpn {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 6px;
+}
+.mp-tour .mpn i {
+  height: 4px;
+  flex: 1;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.mp-tour .mpn .on {
+  background: #25c1ac;
+}
+.mp-tour .mpt {
+  animation: mup 0.6s;
+}
+.mp-tour .mpt h2 {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.15;
+  color: #fff;
+  letter-spacing: -0.4px;
+}
+.mp-tour .mpt p {
+  margin: 8px 0 0;
+  font-size: 17px;
+  line-height: 1.45;
+  color: #d3e1ed;
+  max-width: 62ch;
+}
+@keyframes mup {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+}
+.mp-tour .mpb2 {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+.mp-tour .mpb2 button {
+  border: 0;
+  border-radius: 12px;
+  height: 46px;
+  padding: 0 20px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font:
+    700 14px Inter,
+    sans-serif;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.mp-tour .mpb2 .go {
+  background: #25c1ac;
+  color: #06231f;
+}
+.mp-tour .mp-credit {
+  z-index: 17;
+}
+.mpg.simple .mp-tour .mpt {
+  animation: none;
+}
+@media (max-width: 700px) {
+  .mp-tour .mpres {
+    grid-template-columns: 1fr;
+    padding: 70px 16px 32px;
+  }
+  .mpg .mp-how {
+    left: 8px;
+    transform: none;
+    max-width: calc(100% - 90px);
+  }
+  .vrt-app .mpg .mp-tour .mttl button {
+    top: 12px;
+    bottom: auto;
+  }
+  .mpg:has(.mp-drawing) #mtools > button:not(.mp-tool) {
+    display: none;
+  }
+}
+@media (max-height: 550px) {
+  .mp-tour .mpres {
+    padding: 30px 15px 28px;
+    gap: 6px;
+  }
+  .mp-tour .mpb2 button {
+    padding: 0 12px;
+  }
+  .vrt-app .mpg .mp-tour .mttl button {
+    top: 12px;
+    bottom: auto;
+  }
+  .mpg #mtools {
+    max-height: 85%;
+    overflow: auto;
+  }
+}

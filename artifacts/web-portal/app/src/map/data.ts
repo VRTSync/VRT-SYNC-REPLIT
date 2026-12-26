@@ -27,7 +27,14 @@ export type Work = Spot & {
 export type Inventory = {
   community: { id: string; name: string; city: string };
   openSuggestions?: number | null;
-  can: { createWork?: boolean; suggest?: boolean; review?: boolean; edit: boolean; seeSchedule: boolean };
+  can: {
+    present?: boolean;
+    createWork?: boolean;
+    suggest?: boolean;
+    review?: boolean;
+    edit: boolean;
+    seeSchedule: boolean;
+  };
   layers: Layer[];
   items: Item[];
 };

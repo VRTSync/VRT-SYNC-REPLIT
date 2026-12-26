@@ -34,7 +34,7 @@ async function open(page: Page, mode = "full", role = "admin", params = "&view=o
     { id: "a", name: "Test Ranch", city: "Denver" },
     { id: "b", name: "Test West", city: "Denver" },
   ].slice(0, role.startsWith("hoa") ? 1 : 2);
-  const rich = mode === "views" || mode === "order";
+  const rich = mode === "tour" || mode === "views" || mode === "order";
   const year = Number(
     new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", year: "numeric" }).format(new Date()),
   );
@@ -207,6 +207,7 @@ async function open(page: Page, mode = "full", role = "admin", params = "&view=o
         layers,
         can: {
           createWork: !["contractor", "hoa_member"].includes(role),
+          present: role !== "contractor",
           suggest: true,
           review: role === "admin",
           edit: role === "admin",
@@ -234,6 +235,34 @@ async function open(page: Page, mode = "full", role = "admin", params = "&view=o
     if (["PATCH", "PUT"].includes(route.request().method())) {
       writes.push(p);
       return mode === "conflict" ? json({}, 409) : json({ version: 2 });
+    }
+    if (p.endsWith("/map") && mode === "tour") {
+      const job = {
+        number: 77,
+        createdAt: new Date().toISOString(),
+        category: "tree",
+        title: "Secret $99999",
+        safety: false,
+        type: "extra_work",
+        status: { key: "price_sent", label: "Sent" },
+        lat: 40,
+        lng: -105,
+        waitingOn: { label: "Team" },
+        needsMe: { needs: false },
+      };
+      return json({
+        open: [
+          { ...job, id: "approval" },
+          { ...job, id: "unsafe", number: 88, safety: true },
+        ],
+        done: [1, 2, 3].map((number) => ({
+          ...job,
+          id: "job" + number,
+          number,
+          finishedOn: year + "-01-01",
+        })),
+        noSpot: 0,
+      });
     }
     if (p.endsWith("/map"))
       return json({
@@ -855,3 +884,145 @@ test("MP4 staff claim photo and suggestion photo use existing upload URLs", asyn
   expect(sent && attached).toBe(true);
   expect(puts).toBe(2);
 });
+test("MP5 mouse circle, switch, close polygon, undo and restore gestures", async ({ page }) => {
+  await open(page);
+  const t = (s: string) => page.getByTestId(s);
+  await t("circle").click();
+  const box = (await t("circle-surface").boundingBox())!;
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 3;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, y);
+  await page.mouse.up();
+  await expect(t("circle-result")).toContainText("ft across");
+  await t("measure").click();
+  await expect(t("circle-result")).toHaveCount(0);
+  for (const [a, b] of [
+    [0, 0],
+    [80, 0],
+    [80, 90],
+    [0, 0],
+  ])
+    await page.mouse.click(x + a, y + b);
+  await expect(t("measure-result")).toContainText("sq ft");
+  await t("measure-undo").click();
+  await expect(t("measure-result")).not.toContainText("sq ft");
+  await t("measure-reset").click();
+  await page.mouse.click(x, y);
+  await page.mouse.dblclick(x + 50, y);
+  await expect(t("measure-done")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(t("measure-surface")).toHaveCount(0);
+  const before = await state(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await state(page)).center).not.toEqual(before.center);
+  await t("zoom-in").click();
+  await expect.poll(async () => (await state(page)).zoom).toBeGreaterThan(before.zoom);
+});
+test("MP5 keyboard tools, editable history prefill and reload", async ({ page }) => {
+  await open(page, "full", "property_manager");
+  await page.route("**/api/synchub/communities/a/items**", (r) =>
+    r.fulfill({
+      json: {
+        community: { id: "a", name: "Test Ranch" },
+        viewer: { canCreate: true, kind: "pm" },
+        counts: { open: 0, done: 0, needs_me: 0, unread: 0 },
+        items: [],
+        nextCursor: null,
+      },
+    }),
+  );
+  const t = (s: string) => page.getByTestId(s);
+  await t("measure").press("Enter");
+  for (const k of ["Space", "Shift+ArrowRight", "Space", "Enter"]) await page.keyboard.press(k);
+  await expect(t("measure-done")).toBeDisabled();
+  await expect(t("measure-result").locator("strong")).not.toHaveText("0 ft");
+  await t("circle").press("Enter");
+  await t("circle-500").press("Enter");
+  await t("area-order").click();
+  await expect(t("order-description")).toHaveValue(/500 ft across/);
+  await expect(t("remove-pin")).toBeVisible();
+  await t("order-description").fill("Edited");
+  expect(page.url()).not.toMatch(/500|lat=|lng=/);
+  await page.reload();
+  await expect(t("order-description")).toHaveValue("");
+  await expect(t("remove-pin")).toHaveCount(0);
+});
+test.describe("MP5 phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("touch drawing and both orientations", async ({ page }) => {
+    await open(page, "water");
+    const t = (s: string) => page.getByTestId(s);
+    await t("circle").tap();
+    const b = (await t("circle-surface").boundingBox())!;
+    const y = b.y + 180;
+    await page.touchscreen.tap(120, y);
+    const h = (await t("circle-handle").boundingBox())!;
+    const before = await state(page);
+    const session = await page.context().newCDPSession(page);
+    for (const [type, x] of [
+      ["touchStart", h.x + h.width / 2],
+      ["touchMove", 240],
+      ["touchEnd", 0],
+    ] as const)
+      await session.send("Input.dispatchTouchEvent", { type, touchPoints: x ? [{ x, y }] : [] });
+    expect((await state(page)).center).toEqual(before.center);
+    await expect.poll(async () => (await t("circle-handle").boundingBox())!.x).toBeGreaterThan(210);
+    await session.detach();
+    await t("measure").tap();
+    await expect(t("measure-surface")).toBeVisible();
+    await page.touchscreen.tap(130, y);
+    await page.touchscreen.tap(220, y);
+    await t("measure-done").tap();
+    await t("tool-close").tap();
+    await t("present").tap();
+    await expect(t("tour")).toContainText("This is your property");
+    await page.setViewportSize({ width: 844, height: 390 });
+    await t("tour-next").tap();
+    await expect(t("tour")).toContainText("How it's watered");
+    await expect(t("tour-next")).toHaveText("Finish");
+    await t("tour-next").tap();
+    await expect(t("tour")).toHaveCount(0);
+  });
+});
+test("MP5 tour hides unsafe text and restores selection and full screen", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "tour", "admin", "&item=tree0");
+  const t = (s: string) => page.getByTestId(s);
+  await expect(t("details")).toBeVisible();
+  await t("full").click();
+  await t("present").click();
+  for (const title of [
+    "This is your property",
+    "How it's watered",
+    "The trees",
+    "Ready for snow",
+    "What got done this year",
+    "What needs a decision",
+  ]) {
+    await expect(t("tour")).toContainText(title);
+    await expect(t("tour")).not.toContainText(/Safety|\$|99999|Secret/);
+    await page.keyboard.press("ArrowRight");
+  }
+  await expect(t("tour")).toContainText("Tree #77");
+  await expect(t("tour-next")).toHaveText("Finish");
+  await page.keyboard.press("ArrowLeft");
+  await expect(t("tour")).toContainText("What got done this year");
+  await page.keyboard.press("Escape");
+  await expect(t("details")).toBeVisible();
+  await expect(t("property-map")).toHaveClass(/expanded/);
+});
+for (const [mode, role] of [
+  ["empty", "admin"],
+  ["outline", "admin"],
+  ["views", "contractor"],
+])
+  test("MP5 no Present " + mode, async ({ page }) => {
+    await open(page, mode, role);
+    await expect(page.getByTestId("circle")).toBeVisible();
+    await expect(page.getByTestId("present")).toHaveCount(0);
+  });
