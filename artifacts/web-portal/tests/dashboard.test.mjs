@@ -185,7 +185,7 @@ test("layer helpers hide empty layers, resolve starting layer, and flag allHidde
   assert.equal(resolveStartingLayer({ visible: empty.layers, storedLayer: "community", preference: null }), null);
 
   // fullMapHref
-  assert.equal(fullMapHref("admin", "c1"), "/web/admin/community/c1");
+  assert.equal(fullMapHref("admin", "c1"), "/app/communities/c1?tab=map");
   assert.equal(fullMapHref("admin", null), "/web/admin/communities");
   assert.equal(fullMapHref("hoa_admin", "c1"), "/web/hoa/map");
   assert.equal(fullMapHref("property_manager", "c1"), "/web/pm/map");
@@ -369,4 +369,15 @@ test('Mapbox takes longitude first and point zoom instead of a degenerate box',a
  assert.equal(mapPicture([[39,-106],[39,-106]],'test'),prefix+'-106,39,16/400x120@2x?access_token=test');
  assert.equal(mapPicture(null,'test'),null);
  assert.equal(mapPicture([[39,-106],[40,-105]],''),null);
+});
+
+test('Dashboard stays single-layer unless staff explicitly supplies a multi-selection',async()=>{
+ const {selectedMapLayers,located}=await loadAppModule('dashboard/layers.ts');
+ const layers=['community','trees','snow'].map(layerKey=>({layerKey,isEnabled:layerKey!=='snow'}));
+ assert.deepEqual(selectedMapLayers(layers,'trees'),[layers[1]]);
+ assert.deepEqual(selectedMapLayers(layers,null),[]);
+ assert.deepEqual(selectedMapLayers(layers,null,['community','trees','snow']),layers.slice(0,2));
+ assert.deepEqual(selectedMapLayers(layers,null,[]),[]);
+ assert.equal(located({latitude:0,longitude:0}),true);
+ assert.equal(located({latitude:null,longitude:0}),false);
 });

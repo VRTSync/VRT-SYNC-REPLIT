@@ -20,17 +20,20 @@ AdminRouter.register('community-detail', async function(container, params) {
     return;
   }
 
+  const branch = community.organizationId != null;
+  const legacy = '/web/admin/community/' + encodeURIComponent(communityId);
+  const view = branch ? legacy : '/app/communities/' + encodeURIComponent(communityId);
+  const replaced = branch ? {} : { overview: '', members: '?tab=people', packs: '?tab=settings' };
+  if (Object.hasOwn(replaced, activeTab)) {
+    window.location.replace(view + replaced[activeTab]);
+    return;
+  }
+
   const breadcrumb = document.getElementById('breadcrumb-area');
   if (breadcrumb) {
     breadcrumb.innerHTML = `
-      <a href="/web/admin/communities" class="breadcrumb-link" id="back-to-communities">Communities</a>
-      <span class="breadcrumb-sep">/</span>
-      <span class="breadcrumb-current">${esc(community.name)}</span>
+      <a href="${esc(view)}" class="breadcrumb-link" data-testid="back-to-community">← ${esc(community.name)}</a>
     `;
-    document.getElementById('back-to-communities').addEventListener('click', (e) => {
-      e.preventDefault();
-      AdminRouter.navigate('communities');
-    });
   }
 
   const tabs = [
@@ -64,7 +67,7 @@ AdminRouter.register('community-detail', async function(container, params) {
   container.querySelectorAll('.community-tab').forEach(tabBtn => {
     tabBtn.addEventListener('click', () => {
       const tab = tabBtn.dataset.tab;
-      AdminRouter.navigate('community-detail', true, { id: communityId, tab });
+      window.location.assign(Object.hasOwn(replaced, tab) ? view + replaced[tab] : legacy + '/' + tab);
     });
   });
 

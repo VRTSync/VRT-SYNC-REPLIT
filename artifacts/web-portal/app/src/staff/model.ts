@@ -116,7 +116,7 @@ export type Home = {
   attention: { community: Row; problems: Problem[] }[];
 };
 export const detailUrl = (id: string) =>
-  "/web/admin/community/" + encodeURIComponent(id);
+  "/app/communities/" + encodeURIComponent(id);
 export const setupUrl = (id: string) =>
   "/communities/" + encodeURIComponent(id) + "/onboarding";
 export const subtitle = (r: Row) =>

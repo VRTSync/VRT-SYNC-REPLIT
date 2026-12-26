@@ -478,8 +478,8 @@ async function requireAppUser(req: Request, res: Response, next: NextFunction) {
     if (!access) return res.redirect("/web/login");
     if (access.mustChangePassword) return res.redirect("/web/choose-password");
     const role = access.role;
-    // These two URLs render only NotFound for users outside the app.
-    if (/^\/app\/communities(?:\/[^/]+\/onboarding)?\/?$/.test(req.path) && ["map_creator","client_admin","commercial_viewer"].includes(role)) return next();
+    // These staff URLs render only NotFound for users outside the app.
+    if (/^\/app\/communities(?:\/[^/]+(?:\/onboarding)?)?\/?$/.test(req.path) && ["map_creator","client_admin","commercial_viewer"].includes(role)) return next();
     if (role === "client_admin" || role === "commercial_viewer") return res.redirect("/web/portfolio/dashboard");
     if (role === "map_creator") {
       return res.type("html").send(stampHtml(`<!doctype html>
@@ -575,6 +575,16 @@ app.get("/web/admin/communities", requireRole(["admin"]), (req: Request, res: Re
   if (typeof req.query.q === "string") query.set("q",req.query.q);
   if (req.query.action === "new_community") query.set("add","1");
   res.redirect(302, "/app/communities" + (query.size ? "?"+query : ""));
+});
+
+app.get(["/web/admin/community/:id", "/web/admin/community/:id/overview", "/web/admin/community/:id/members", "/web/admin/community/:id/packs"], requireRole(["admin"]), async (req: Request, res: Response, next: NextFunction) => {
+  // Commercial locations have no staff profile view. Leave their admin shell intact.
+  const { rows } = await pool.query("SELECT organization_id FROM communities WHERE id = $1", [req.params.id]);
+  if (rows[0]?.organization_id != null) return next();
+  res.setHeader("Cache-Control", "no-store");
+  const suffix = req.path.split("/")[5]?.toLowerCase();
+  const tab = suffix === "members" ? "?tab=people" : suffix === "packs" ? "?tab=settings" : "";
+  res.redirect(302, "/app/communities/" + encodeURIComponent(req.params.id as string) + tab);
 });
 
 app.get("/web/admin/users", requireRole(["admin"]), (req: Request, res: Response) => {

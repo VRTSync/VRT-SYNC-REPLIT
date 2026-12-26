@@ -2,20 +2,26 @@ import { useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorMessage } from "../api";
 import type { UsersOverview } from "../users/model";
-import { type Detail, detailUrl, endpoint } from "./model";
+import { type Detail, endpoint } from "./model";
 import { Panel } from "./Common";
 export type Actions = { row: Detail; refresh: () => Promise<void> };
 export function Choose({
   row,
   refresh,
   overview,
+  allCompanies = false,
   close,
-}: Actions & { overview: UsersOverview; close: () => void }) {
+}: Pick<Actions,"refresh"> & {
+  row: Pick<Detail,"id"|"name">;
+  overview: UsersOverview;
+  allCompanies?: boolean;
+  close: () => void;
+}) {
   const [id, set] = useState(""),
     [busy, wait] = useState(false),
     [error, fail] = useState("");
   const companies = overview.companies.filter(
-      (c) => c.isActive && c.kind === "contractor",
+      (c) => c.isActive && (allCompanies || c.kind === "contractor"),
     ),
     company = companies.find((c) => c.id === id);
   const count = overview.users.filter(
@@ -37,14 +43,14 @@ export function Choose({
   }
   return (
     <Panel
-      title="Choose contractor"
+      title={allCompanies ? "Choose company" : "Choose contractor"}
       close={() => {
         if (!busy) close();
       }}
     >
       <div className="usr-drawer-body st-form">
         <label>
-          Contractor company
+          {allCompanies ? "Company" : "Contractor company"}
           <select
             disabled={busy}
             data-testid="contractor-company"
@@ -173,7 +179,7 @@ export function MapLines({ row, refresh }: Actions) {
               <a
                 className="btn btn-secondary"
                 data-testid={"map-" + l.key}
-                href={detailUrl(row.id) + "/layers"}
+                href={`/web/admin/community/${encodeURIComponent(row.id)}/layers`}
               >
                 Open map
               </a>

@@ -7,6 +7,23 @@
  */
 import * as zod from "zod";
 
+export const GetStaffCommunityPeopleParams = zod.object({
+  id: zod.coerce.string().min(1),
+});
+
+export const GetStaffCommunityPeopleResponseItem = zod.object({
+  id: zod.string(),
+  displayName: zod.string(),
+  username: zod.string(),
+  role: zod.string(),
+  companyName: zod.string().nullable(),
+  joinedAt: zod.string().nullable(),
+  lastActiveAt: zod.string().nullable(),
+});
+export const GetStaffCommunityPeopleResponse = zod.array(
+  GetStaffCommunityPeopleResponseItem,
+);
+
 /**
  * Returns server health status
  * @summary Health check

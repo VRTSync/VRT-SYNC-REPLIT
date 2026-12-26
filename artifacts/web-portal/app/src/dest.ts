@@ -13,7 +13,7 @@ export function taskHref(role: string, taskId: string, communityId: string | nul
 export function assetHref(role: string, communityId: string | null | undefined): string | null {
   if (isStaff(role)) {
     if (!communityId) return null;
-    return "/web/admin/community/" + enc(communityId);
+    return "/app/communities/" + enc(communityId) + "?tab=map";
   }
   return webBase(role) + "/map";
 }

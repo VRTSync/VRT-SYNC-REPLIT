@@ -18,7 +18,7 @@ import {
 import { State, Place } from "../staff/Common";
 import { useStartOnboarding } from "../staff/CommunityPanel";
 const href = (r: Row) =>
-  r.stage === "setup" ? "/app" + setupUrl(r.id) : detailUrl(r.id);
+  r.stage === "setup" ? "/app" + setupUrl(r.id) : detailUrl(r.id) + window.location.search;
 const problems = (r: Row) =>
   r.stage === "setup"
     ? `${r.stepsDone} of 5 steps`

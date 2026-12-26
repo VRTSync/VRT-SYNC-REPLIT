@@ -86,20 +86,37 @@ it('records activity once, respects the database throttle, survives a failed wri
   try { await request('/api/auth/me','GET',undefined,await user('contractor')); } finally { failActivity=false; }
   assert.equal(writes,3);
 });
-it('denies all six staff operations to each other role and isolates both legacy responses',async () => {
+it('denies all seven staff operations to each other role and isolates both legacy responses',async () => {
   assert.equal(canRunCustomers({role:'admin',isActive:false}),false);
   const c = await request(api,'POST',{...details,name:randomUUID()},admin,201);
   for (const role of userRoleEnum.enumValues.filter(r => r !== 'admin')) {
     const actor = await user(role,role.startsWith('hoa_')?c.id:null);
     await client.query('insert into community_members(community_id,user_id) values ($1,$2)',[c.id,actor]);
-    for (const [path,method] of [[home,'GET'],[api,'GET'],[api+'/'+c.id,'GET'],[api,'POST'],[api+'/'+c.id,'PATCH'],[api+'/'+c.id+'/stage','PUT']]) {
+    for (const [path,method] of [[home,'GET'],[api,'GET'],[api+'/'+c.id,'GET'],[api+'/'+c.id+'/people','GET'],[api,'POST'],[api+'/'+c.id,'PATCH'],[api+'/'+c.id+'/stage','PUT']]) {
       await request(path,method,method==='GET'?undefined:{},actor,403);
     }
+
     for (const path of ['/api/auth/me','/api/communities']) {
       const response = await request(path,'GET',undefined,actor);
       assert.doesNotMatch(JSON.stringify(response),/crm|stage|management_?company|last_?active/i);
     }
   }
+});
+it('includes account-only HOA access, omits inactive people and isolates activity from members',async () => {
+  const c = await request(api,'POST',{...details,name:randomUUID()},admin,201);
+  const board = await user('hoa_member',c.id), inactive = await user('hoa_member',c.id);
+  await client.query('update users set is_active=false where id=$1',[inactive]);
+  await client.query('insert into user_activity values ($1,now())',[board]);
+  const roster = await request(`${api}/${c.id}/people`);
+  assert.equal(roster.length,1);
+  assert.equal(roster[0].id,board);
+  assert.ok(Date.parse(roster[0].lastActiveAt));
+  assert.equal(roster[0].joinedAt,null);
+  assert.equal((await request(`${api}/${c.id}`)).inSystem.people,roster.length);
+  await client.query('insert into community_members(community_id,user_id) values ($1,$2)',[c.id,board]);
+  const members = await request(`/api/communities/${c.id}/members`,'GET',undefined,board);
+  assert.equal(members.length,1);
+  assert.doesNotMatch(JSON.stringify(members), /lastActive/i);
 });
 it('rolls back the community when profile creation fails',async () => {
   const name = randomUUID();
@@ -115,6 +132,7 @@ it('keeps old creation and patch, starts Map Creator onboarding and excludes Liv
     assert.equal(d.description,'Changed');
   }
   const branch = await createBranch({name:'Branch',organizationId:org,code:'ABC'});
+  await request(`${api}/${branch.id}/people`,'GET',undefined,admin,404);
   assert.equal((await client.query('select stage from community_profiles where community_id=$1',[branch.id])).rows[0].stage,'live');
   assert.ok(!(await request(api)).some((r:any)=>r.id===branch.id));
   for (const [method,body] of [['GET',undefined],['PATCH',{city:'Other'}],['PUT',{stage:'paused'}]] as const) {
@@ -137,6 +155,9 @@ it('validates profile, refuses duplicates, rechecks before going live, and resum
   assert.deepEqual((await promote(409)).missing,['map','contractor','contract','people']);
   const hoa = await user('hoa_admin',c.id), manager = await user('contractor_manager',null,company);
   await client.query('insert into community_members(community_id,user_id) values ($1,$2),($1,$3)',[c.id,hoa,manager]);
+  const roster = await request(url+'/people');
+  assert.deepEqual(roster.map((p:{id:string})=>p.id).sort(), [hoa,manager].sort());
+  assert.equal(roster[0].lastActiveAt,null);
   await client.query(`insert into assets(community_id,asset_type,label,latitude,longitude) values ($1,'tree','Tree',39,-105)`,[c.id]);
   const deal = await insert(`insert into contracts(community_id,contract_type,contractor_company_id,start_date,end_date)
     values ($1,'Landscape',$2,current_date-90,current_date+35)`,[c.id,company]);

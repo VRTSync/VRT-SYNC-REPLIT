@@ -1,3 +1,4 @@
+import { SectionTabs } from "../ui/SectionTabs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { roleLabel } from "@workspace/roles";
@@ -251,42 +252,11 @@ export default function UsersPage() {
         data-testid="band-users"
       />
 
-      {/* Tab strip */}
-      <div className="usr-tabs" role="tablist" aria-label="Users and companies sections" data-testid="users-tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "users"}
-          className={"usr-tab" + (tab === "users" ? " is-active" : "")}
-          onClick={() => selectTab("users")}
-          data-testid="tab-users"
-        >
-          <span>Users</span>
-          {overview && <span className="usr-tab-pill">{activeUsers.length}</span>}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "companies"}
-          className={"usr-tab" + (tab === "companies" ? " is-active" : "")}
-          onClick={() => selectTab("companies")}
-          data-testid="tab-companies"
-        >
-          <span>Companies</span>
-          {overview && <span className="usr-tab-pill">{companiesTabCount}</span>}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "roles"}
-          className={"usr-tab" + (tab === "roles" ? " is-active" : "")}
-          onClick={() => selectTab("roles")}
-          data-testid="tab-roles"
-        >
-          <span>Roles and access</span>
-          <span className="usr-tab-pill">{ROLE_ORDER.length}</span>
-        </button>
-      </div>
+      <SectionTabs label="Users and companies sections" testId="users-tablist" active={tab} select={selectTab} tabs={[
+        {id:"users", label:"Users", count:overview && activeUsers.length},
+        {id:"companies", label:"Companies", count:overview && companiesTabCount},
+        {id:"roles", label:"Roles and access", count:ROLE_ORDER.length},
+      ]} />
 
       {overviewQuery.isError && (
         <Section title="Users" icon="alert" tone="red" data-testid="users-error">

@@ -2,7 +2,8 @@ import type { Express, Request, Response } from 'express';
 import { ZodError } from 'zod/v4';
 import { requireAuth } from '../auth';
 import * as policy from '../policy';
-import { home, readStaff } from '../staff/read';
+import { GetStaffCommunityPeopleParams, GetStaffCommunityPeopleResponse } from '@workspace/api-zod';
+import { home, readStaff, staffPeople } from '../staff/read';
 import { editCommunity, setStage, StaffError, startCommunity } from '../staff/write';
 import { route } from './handler';
 
@@ -26,6 +27,12 @@ export function registerStaffCommunityRoutes(app: Express) {
     const [result] = await readStaff(policy.actorFrom(req), req.params.id as string);
     if (!result) throw new StaffError(404, 'Community not found');
     res.json(result.detail);
+  }));
+  app.get('/api/staff/communities/:id/people', requireAuth, staff(async (req,res) => {
+    const { id } = GetStaffCommunityPeopleParams.parse(req.params);
+    const people = await staffPeople(id);
+    if (!people) throw new StaffError(404, 'Community not found');
+    res.json(GetStaffCommunityPeopleResponse.parse(people));
   }));
   app.post('/api/staff/communities', requireAuth, staff(async (req,res) => res.status(201).json(await startCommunity(req.body))));
   app.patch('/api/staff/communities/:id', requireAuth, staff(async (req,res) => res.json(await editCommunity(req.params.id as string, req.body))));

@@ -77,9 +77,11 @@ export async function changeStage(
 }
 export function CommunityPanel({
   row,
+  focus,
   close,
 }: {
   row?: Detail;
+  focus?: "crmUrl" | "stage";
   close: () => void;
 }) {
   const q = useUsersOverview(true),
@@ -100,8 +102,14 @@ export function CommunityPanel({
     [busy, wait] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (q.isSuccess) nameInput.current?.focus();
-  }, [q.isSuccess]);
+    if (q.isSuccess)
+      (focus
+        ? document.querySelector<HTMLElement>(
+            `[data-testid="community-${focus}"]`,
+          )
+        : nameInput.current
+      )?.focus();
+  }, [q.isSuccess, focus]);
   const dirty = JSON.stringify(initial) !== JSON.stringify(form);
   function cancel() {
     if (!busy && (!dirty || confirm("Discard your changes?"))) close();

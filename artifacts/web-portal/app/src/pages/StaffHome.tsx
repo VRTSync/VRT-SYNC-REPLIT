@@ -22,7 +22,7 @@ function jump(id: string) {
   el?.focus();
   el?.scrollIntoView({ block: "start" });
 }
-function Issue({ p, index, id }: { p: Problem; index: number; id: string }) {
+export function Issue({ p, index, id }: { p: Problem; index: number; id: string }) {
   const c = useCommunity(),
     key = encodeURIComponent(p.id);
   const props = {
@@ -36,7 +36,7 @@ function Issue({ p, index, id }: { p: Problem; index: number; id: string }) {
     ),
   };
   if (p.target === "people")
-    return <a {...props} href={detailUrl(id) + "/members"} />;
+    return <a {...props} href={detailUrl(id) + "?tab=people"} />;
   const href =
     p.target === "schedule"
       ? "/schedule"

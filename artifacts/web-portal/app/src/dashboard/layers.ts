@@ -94,8 +94,16 @@ export function openTarget(
 export function fullMapHref(role: string, communityId: string | null): string {
   if (isStaff(role)) {
     return communityId
-      ? `/web/admin/community/${encodeURIComponent(communityId)}`
+      ? `/app/communities/${encodeURIComponent(communityId)}?tab=map`
       : "/web/admin/communities";
   }
   return `${webBase(role)}/map`;
+}
+
+export type WorkPin = {id:string;number:number;title:string;safety:boolean;latitude:number|null;longitude:number|null};
+export function located(pin:WorkPin):pin is WorkPin & {latitude:number;longitude:number} {
+  return pin.latitude!==null && pin.longitude!==null && Number.isFinite(pin.latitude) && Number.isFinite(pin.longitude) && Math.abs(pin.latitude)<=90 && Math.abs(pin.longitude)<=180;
+}
+export function selectedMapLayers<T extends {isEnabled:boolean;layerKey:string}>(layers:T[],selected:LayerGroup|null,multiple?:LayerGroup[]) {
+  return layers.filter(l=> l.isEnabled && isLayerGroup(l.layerKey) && (multiple ? multiple.includes(l.layerKey) : l.layerKey===selected));
 }

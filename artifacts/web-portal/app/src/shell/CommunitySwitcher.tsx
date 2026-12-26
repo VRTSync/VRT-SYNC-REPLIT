@@ -71,7 +71,7 @@ export function CommunitySwitcher({ staff }: { staff: boolean }) {
                     role="menuitemradio"
                     aria-checked={c.activeId === null}
                     className={"tb-menu-item vrt-community-item" + (c.activeId === null ? " tb-menu-item--active" : "")}
-                    onClick={() => { c.setActive(null); close(true); }}
+                    onClick={() => { c.setActive(null); if(staff && /^\/app\/communities\/[^/]+\/?$/.test(window.location.pathname)) window.location.assign("/app/communities"); close(true); }}
                     data-testid="button-community-all"
                   >
                     <span className="tb-menu-item-label">All properties</span>
@@ -89,8 +89,8 @@ export function CommunitySwitcher({ staff }: { staff: boolean }) {
                       className={"tb-menu-item vrt-community-item" + (active ? " tb-menu-item--active" : "")}
                       onClick={() => {
                         if (userId) recordRecentProperty(userId, x.id);
-                        if (staff && /^\/app(?:\/communities(?:\/[^/]+\/onboarding)?)?\/?$/.test(window.location.pathname)) {
-                          window.location.assign('/web/admin/community/' + encodeURIComponent(x.id));
+                        if (staff && /^\/app(?:\/communities(?:\/[^/]+(?:\/onboarding)?)?)?\/?$/.test(window.location.pathname)) {
+                          window.location.assign('/app/communities/' + encodeURIComponent(x.id));
                         } else c.setActive(x.id);
                         close(true);
                       }}

@@ -1,0 +1,157 @@
+.vrt-app .cv .usr-tab {
+  flex: none;
+  white-space: nowrap;
+}
+.cv-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(285px, 1fr);
+  gap: 18px;
+}
+.cv-grid > div {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  align-content: start;
+}
+.cv p,
+.cv h3 {
+  margin: 12px 0;
+}
+.cv-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.vrt-app .cv a:not(.btn, .cv-pin, .st-chip) {
+  display: inline-flex;
+  align-items: center;
+  color: var(--teal-dark);
+  font-weight: 650;
+}
+.cv-toggles {
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.cv-toggles i {
+  display: inline-block;
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.cv-toggles button,
+.cv-tiles button {
+  cursor: pointer;
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  border-radius: 18px;
+  color: var(--gray-600);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+}
+.cv-toggles button[aria-pressed="true"] {
+  background: var(--navy);
+  color: white;
+}
+.vrt-app .cv .cv-map .maplibregl-ctrl button {
+  min-width: 29px;
+  min-height: 29px;
+}
+.cv-map {
+  height: 330px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.cv-map.large {
+  height: clamp(420px, 62vh, 850px);
+}
+.cv .cv-pin {
+  display: grid;
+  place-items: center;
+  color: white;
+  border: 2px solid white;
+  border-radius: 22px;
+  padding: 4px;
+  box-shadow: var(--shadow-md);
+  font: bold 12px sans-serif;
+}
+.cv-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.cv-tiles button {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  text-align: left;
+  background: var(--gray-50);
+  padding: 14px;
+  border-radius: 12px;
+}
+.cv-tiles button:hover {
+  border-color: var(--teal);
+}
+.cv-tiles b {
+  font-size: 19px;
+  color: var(--gray-800);
+}
+.cv small {
+  display: block;
+  font-weight: 500;
+  color: var(--gray-600);
+  margin-top: 4px;
+}
+.cv .cv-tiles small,
+.cv .cv-amber {
+  color: #b45309;
+}
+.cv-line {
+  display: grid;
+  grid-template-columns: minmax(135px, 1fr) minmax(160px, 2fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--gray-200);
+}
+.cv-line:last-child {
+  border: 0;
+}
+.cv .cv-late,
+.cv [role="alert"] {
+  color: var(--red);
+}
+.vrt-app .cv input:not([type="checkbox"]),
+.vrt-app .cv select,
+.vrt-app .cv textarea {
+  background: #fff;
+  border: 1px solid var(--gray-200);
+  color: #172333;
+}
+.cv .vrt-sec-hd {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 1000px) {
+  .cv-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cv-line .cv-actions {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 599px) {
+  .cv-line {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .cv-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cv-map {
+    height: 280px;
+  }
+}

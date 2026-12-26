@@ -46,6 +46,8 @@ AdminRouter.register('invoices', async function(container) {
 
   const tbody = document.getElementById('invoices-tbody');
   const filterSelect = document.getElementById('inv-community-filter');
+  const requested = new URLSearchParams(location.search).get('communityId');
+  if (communities.some(c => c.id === requested)) filterSelect.value = requested;
 
   function formatDate(str) {
     if (!str) return '';

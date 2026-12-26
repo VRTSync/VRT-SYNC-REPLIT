@@ -102,7 +102,35 @@ async function fixture(page: Page, role = "admin") {
   const detail = {
     ...row,
     steps,
+    problems: [],
+    mapCreatorLockedAt: null as string | null,
+    inSystem: {
+      missingDetails: 1,
+      safety: 1,
+      services: { overdue: 1 },
+      nextContractEnd: null,
+      invoicesThisYear: 1,
+    },
+    workOrderPins: [
+      {
+        id: "w",
+        title: "Repair gate",
+        number: 1,
+        latitude: 39,
+        longitude: -105,
+        safety: true,
+      },
+      {
+        id: "m",
+        title: "No coordinates",
+        number: 2,
+        latitude: null,
+        longitude: null,
+        safety: false,
+      },
+    ],
     profile: {
+      crmUrl: null as string | null,
       layersNotNeeded: [] as string[],
       liveAt: "2026-12-25T12:00:00Z",
     },
@@ -113,6 +141,9 @@ async function fixture(page: Page, role = "admin") {
     approvalLimitCents: 50000,
   };
   const s = {
+    failPath: "",
+    removed: false,
+    packs: [1, 2],
     calls: 0,
     empty: false,
     error: false,
@@ -139,6 +170,144 @@ async function fixture(page: Page, role = "admin") {
         contentType: "text/html",
         body: "Community view",
       });
+    if (p === s.failPath) return json({}, 500);
+    if (p === "/api/staff/communities/unknown") return json({}, 404);
+    if (p === "/api/map-layers" || p === "/api/communities/a/assets")
+      return json([]);
+    if (p === "/app-config/map") return json({ mapboxToken: "fixture" });
+    if (p === "/api/staff/communities/a/people")
+      return json(
+        s.empty
+          ? []
+          : [
+              contact,
+              {
+                ...contact,
+                id: "board",
+                role: "hoa_member",
+                joinedAt: "2026-01-01",
+              },
+              ...(s.removed
+                ? []
+                : [
+                    {
+                      ...contact,
+                      id: "mgr",
+                      displayName: "Crew manager",
+                      role: "contractor_manager",
+                      companyName: "Grounds",
+                      joinedAt: "2026-02-01",
+                    },
+                  ]),
+            ],
+      );
+    if (p === "/api/communities/a/members/mgr" && method === "DELETE") {
+      s.removed = true;
+      detail.people--;
+      return json({});
+    }
+    if (p === "/api/synchub/communities/a/approval-limit") {
+      expect(method).toBe("PATCH");
+      detail.approvalLimitCents = request.postDataJSON().cents;
+      return json({});
+    }
+    if (p === "/api/communities/a/map-creator-lock") {
+      detail.mapCreatorLockedAt = request.postDataJSON().locked
+        ? "2026-02-01"
+        : null;
+      return json({});
+    }
+    if (p === "/api/communities/a/generate-offline-pack") {
+      s.packs.push(3);
+      return json({});
+    }
+    if (p === "/api/offline-packs/1" && method === "DELETE") {
+      s.packs.shift();
+      return json({});
+    }
+    if (p === "/api/offline-packs")
+      return json(
+        s.empty
+          ? []
+          : s.packs.map((n) => ({
+              id: String(n),
+              packVersion: n,
+              createdAt: "2026-01-02",
+            })),
+      );
+    if (p === "/api/admin/summary")
+      return json({ tasksCount: s.empty ? 0 : 12 });
+    if (p === "/api/drive" && method === "GET")
+      return json({
+        folders: [],
+        files: s.empty
+          ? []
+          : [{ name: "Contract.pdf", id: "file", createdAt: "2026-01-02" }],
+      });
+    if (p === "/api/invoices")
+      return json(
+        s.empty
+          ? []
+          : [
+              {
+                id: "i",
+                invoiceNumber: "INV-1",
+                cost: 500,
+                completionDate: "2026-12-01",
+              },
+            ],
+      );
+    if (p === "/api/communities/a/schedule")
+      return json({
+        contracts: s.empty
+          ? []
+          : [
+              {
+                ...steps.contract.contracts[0],
+                services: [
+                  {
+                    id: "mow",
+                    name: "Mowing",
+                    windows: [
+                      {
+                        id: "jan",
+                        startDate: "2026-01-02",
+                        endDate: "2026-01-03",
+                        state: "overdue",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+      });
+    if (p === "/api/synchub/communities/a/items") {
+      const finished =
+        new URL(request.url()).searchParams.get("filter") === "done";
+      return json({
+        counts: { open: s.empty ? 0 : 11, done: 1 },
+        nextCursor: null,
+        items: Array.from(
+          { length: s.empty ? 0 : finished ? 1 : 11 },
+          (_, i) => ({
+            id: "w" + i,
+            title: finished ? "Finished gate" : "Repair gate",
+            number: i + 1,
+            type: "service_request",
+            category: "tree",
+            safety: i === 0,
+            updatedAt: "2026-01-02",
+            status: {
+              key: finished ? "completed" : "needs_routing",
+              label: "Status",
+              tone: "blue",
+            },
+            waitingOn: { label: "Staff", tone: "blue" },
+            needsMe: { needs: false },
+          }),
+        ),
+      });
+    }
     if (p === "/api/auth/me")
       return json({
         user: { id: "me", role, username: "staff" },
@@ -375,12 +544,8 @@ test("seven assessed steps, edit diff, map, whole company, documents, live refus
   await expect.poll(() => s.reads).toBeGreaterThan(before);
   s.refuse = false;
   await t("mark-live").click();
-  await expect(page).toHaveURL("/web/admin/community/a");
-  expect(
-    await page.evaluate(() =>
-      sessionStorage.getItem("staff-live:/web/admin/community/a"),
-    ),
-  ).toBe("Fox Hollow is live");
+  await expect(page).toHaveURL("/app/communities/a");
+  await expect(page.getByText("Fox Hollow is live")).toBeVisible();
 });
 test("live is read only and Users accepts validated prefills", async ({
   page,
@@ -408,7 +573,11 @@ for (const role of [
 ])
   test(role + " gets Not found without staff calls", async ({ page }) => {
     const s = await fixture(page, role);
-    for (const url of ["/app/communities", setup]) {
+    for (const url of [
+      "/app/communities",
+      setup,
+      "/app/communities/a?tab=people",
+    ]) {
       await page.goto(url);
       await expect(page.getByText("Page not found")).toBeVisible();
     }
@@ -440,7 +609,7 @@ for (const width of [1440, 1100, 820, 390])
     }
   });
 
-test("Create menu starts onboarding and picker opens legacy detail only on staff customer pages", async ({
+test("Create menu starts onboarding and picker opens the community view only on staff customer pages", async ({
   page,
 }) => {
   await fixture(page);
@@ -455,7 +624,7 @@ test("Create menu starts onboarding and picker opens legacy detail only on staff
     await expect(page.locator(".st-page")).toBeVisible();
     await t("button-community-switcher").click();
     await t("button-community-a").click();
-    await expect(page).toHaveURL("/web/admin/community/a");
+    await expect(page).toHaveURL("/app/communities/a");
   }
   await page.goto("/app/users");
   await t("button-community-switcher").click();
@@ -481,7 +650,10 @@ test("Live count applies filter, management filter and sort survive Back", async
   await page.goBack();
   await expect(t("filter-company")).toHaveValue("m");
   await expect(t("community-sort")).toHaveValue("problems");
-  await expect(t("open-b")).toHaveAttribute("href", "/web/admin/community/b");
+  await expect(t("open-b")).toHaveAttribute(
+    "href",
+    "/app/communities/b?company=m&sort=problems",
+  );
 });
 test("no contract, declined live confirmation and no automatic activation", async ({
   page,
@@ -554,3 +726,254 @@ for (const origin of ["Home", "Cards"])
     await expect(dialog).toHaveCount(0);
     await expect(t("staff-start")).toBeFocused();
   });
+const view = "/app/communities/a";
+test("community tabs, records, links, remembered property and CRM", async ({
+  page,
+}) => {
+  const s = await fixture(page),
+    t = (key: string) => page.getByTestId(key);
+  s.detail.openWorkOrders = 11;
+  await page.goto(view + "?stage=live");
+  await expect(t("communities-back")).toHaveAttribute(
+    "href",
+    "/app/communities?stage=live",
+  );
+  await expect(t("text-active-community")).toHaveText("Fox Hollow");
+  await expect(t("tile-1")).toContainText("11");
+  await t("crm-add").click();
+  await expect(t("community-crmUrl")).toBeFocused();
+  await page.keyboard.press("Escape");
+  s.detail.profile.crmUrl = "https://crm.example/test";
+  await page.reload();
+  await expect(t("crm-open")).toHaveAttribute("target", "_blank");
+  await expect(t("crm-open")).toHaveAttribute("rel", "noopener noreferrer");
+  await t("tile-1").click();
+  await expect(page.locator(".sh-row")).toHaveCount(10);
+  await t("work-more").click();
+  await expect(page.locator(".sh-row")).toHaveCount(11);
+  await t("finished").click();
+  await expect(t("panel-work")).toContainText("Finished gate");
+  await t("tab-schedule").click();
+  await expect(t("panel-schedule")).toContainText("Mowing");
+  await expect(t("edit-d")).toHaveAttribute(
+    "href",
+    "/app/schedule/contract/d/edit",
+  );
+  await t("tab-documents").click();
+  await expect(t("download-file")).toHaveAttribute(
+    "href",
+    "/api/drive/files/file/download",
+  );
+  await t("tab-invoices").click();
+  await expect(t("panel-invoices")).toContainText("$500.00");
+  await expect(t("invoices-open")).toHaveAttribute(
+    "href",
+    "/web/admin/invoices?communityId=a",
+  );
+  await page.goto("/app/communities/unknown");
+  await expect(page.getByText("Page not found")).toBeVisible();
+});
+test("people and settings refresh after confirmed changes", async ({
+  page,
+}) => {
+  const s = await fixture(page),
+    t = (key: string) => page.getByTestId(key);
+  s.detail.people = 3;
+  await page.goto(view + "?tab=people");
+  await expect(t("manage-u")).toBeVisible();
+  await expect(t("remove-u")).toHaveCount(0);
+  await expect(t("remove-board")).toHaveCount(0);
+  page.once("dialog", async (d) => {
+    expect(d.message()).toContain("Crew manager");
+    await d.accept();
+  });
+  await t("remove-mgr").click();
+  await expect(t("manage-mgr")).toHaveCount(0);
+  expect(s.removed).toBeTruthy();
+  await t("tab-overview").click();
+  await expect(t("tile-3")).toContainText("2");
+  await t("tab-settings").click();
+  await expect(t("old-tasks")).toHaveAttribute(
+    "href",
+    "/web/admin/community/a/tasks",
+  );
+  await t("map-lock").click();
+  await expect(t("map-lock")).toHaveText("Unlock map");
+  await expect(t("delete-pack-2")).toHaveCount(0);
+  await t("rebuild").click();
+  await expect(t("panel-settings")).toContainText("v3");
+  page.once("dialog", (d) => d.accept());
+  await t("delete-pack-1").click();
+  await expect(t("delete-pack-1")).toHaveCount(0);
+  await t("limit-change").click();
+  await expect(t("limit-amount")).toBeVisible();
+  await t("limit-amount").fill("425");
+  await t("aw-submit").click();
+  await expect(t("panel-settings")).toContainText("$425");
+  await t("edit-stage").click();
+  await expect(t("community-stage")).toBeFocused();
+});
+test("multiple layers toggle independently and a safety pin opens its item", async ({
+  page,
+}) => {
+  await fixture(page);
+  const t = (key: string) => page.getByTestId(key);
+  const groups = ["community", "trees", "snow", "irrigation"];
+  const fetched = new Set<string>();
+  await page.route("**/api/map-layers?*", (r) =>
+    r.fulfill({
+      json: groups.map((layerKey) => ({
+        id: layerKey,
+        layerKey,
+        displayName: layerKey,
+        isEnabled: true,
+        communityId: "a",
+      })),
+    }),
+  );
+  await page.route("**/api/map-layers/*/geojson", (r) => {
+    fetched.add(new URL(r.request().url()).pathname.split("/")[3]);
+    return r.fulfill({
+      json: {
+        type: "Feature",
+        properties: {},
+        geometry: { type: "Point", coordinates: [-105, 39] },
+      },
+    });
+  });
+  await page.goto(view + "?tab=map");
+  await expect(t("manage-assets")).toHaveAttribute(
+    "href",
+    "/web/admin/community/a/assets",
+  );
+  await expect(t("manage-layers")).toHaveAttribute(
+    "href",
+    "/web/admin/community/a/layers",
+  );
+  await expect(t("panel-map")).toContainText("1 work order has no location.");
+  for (const key of ["community", "trees", "snow", "irrigation", "work"])
+    await expect(t("layer-" + key)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => [...fetched].sort()).toEqual(groups.sort());
+  await t("layer-trees").click();
+  await t("layer-snow").click();
+  await expect(t("layer-community")).toHaveAttribute("aria-pressed", "true");
+  await expect(t("layer-trees")).toHaveAttribute("aria-pressed", "false");
+  await expect(t("work-pin-w")).toHaveCSS(
+    "background-color",
+    "rgb(239, 68, 68)",
+  );
+  await t("layer-work").click();
+  await expect(t("work-pin-w")).toHaveCount(0);
+  await t("layer-work").click();
+  await t("work-pin-w").click();
+  await expect(page).toHaveURL("/app/synchub/items/w");
+});
+const states = [
+  ["overview", "/api/staff/communities/a", "Nobody added"],
+  ["map", "/api/map-layers", "Nothing is mapped"],
+  ["work", "/api/synchub/communities/a/items", "No open work"],
+  ["schedule", "/api/communities/a/schedule", "No contracts"],
+  ["people", "/api/staff/communities/a/people", "Nobody added"],
+  ["documents", "/api/drive", "No documents"],
+  ["invoices", "/api/invoices", "No invoices"],
+  ["settings", "/api/offline-packs", "No offline packs"],
+];
+for (const [key, path, empty] of states)
+  test(key + " empty and isolated failure on phone", async ({ page }) => {
+    const s = await fixture(page);
+    s.empty = true;
+    s.detail.mappedItems = 0;
+    s.detail.workOrderPins = [];
+    s.detail.mainContacts = [];
+    s.detail.profile.crmUrl = "javascript:void(0)";
+    await page.setViewportSize({ width: 390, height: 850 });
+    await page.goto(view + "?tab=" + key);
+    const panel = page.getByTestId("panel-" + key);
+    await expect(panel).toContainText(empty);
+    await expect(page.getByTestId("crm-open")).toHaveCount(0);
+    await expect(page.getByTestId("tab-" + key)).toBeInViewport();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+    s.failPath = path;
+    await page.reload();
+    await expect(panel.getByRole("alert").first()).toBeVisible({
+      timeout: 12000,
+    });
+    const next = key === "work" ? "documents" : "work";
+    await page.getByTestId("tab-" + next).click();
+    await expect(page.getByTestId("panel-" + next)).toContainText(
+      next === "work" ? "No open work" : "No documents",
+    );
+  });
+test("Users handoff starts on this community and keyboard tabs select and scroll", async ({
+  page,
+}) => {
+  await fixture(page);
+  const t = (id: string) => page.getByTestId(id);
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.goto(view + "?tab=people");
+  await expect(t("manage-u")).toHaveAttribute("href", "/app/users?person=u");
+  await t("tab-people").press("End");
+  await expect(t("tab-settings")).toBeInViewport();
+  await expect(t("panel-settings")).toBeVisible();
+  await t("tab-people").click();
+  await t("add-person").click();
+  await t("card-role-hoa_member").click();
+  await t("button-add-next").click();
+  await expect(t("select-hoa-community")).toHaveValue("a");
+});
+test("SyncHub remembers the property chosen by a community link", async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.goto(view + "?tab=work");
+  await expect(page.getByTestId("text-active-community")).toHaveText(
+    "Fox Hollow",
+  );
+  await page.getByTestId("hub-open").click();
+  await expect(page).toHaveURL("/app/synchub");
+  await expect(page.getByTestId("text-active-community")).toHaveText(
+    "Fox Hollow",
+  );
+});
+
+test("commercial picker and map links retain the legacy branch tools", async ({
+  page,
+}) => {
+  await fixture(page);
+  const branch = { id: "branch", name: "Branch", organizationId: "org" };
+  await page.route("**/api/communities", (r) => r.fulfill({ json: [branch] }));
+  await page.route("**/api/staff/communities/branch", (r) =>
+    r.fulfill({ status: 404, json: {} }),
+  );
+  const legacy = "/web/admin/community/branch";
+  await page.route("**/web/admin/community/branch**", (r) =>
+    r.fulfill({
+      contentType: "text/html",
+      body: `<div id="breadcrumb-area"></div><main></main><script>
+ window.AdminRouter={register:(_,fn)=>window.renderCommunity=fn};
+ window.AdminAPI={apiFetch:async path=>path==='/api/communities'?[${JSON.stringify(branch)}]:path.includes('summary')?{}:[]};
+ window.VRTUtils={esc:String};window._renderMapLayers=el=>el.textContent='Layer tools';
+ </script><script src="/admin-static/pages/community-detail.js"></script><script>renderCommunity(document.querySelector('main'),{id:'branch',tab:location.pathname.split('/')[5]})</script>`,
+    }),
+  );
+  await page.route("**/admin-static/pages/community-detail.js", (r) =>
+    r.fulfill({ path: root + "../public/admin/pages/community-detail.js" }),
+  );
+  await page.goto("/app");
+  await page.getByTestId("button-community-switcher").click();
+  await page.getByTestId("button-community-branch").click();
+  await expect(page).toHaveURL(legacy);
+  await expect(page.getByText("Active Assets")).toBeVisible();
+  await page.locator("[data-tab=members]").click();
+  await expect(page.locator("#open-add-members-btn")).toBeVisible();
+  await page.locator("[data-tab=packs]").click();
+  await expect(page.locator("#generate-pack-btn")).toBeVisible();
+  await page.goto("/app/communities/branch?tab=map");
+  await expect(page).toHaveURL(legacy + "/layers");
+  await expect(page.getByTestId("back-to-community")).toHaveAttribute(
+    "href",
+    legacy,
+  );
+});

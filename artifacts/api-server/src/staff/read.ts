@@ -49,6 +49,18 @@ async function peopleFor(database: Reader, ids: string[]) {
     lastActiveAt: r.lastActiveAt ? date(r.lastActiveAt) : null })));
 }
 
+export async function staffPeople(id: string) {
+  const [community] = await db.select({ id: communities.id }).from(communities)
+    .where(and(eq(communities.id, id), isNull(communities.organizationId)));
+  if (!community) return null;
+  const roster = await peopleFor(db, [id]);
+  return roster(id).filter(p => p.isActive).map(p => ({
+    id: p.id, displayName: p.displayName, username: p.username, role: p.role,
+    companyName: p.companyName, joinedAt: p.joinedAt?.toISOString() ?? null,
+    lastActiveAt: p.lastActiveAt?.toISOString() ?? null,
+  }));
+}
+
 async function assetsFor(database: Reader, ids: string[]) {
   const { rows } = await database.execute<{ communityId: string; key: string; items: number; missing: number;
     created: string; south: number | null; north: number; west: number; east: number }>(sql`

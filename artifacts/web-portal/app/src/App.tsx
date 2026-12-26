@@ -10,10 +10,12 @@ import UsersPage from "./pages/Users";
 import NotFound from "./pages/NotFound";
 
 import { useMe, isStaff } from "./session";
+import { lazy, Suspense } from "react";
 import StaffHome from "./pages/StaffHome";
 import Communities from "./pages/Communities";
 import Onboarding from "./pages/Onboarding";
 import "./styles/staff.css";
+const CommunityView = lazy(() => import("./pages/CommunityView"));
 function App() {
   const role = useMe().data?.user.role ?? "";
   const staff = isStaff(role);
@@ -31,6 +33,17 @@ function App() {
         <Route path="/communities" component={staff ? Communities : NotFound} />
         <Route path="/communities/:id/onboarding">
           {({ id }) => (staff ? <Onboarding key={id} id={id} /> : <NotFound />)}
+        </Route>
+        <Route path="/communities/:id">
+          {({ id }) =>
+            staff ? (
+              <Suspense fallback={<p role="status">Loading community…</p>}>
+                <CommunityView key={id} id={id} />
+              </Suspense>
+            ) : (
+              <NotFound />
+            )
+          }
         </Route>
         <Route path="/schedule" component={SchedulePage} />
         <Route

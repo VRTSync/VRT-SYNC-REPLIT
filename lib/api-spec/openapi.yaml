@@ -11,6 +11,21 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /staff/communities/{id}/people:
+    get:
+      operationId: getStaffCommunityPeople
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        "200":
+          description: Active members and HOA accounts, staff only
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/StaffCommunityPerson" }
+        "403": { description: Staff only }
+        "404": { description: Community not found }
   /healthz:
     get:
       operationId: healthCheck
@@ -26,6 +41,17 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    StaffCommunityPerson:
+      type: object
+      required: [id, displayName, username, role, companyName, joinedAt, lastActiveAt]
+      properties:
+        id: { type: string }
+        displayName: { type: string }
+        username: { type: string }
+        role: { type: string }
+        companyName: { type: [string, "null"] }
+        joinedAt: { type: [string, "null"] }
+        lastActiveAt: { type: [string, "null"] }
     HealthStatus:
       type: object
       properties:

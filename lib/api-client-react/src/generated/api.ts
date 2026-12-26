@@ -13,7 +13,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HealthStatus } from "./api.schemas";
+import type { HealthStatus, StaffCommunityPerson } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
 import type { ErrorType } from "../custom-fetch";
@@ -23,6 +23,91 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getGetStaffCommunityPeopleUrl = (id: string) => {
+  return `/api/staff/communities/${id}/people`;
+};
+
+export const getStaffCommunityPeople = async (
+  id: string,
+  options?: RequestInit,
+): Promise<StaffCommunityPerson[]> => {
+  return customFetch<StaffCommunityPerson[]>(
+    getGetStaffCommunityPeopleUrl(id),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetStaffCommunityPeopleQueryKey = (id: string) => {
+  return [`/api/staff/communities/${id}/people`] as const;
+};
+
+export const getGetStaffCommunityPeopleQueryOptions = <
+  TData = Awaited<ReturnType<typeof getStaffCommunityPeople>>,
+  TError = ErrorType<void>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getStaffCommunityPeople>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetStaffCommunityPeopleQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getStaffCommunityPeople>>
+  > = ({ signal }) =>
+    getStaffCommunityPeople(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getStaffCommunityPeople>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetStaffCommunityPeopleQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getStaffCommunityPeople>>
+>;
+export type GetStaffCommunityPeopleQueryError = ErrorType<void>;
+
+export function useGetStaffCommunityPeople<
+  TData = Awaited<ReturnType<typeof getStaffCommunityPeople>>,
+  TError = ErrorType<void>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getStaffCommunityPeople>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetStaffCommunityPeopleQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * Returns server health status

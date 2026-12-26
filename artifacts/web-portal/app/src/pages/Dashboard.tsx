@@ -325,7 +325,7 @@ export default function Dashboard() {
             </p>
             {staff && activeId && (
               <a
-                href={`/web/admin/community/${encodeURIComponent(activeId)}`}
+                href={`/app/communities/${encodeURIComponent(activeId)}`}
                 className="btn btn-secondary btn-sm"
                 data-testid="link-empty-open-community"
               >

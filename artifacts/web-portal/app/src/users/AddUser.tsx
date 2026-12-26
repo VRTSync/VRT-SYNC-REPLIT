@@ -384,6 +384,11 @@ export default function AddUser({
                             type="button"
                             className={"usr-role-card" + (selected ? " is-selected" : "")}
                             onClick={() => {
+                              // A community link can arrive before staff have chosen a role.
+                              if (initialCommunityId && !role) {
+                                if (r === "hoa_admin" || r === "hoa_member") setHoaCommunityId(initialCommunityId);
+                                if (PROPERTY_ASSIGNABLE_ROLES.has(r)) setCommunityIds([initialCommunityId]);
+                              }
                               setRole(r);
                               if (!PROPERTY_ASSIGNABLE_ROLES.has(r)) {
                                 setCompanyId("");

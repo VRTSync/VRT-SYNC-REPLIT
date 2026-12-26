@@ -129,6 +129,7 @@ export interface DashboardPropertiesResponse {
 }
 
 export interface MapLayerMeta {
+  inline?: import("geojson").FeatureCollection;
   id: string;
   communityId: string;
   layerKey: string;

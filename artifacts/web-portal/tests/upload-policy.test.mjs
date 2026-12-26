@@ -99,7 +99,7 @@ after(() => new Promise(resolve => server.close(resolve)));
 test("all portal shells and /app allow exact storage host in connect-src without changing other directives", async () => {
   const cases = [
     { route: "/web/login", user: null },
-    { route: "/web/admin/community/c1", user: "admin" },
+    { route: "/web/admin/community/c1/layers", user: "admin" },
     { route: "/web/hoa/documents", user: "hoa_admin" },
     { route: "/web/portfolio/dashboard", user: "client_admin" },
     { route: "/app", user: "admin" },

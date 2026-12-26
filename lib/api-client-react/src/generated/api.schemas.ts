@@ -5,6 +5,19 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface StaffCommunityPerson {
+  id: string;
+  displayName: string;
+  username: string;
+  role: string;
+  /** @nullable */
+  companyName: string | null;
+  /** @nullable */
+  joinedAt: string | null;
+  /** @nullable */
+  lastActiveAt: string | null;
+}
+
 export interface HealthStatus {
   status: string;
 }

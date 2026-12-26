@@ -9,7 +9,7 @@ export interface MeUser {
   companyName?: string | null;
   hoaCommunityId?: string | null;
 }
-export interface CommunityRef { id: string; name: string }
+export interface CommunityRef { id: string; name: string; organizationId?: string | null }
 export interface Me {
   user: MeUser;
   communities: CommunityRef[];

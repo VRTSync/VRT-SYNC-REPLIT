@@ -7,6 +7,7 @@ import { api } from "../api";
 import { isStaff } from "../session";
 import { storageGet, storageSet } from "../storage";
 import {
+  selectedMapLayers, located, type WorkPin,
   dashboardBaseKey,
   LAYER_BY_KEY,
   PIN_COLORS,
@@ -80,7 +81,7 @@ async function fetchLayerGeoJsonBatch(
       const layer = layers[idx];
       const version = String(layer.updatedAt ?? layer.version ?? "1");
       try {
-        const data = await queryClient.fetchQuery({
+        const data = layer.inline ?? await queryClient.fetchQuery<GeoJSONObject | null>({
           queryKey: ["map-layer-geojson", layer.id, version],
           queryFn: ({ signal: qSignal }) =>
             api<GeoJSONObject | null>(
@@ -117,7 +118,9 @@ export interface DashboardMapProps {
   role: string;
   mapboxToken: string;
   properties: DashboardProperty[];
-  activeProperty: DashboardProperty | null;
+  activeProperty: Pick<DashboardProperty, "id" | "center" | "bounds"> | null;
+  selectedLayers?: LayerGroup[];
+  workPins?: WorkPin[];
   selectedLayer: LayerGroup | null;
   mapLayers: MapLayerMeta[];
   onSelectProperty: (id: string) => void;
@@ -130,7 +133,7 @@ export default function DashboardMap({
   mapboxToken,
   properties,
   activeProperty,
-  selectedLayer,
+  selectedLayer, selectedLayers, workPins,
   mapLayers,
   onSelectProperty,
 }: DashboardMapProps) {
@@ -161,9 +164,9 @@ export default function DashboardMap({
   const unmappedCount = properties.length - mappedProperties.length;
 
   const selectedEnabledLayers = useMemo(() => {
-    if (mode !== "property" || !selectedLayer) return [];
-    return mapLayers.filter((l) => l.isEnabled && l.layerKey === selectedLayer);
-  }, [mode, selectedLayer, mapLayers]);
+    if (mode !== "property") return [];
+    return selectedMapLayers(mapLayers, selectedLayer, selectedLayers);
+  }, [mode, selectedLayer, selectedLayers, mapLayers]);
 
   const handleBasemapChange = (next: BasemapStyle) => {
     if (next === basemap) return;
@@ -241,6 +244,24 @@ export default function DashboardMap({
       source.setTiles([tileUrl]);
     }
   }, [basemap, mapReady, mapboxToken]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || mode !== "property" || !workPins) return;
+    const markers = workPins.filter(located).map(pin => {
+      const link = document.createElement("a");
+      link.href = "/app/synchub/items/" + encodeURIComponent(pin.id);
+      link.title = `${pin.safety ? "Safety: " : ""}#${pin.number} ${pin.title}`;
+      link.setAttribute("aria-label", link.title);
+      link.dataset.testid = "work-pin-" + pin.id;
+      link.className = "cv-pin";
+      link.style.backgroundColor = PIN_COLORS[pin.safety ? "red" : "navy"];
+      link.textContent = `#${pin.number}`;
+      link.addEventListener("click", event => event.stopPropagation());
+      return new maplibregl.Marker({element:link}).setLngLat([pin.longitude,pin.latitude]).addTo(map);
+    });
+    return () => markers.forEach(marker => marker.remove());
+  }, [mapReady, mode, workPins]);
 
   // Render overview pins OR property GeoJSON layers
   useEffect(() => {
@@ -556,7 +577,7 @@ export default function DashboardMap({
         }
       }
 
-      if (!selectedLayer || selectedEnabledLayers.length === 0) {
+      if (selectedEnabledLayers.length === 0) {
         setLoadingLayers(false);
         return () => {
           for (const fn of cleanups) fn();
@@ -571,7 +592,7 @@ export default function DashboardMap({
           if (controller.signal.aborted || mapRef.current !== map) return;
           setLoadingLayers(false);
 
-          const fallbackColor = LAYER_BY_KEY[selectedLayer].color;
+
           const clickableLayerIds: string[] = [];
 
           for (const { layer, geojson } of loaded) {
@@ -593,6 +614,7 @@ export default function DashboardMap({
             map.addSource(sourceId, { type: "geojson", data: annotated });
             dynamicSourceIdsRef.current.push(sourceId);
 
+            const fallbackColor = LAYER_BY_KEY[layer.layerKey as LayerGroup].color;
             const fillColor = layer.color || fallbackColor;
             const strokeColor = layer.strokeColor || layer.color || fallbackColor;
             const fillOpacity =
