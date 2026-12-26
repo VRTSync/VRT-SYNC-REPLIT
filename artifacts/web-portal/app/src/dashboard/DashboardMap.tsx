@@ -1,3 +1,4 @@
+import { basemapStyle, basemapTiles, BASEMAP_ATTRIBUTION } from "../map/basemap";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Feature, FeatureCollection, GeoJSON as GeoJSONObject, Point } from "geojson";
@@ -17,11 +18,6 @@ import type { DashboardProperty, LayerGroup, MapLayerMeta } from "./types";
 
 type BasemapStyle = "map" | "satellite";
 
-const BASEMAP_IDS: Record<BasemapStyle, string> = {
-  map: "mapbox/light-v11",
-  satellite: "mapbox/satellite-streets-v12",
-};
-
 function hasWebGL(): boolean {
   if (typeof document === "undefined") return false;
   try {
@@ -33,31 +29,6 @@ function hasWebGL(): boolean {
   } catch {
     return false;
   }
-}
-
-function buildRasterStyle(token: string, basemap: BasemapStyle): maplibregl.StyleSpecification {
-  const styleId = BASEMAP_IDS[basemap];
-  return {
-    version: 8,
-    glyphs: `https://api.mapbox.com/fonts/v1/mapbox/{fontstack}/{range}.pbf?access_token=${encodeURIComponent(token)}`,
-    sources: {
-      basemap: {
-        type: "raster",
-        tiles: [
-          `https://api.mapbox.com/styles/v1/${styleId}/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`,
-        ],
-        tileSize: 512,
-        attribution: "© Mapbox © OpenStreetMap",
-      },
-    },
-    layers: [
-      {
-        id: "basemap-tiles",
-        type: "raster",
-        source: "basemap",
-      },
-    ],
-  };
 }
 
 function plural(n: number, singular: string, pluralWord: string): string {
@@ -187,7 +158,7 @@ export default function DashboardMap({
     try {
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: buildRasterStyle(mapboxToken, basemap),
+        style: basemapStyle(mapboxToken, basemap === "map" ? "street" : basemap),
         center: [-104.99, 39.74],
         zoom: 9,
         attributionControl: false,
@@ -201,7 +172,7 @@ export default function DashboardMap({
     map.addControl(
       new maplibregl.AttributionControl({
         compact: true,
-        customAttribution: "© Mapbox © OpenStreetMap",
+        customAttribution: BASEMAP_ATTRIBUTION,
       }),
       "bottom-right",
     );
@@ -237,11 +208,9 @@ export default function DashboardMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || !mapboxToken) return;
-    const styleId = BASEMAP_IDS[basemap];
     const source = map.getSource("basemap") as maplibregl.RasterTileSource | undefined;
-    const tileUrl = `https://api.mapbox.com/styles/v1/${styleId}/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(mapboxToken)}`;
     if (source && typeof source.setTiles === "function") {
-      source.setTiles([tileUrl]);
+      source.setTiles(basemapTiles(mapboxToken, basemap === "map" ? "street" : basemap));
     }
   }, [basemap, mapReady, mapboxToken]);
 

@@ -1,3 +1,4 @@
+import { basemapStyle, BASEMAP_ATTRIBUTION } from "../../map/basemap";
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -23,19 +24,7 @@ export function WhereMap({ item, role }: { item: HubItem; role: string }) {
         zoom: 17,
         interactive: false,
         attributionControl: false,
-        style: {
-          version: 8,
-          sources: {
-            satellite: {
-              type: "raster",
-              tiles: [
-                `https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`,
-              ],
-              tileSize: 512,
-            },
-          },
-          layers: [{ id: "sat", type: "raster", source: "satellite" }],
-        },
+        style: basemapStyle(token, "satellite"),
       });
       map.on("error", () => fail(true));
       new maplibregl.Marker({ color: "#ef4444" }).setLngLat([lng, lat]).addTo(map);
@@ -49,7 +38,7 @@ export function WhereMap({ item, role }: { item: HubItem; role: string }) {
       {valid && token && !failed && (
         <>
           <div ref={el} style={{ height: 220 }} />
-          <small>© Mapbox © OpenStreetMap</small>
+          <small>{BASEMAP_ATTRIBUTION}</small>
         </>
       )}
       <div className="ib-location">

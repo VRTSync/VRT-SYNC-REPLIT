@@ -1,3 +1,4 @@
+import { basemapStyle, BASEMAP_ATTRIBUTION } from "../../map/basemap";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import maplibregl from "maplibre-gl";
@@ -38,19 +39,7 @@ export default function PinPicker({
         center: p ? [p.lng, p.lat] : [-104.9903, 39.7392],
         zoom: p ? 17 : 11,
         attributionControl: false,
-        style: {
-          version: 8,
-          sources: {
-            satellite: {
-              type: "raster",
-              tiles: [
-                `https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`,
-              ],
-              tileSize: 512,
-            },
-          },
-          layers: [{ id: "sat", type: "raster", source: "satellite" }],
-        },
+        style: basemapStyle(token, "satellite"),
       });
       map.current = m;
       if (q.data?.bounds) {
@@ -90,7 +79,7 @@ export default function PinPicker({
       <small>
         {failed
           ? "Map unavailable. Describe the spot below."
-          : "© Mapbox © OpenStreetMap · Click to drop a pin, then drag to move it."}
+          : BASEMAP_ATTRIBUTION + " · Click to drop a pin, then drag to move it."}
       </small>
       {pin && (
         <div>

@@ -1,0 +1,238 @@
+import type { Feature, Geometry, Position, FeatureCollection } from "geojson";
+import type { HubRow } from "../synchub/api";
+import type { MapLayerMeta } from "../dashboard/types";
+import { color, label } from "./kinds";
+export type XY = [number, number];
+export type Layer = Omit<MapLayerMeta, "communityId">;
+type Spot = { lat: number | null; lng: number | null };
+export type Item = Spot & {
+  id: string;
+  name: string;
+  type: string;
+  layerKey: string;
+  subLayerKey: string;
+  feature: { layerId: string; index: number } | null;
+  props: Record<string, string>;
+  sqFt: number | null;
+};
+export type Work = Spot & Omit<HubRow, "updatedAt" | "unread" | "reopened">;
+export type Inventory = {
+  community: { id: string; name: string; city: string };
+  can: { edit: boolean; seeSchedule: boolean };
+  layers: Layer[];
+  items: Item[];
+};
+export function valid(p: unknown): p is XY {
+  return (
+    Array.isArray(p) &&
+    Number.isFinite(p[0]) &&
+    Number.isFinite(p[1]) &&
+    Math.abs(p[0]) <= 180 &&
+    Math.abs(p[1]) <= 90
+  );
+}
+export function spot(i: Spot): XY | undefined {
+  const p = [i.lng, i.lat];
+  return valid(p) ? p : undefined;
+}
+const path = (a: unknown): a is XY[] => Array.isArray(a) && a.length >= 2 && a.every(valid);
+const ring = (a: unknown) => path(a) && a.length >= 4 && a[0].join() === a.at(-1)!.join();
+const polygon = (a: unknown) => Array.isArray(a) && a.length > 0 && a.every(ring);
+export function usable(g: Geometry) {
+  if (!g || g.type === "GeometryCollection") return false;
+  const c = g.coordinates;
+  if (!Array.isArray(c) || !c.length) return false;
+  switch (g.type) {
+    case "Point":
+      return valid(c);
+    case "MultiPoint":
+      return c.every(valid);
+    case "LineString":
+      return path(c);
+    case "MultiLineString":
+      return c.every(path);
+    case "Polygon":
+      return polygon(c);
+    case "MultiPolygon":
+      return c.every(polygon);
+  }
+}
+export function features(raw: FeatureCollection | Feature) {
+  const list = raw?.type === "Feature" ? [raw] : raw?.features;
+  if (!Array.isArray(list)) throw Error("Invalid layer");
+  return list;
+}
+export function coords(g: Geometry): XY[] {
+  if (g.type === "GeometryCollection") return g.geometries.flatMap(coords);
+  return [g.coordinates].flat(4).reduce<XY[]>((out, v, i, a) => {
+    if (i % 2 === 0) out.push([v, a[i + 1]]);
+    return out;
+  }, []);
+}
+export function bounds(ps: XY[]) {
+  let w = Infinity,
+    s = Infinity,
+    e = -Infinity,
+    n = -Infinity;
+  for (const [x, y] of ps) {
+    w = Math.min(w, x);
+    e = Math.max(e, x);
+    s = Math.min(s, y);
+    n = Math.max(n, y);
+  }
+  return { w, s, e, n, center: [(w + e) / 2, (s + n) / 2] as XY };
+}
+export function outline(gs: Geometry[]) {
+  const lines: XY[][] = [],
+    holes: XY[][] = [];
+  function add(r: Position[], poly = false) {
+    if (!path(r)) return;
+    const [x, y] = r[0],
+      [a, b] = r.at(-1)!;
+    const rad = Math.PI / 180;
+    const d =
+      12742000 *
+      Math.asin(
+        Math.sqrt(
+          Math.sin(((b - y) * rad) / 2) ** 2 +
+            Math.cos(y * rad) * Math.cos(b * rad) * Math.sin(((a - x) * rad) / 2) ** 2,
+        ),
+      );
+    if (poly || (d <= 15 && r.length >= 3)) {
+      const closed = d ? [...r, r[0]] : r;
+      if (closed.length >= 4) holes.push(closed);
+      lines.push(closed);
+    } else lines.push(r);
+  }
+  for (const g of gs) {
+    if (g.type === "Polygon") add(g.coordinates[0], true);
+    if (g.type === "MultiPolygon") g.coordinates.forEach((p) => add(p[0], true));
+    if (g.type === "LineString") add(g.coordinates);
+    if (g.type === "MultiLineString") g.coordinates.forEach((r) => add(r));
+  }
+  return { lines, holes };
+}
+export const preferred = ["bluegrass_area", "native_area", "landscape_bed", "tree", "pet_station"];
+export function inventory(data: Inventory) {
+  const layers = data.layers.filter((l) => l.isEnabled || data.can.edit);
+  const items = data.items.filter((i) =>
+    i.feature
+      ? layers.some((l) => l.id === i.feature!.layerId)
+      : !data.layers.some((l) => !data.can.edit && !l.isEnabled && l.subLayerKey === i.subLayerKey),
+  );
+  const ids = new Map<string, string>();
+  for (const i of items) {
+    let l = layers.find((l) =>
+      i.feature ? l.id === i.feature.layerId : l.subLayerKey === i.subLayerKey && l.layerKey === i.layerKey,
+    );
+    if (!l) {
+      l = {
+        id: "local:" + i.type,
+        layerKey: i.layerKey,
+        subLayerKey: i.subLayerKey,
+        displayName: label(i.type),
+        isEnabled: true,
+        color: null,
+        strokeColor: null,
+        strokeWeight: null,
+        fillOpacity: null,
+      };
+      layers.push(l);
+    }
+    ids.set(i.id, l.id);
+  }
+  return { ...data, items, layers, ids };
+}
+export type Data = ReturnType<typeof inventory>;
+export function join(data: Data, shapes: Map<string, Feature[]>) {
+  const byFeature = new Map(
+    data.items.filter((i) => i.feature).map((i) => [`${i.feature!.layerId}:${i.feature!.index}`, i]),
+  );
+  const drawn = new Set<string>(),
+    geometry = new Map<string, Geometry>(),
+    edges: Geometry[] = [],
+    counts = new Map<string, number>();
+  const collections: Record<string, Feature[]> = { areas: [], lines: [], trees: [], points: [] };
+  const controllers = new Map<string, Item>(),
+    clocks = new Map<string, string>();
+  for (const controller of data.items.filter((i) => i.subLayerKey === "controller")) {
+    const f = controller.feature,
+      shape = f && shapes.get(f.layerId)?.[f.index];
+    const ref = shape
+      ? String(shape.id || shape.properties?.featureId || shape.properties?.id || "auto_" + f!.index)
+      : "";
+    const key = controller.props.controllerKey || ref || controller.id;
+    clocks.set(controller.id, key);
+    controllers.set(key, controller);
+    if (ref) controllers.set(ref, controller);
+  }
+  for (const zone of data.items.filter((i) => i.subLayerKey === "zone")) {
+    const ref = zone.props.controllerFeatureRef || zone.props.controllerKey;
+    if (ref) {
+      const parent = controllers.get(ref);
+      clocks.set(zone.id, parent ? clocks.get(parent.id)! : ref);
+    }
+  }
+  function draw(l: Layer, g: Geometry, i?: Item) {
+    if (!usable(g)) return;
+    if (l.layerKey === "outline") {
+      edges.push(g);
+      return;
+    }
+    const t = l.subLayerKey,
+      p = i?.props || {};
+    const pos = i && spot(i);
+    if (pos && g.type.endsWith("Point")) g = { type: "Point", coordinates: pos };
+    if (i) {
+      drawn.add(i.id);
+      geometry.set(i.id, g);
+    }
+    const source = g.type.endsWith("Polygon")
+      ? "areas"
+      : g.type.endsWith("LineString")
+        ? "lines"
+        : t === "tree"
+          ? "trees"
+          : "points";
+    const ck = (i && clocks.get(i.id)) || "";
+    const parent = controllers.get(ck);
+    const c =
+      (t === "zone" && p.zoneColor) ||
+      p.controllerColor ||
+      (parent && parent.props.controllerColor) ||
+      color(t, l.color);
+    const text = (t === "zone" ? p.zoneNumber : t === "controller" ? p.controllerKey : "") || label(t)[0];
+    collections[source].push({
+      type: "Feature",
+      geometry: g,
+      properties: {
+        id: i?.id || "",
+        layer: l.id,
+        t,
+        c,
+        ck,
+        text,
+        icon: JSON.stringify([t, text, c]),
+        area: i?.sqFt ?? Number.MAX_SAFE_INTEGER,
+      },
+    });
+    counts.set(l.id, (counts.get(l.id) || 0) + 1);
+  }
+  for (const l of data.layers)
+    shapes.get(l.id)?.forEach((f, index) => draw(l, f?.geometry, byFeature.get(`${l.id}:${index}`)));
+  for (const i of data.items) {
+    const pos = spot(i),
+      l = data.layers.find((l) => l.id === data.ids.get(i.id));
+    if (l && pos && !drawn.has(i.id) && (!i.feature || shapes.has(l.id)))
+      draw(l, { type: "Point", coordinates: pos }, i);
+  }
+  collections.points.sort(
+    (a, b) => Number(a.properties!.t === "controller") - Number(b.properties!.t === "controller"),
+  );
+  const border = outline(edges);
+  const extent = border.lines.length
+    ? border.lines.flat()
+    : Object.values(collections).flatMap((fs) => fs.flatMap((f) => coords(f.geometry)));
+  return { collections, geometry, border, extent, counts, clocks };
+}
+export type Scene = ReturnType<typeof join>;

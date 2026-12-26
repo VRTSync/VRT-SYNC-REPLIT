@@ -18,6 +18,7 @@
     "react-dom": "catalog:",
     "wouter": "catalog:",
     "@tanstack/react-query": "catalog:",
+    "@workspace/layer-colors": "workspace:*",
     "@workspace/leaflet-template": "workspace:*",
     "compression": "^1.8.2",
     "connect-pg-simple": "^10.0.0",

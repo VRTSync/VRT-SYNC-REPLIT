@@ -18,6 +18,7 @@ import Communities from "./pages/Communities";
 import Onboarding from "./pages/Onboarding";
 import "./styles/staff.css";
 const CommunityView = lazy(() => import("./pages/CommunityView"));
+const PropertyMap = lazy(() => import("./pages/Map"));
 function App() {
   const role = useMe().data?.user.role ?? "";
   const staff = isStaff(role);
@@ -47,6 +48,7 @@ function App() {
             )
           }
         </Route>
+        <Route path="/map"><Suspense fallback={<p role="status">Loading the map</p>}><PropertyMap /></Suspense></Route>
         <Route path="/schedule" component={SchedulePage} />
         <Route
           path="/schedule/contract/:contractId/edit"

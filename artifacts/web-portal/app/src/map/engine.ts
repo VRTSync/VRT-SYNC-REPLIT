@@ -1,0 +1,344 @@
+import gl, { type Map as GL, type GeoJSONSource, type ExpressionSpecification as Expr } from "maplibre-gl";
+import type { Feature, FeatureCollection } from "geojson";
+import { motion as m, padding } from "./motion";
+import { badge } from "./kinds";
+import { bounds, coords, spot, type Item, type Work, type Scene, type Data, type XY } from "./data";
+const fc = (features: Feature[] = []): FeatureCollection => ({ type: "FeatureCollection", features });
+export function create(el: HTMLElement) {
+  const map = new gl.Map({
+    container: el,
+    style: {
+      version: 8,
+      sources: {},
+      layers: [{ id: "plain", type: "background", paint: { "background-color": "#23303a" } }],
+    },
+    center: [-104.99, 39.74],
+    zoom: m.min,
+    minZoom: m.min,
+    maxZoom: m.max,
+    maxPitch: 0,
+    dragRotate: false,
+    pitchWithRotate: false,
+    touchPitch: false,
+    attributionControl: false,
+    fadeDuration: 0,
+  });
+  map.touchZoomRotate.disableRotation();
+  map.keyboard.disableRotation();
+  map.getCanvas().setAttribute("aria-label", "Property map. Use Find to choose an item.");
+  map.getCanvas().dataset.testid = "map-canvas";
+  return map;
+}
+export function setup(map: GL) {
+  for (const id of ["mask", "areas", "lines", "trees", "points", "outline"])
+    map.addSource(id, { type: "geojson", data: fc(), promoteId: "id", tolerance: 0 });
+  map.addLayer({
+    id: "mask",
+    source: "mask",
+    type: "fill",
+    paint: { "fill-color": m.mask, "fill-opacity": 0, "fill-opacity-transition": { duration: m.fade } },
+  });
+  for (const id of ["glow", "outline"])
+    map.addLayer({
+      id,
+      source: "outline",
+      type: "line",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": id === "glow" ? m.glow : "#fff",
+        "line-width": id === "glow" ? m.width : m.line,
+        "line-blur": id === "glow" ? m.blur : 0,
+        "line-opacity": id === "glow" ? m.alpha : 1,
+        "line-opacity-transition": { duration: m.layer },
+      },
+    });
+}
+const order = ["areas", "lines", "trees", "points"];
+const sel: Expr = ["boolean", ["feature-state", "selected"], false];
+const hover: Expr = ["boolean", ["feature-state", "hover"], false];
+const radius = (k: number): Expr => [
+  "interpolate",
+  ["exponential", m.treeBase],
+  ["zoom"],
+  m.treeMin,
+  m.r1 * k,
+  m.treeMax,
+  m.r2 * k,
+];
+const treeLayers = new WeakMap<GL, string[]>();
+export function grow(map: GL, t: number) {
+  for (const id of treeLayers.get(map) || []) {
+    map.setPaintProperty(id, "circle-radius", radius(t * m.k));
+    map.setPaintProperty(id, "circle-stroke-width", m.stroke * t);
+  }
+}
+export function draw(map: GL, scene: Scene, data: Data, initial: boolean) {
+  for (const source of order) {
+    const fs = scene.collections[source];
+    const first =
+      map.getStyle().layers.find((l) => order.indexOf(l.id.split(":")[0]) > order.indexOf(source))?.id ||
+      "glow";
+    if (source === "points")
+      for (const { properties: p } of fs)
+        if (p && !map.hasImage(p.icon))
+          map.addImage(p.icon, badge(p.t, p.text, p.c), {
+            pixelRatio: p.t === "controller" ? m.controllerRatio : p.t === "zone" ? m.zoneRatio : m.otherRatio,
+          });
+    for (const id of new Set(fs.map((f) => String(f.properties!.layer)))) {
+      const tag = source + ":" + id;
+      if (map.getLayer(tag)) continue;
+      const filter: Expr = ["==", ["get", "layer"], id];
+      const transition = { duration: m.layer };
+      const before =
+        source === "points" && data.layers.find((l) => l.id === id)?.subLayerKey !== "controller"
+          ? data.layers
+              .map((l) => (l.subLayerKey === "controller" ? "points:" + l.id : ""))
+              .find((k) => k && map.getLayer(k)) || first
+          : first;
+      if (source === "areas")
+        map.addLayer(
+          {
+            id: tag + "-fill",
+            source,
+            filter,
+            type: "fill",
+            paint: { "fill-color": ["get", "c"], "fill-opacity": 0, "fill-opacity-transition": transition },
+          },
+          before,
+        );
+      if (source === "trees")
+        map.addLayer(
+          {
+            id: tag,
+            source,
+            filter,
+            type: "circle",
+            paint: {
+              "circle-radius": radius(initial ? 0 : m.k),
+              "circle-radius-transition": { duration: 0 },
+              "circle-stroke-width": initial ? 0 : m.stroke,
+              "circle-stroke-width-transition": { duration: 0 },
+              "circle-color": ["case", sel, "#fff", m.green],
+              "circle-stroke-color": "#fff",
+              "circle-opacity": 0,
+              "circle-stroke-opacity": 0,
+              "circle-opacity-transition": transition,
+              "circle-stroke-opacity-transition": transition,
+            },
+          },
+          before,
+        );
+      else if (source === "points")
+        map.addLayer(
+          {
+            id: tag,
+            source,
+            filter,
+            type: "symbol",
+            layout: {
+              "icon-image": ["get", "icon"],
+              "icon-allow-overlap": true,
+              "icon-size": ["interpolate", ["linear"], ["zoom"], m.zoom, m.scale, m.full, 1],
+            },
+            paint: { "icon-opacity": 0, "icon-opacity-transition": transition },
+          },
+          before,
+        );
+      else
+        map.addLayer(
+          {
+            id: tag,
+            source,
+            filter,
+            type: "line",
+            paint: {
+              "line-color": ["case", sel, "#fff", ["get", "c"]],
+              "line-width": ["case", sel, m.selected, hover, m.hover, m.edge],
+              "line-opacity": 0,
+              "line-opacity-transition": transition,
+            },
+          },
+          before,
+        );
+    }
+    map.getSource<GeoJSONSource>(source)!.setData(fc(fs));
+  }
+  treeLayers.set(
+    map,
+    map
+      .getStyle()
+      .layers.map((l) => l.id)
+      .filter((id) => id.startsWith("trees:")),
+  );
+  const holes = scene.border.holes;
+  map.getSource<GeoJSONSource>("mask")!.setData(
+    fc(
+      holes.length
+        ? [
+            {
+              type: "Feature",
+              properties: {},
+              geometry: {
+                type: "Polygon",
+                coordinates: [
+                  [
+                    [-180, -85.051129],
+                    [180, -85.051129],
+                    [180, 85.051129],
+                    [-180, 85.051129],
+                    [-180, -85.051129],
+                  ],
+                  ...holes,
+                ],
+              },
+            },
+          ]
+        : [],
+    ),
+  );
+}
+export function line(map: GL, lines: XY[][]) {
+  map
+    .getSource<GeoJSONSource>("outline")!
+    .setData(
+      fc(
+        lines
+          .filter((l) => l.length > 1)
+          .map((coordinates) => ({
+            type: "Feature",
+            properties: {},
+            geometry: { type: "LineString", coordinates },
+          })),
+      ),
+    );
+}
+export function shadow(map: GL, kind: "street" | "satellite", on: boolean) {
+  map.setPaintProperty(
+    "mask",
+    "fill-opacity",
+    on ? ["interpolate", ["linear"], ["zoom"], m.low, 0, m.high, m[kind]] : 0,
+  );
+}
+export function clear(map: GL) {
+  treeLayers.delete(map);
+  map.stop();
+  for (const l of map.getStyle().layers) if (order.includes(l.id.split(":")[0])) map.removeLayer(l.id);
+  for (const id of [...order, "mask", "outline"]) {
+    map.removeFeatureState({ source: id });
+    map.getSource<GeoJSONSource>(id)!.setData(fc());
+  }
+  shadow(map, "satellite", false);
+  for (const id of map.listImages()) if (id.startsWith("[")) map.removeImage(id);
+}
+export function show(map: GL, d: Data, on: Set<string>, border: boolean, clock: string) {
+  for (const layer of d.layers) {
+    const id = layer.id,
+      v = Number(on.has(id));
+    for (const source of order) {
+      const tag = source + ":" + id;
+      if (!map.getLayer(tag)) continue;
+      if (source === "areas")
+        map.setPaintProperty(
+          tag + "-fill",
+          "fill-opacity",
+          v * (layer.subLayerKey === "landscape_bed" ? m.bed : m.area),
+        );
+      if (source === "trees") {
+        map.setPaintProperty(tag, "circle-stroke-opacity", v);
+        map.setPaintProperty(tag, "circle-opacity", v * m.treeOpacity);
+        continue;
+      }
+      const type = source === "points" ? "icon" : "line";
+      if (type === "icon")
+        map.setPaintProperty(tag, "icon-opacity-transition", { duration: clock ? m.dimTime : m.layer });
+      map.setPaintProperty(
+        tag,
+        type + "-opacity",
+        v && clock && type === "icon" ? ["case", ["in", ["get", "ck"], ["literal", ["", clock]]], 1, m.dim] : v,
+      );
+    }
+  }
+  map.setPaintProperty("glow", "line-opacity", border ? m.alpha : 0);
+  map.setPaintProperty("outline", "line-opacity", Number(border));
+}
+export function feature(map: GL, id: string, key: string, value: boolean) {
+  if (id) for (const source of order) map.setFeatureState({ source, id }, { [key]: value });
+}
+export function hit(map: GL, x: number, y: number, on: Set<string>) {
+  const h = m.hit;
+  return map
+    .queryRenderedFeatures([
+      [x - h, y - h],
+      [x + h, y + h],
+    ])
+    .filter((f) => f.properties.id && on.has(f.properties.layer))
+    .sort(
+      (a, b) =>
+        order.indexOf(b.source) - order.indexOf(a.source) ||
+        (a.properties.area ?? Infinity) - (b.properties.area ?? Infinity),
+    )[0]?.properties.id as string | undefined;
+}
+export function target(item: Item | Work, scene: Scene, items: Item[]) {
+  const g = "props" in item && scene.geometry.get(item.id);
+  let ps = g ? coords(g) : [];
+  const p = spot(item);
+  if (!ps.length && p) ps = [p];
+  let max: number = m.point;
+  if ("props" in item) {
+    if (item.subLayerKey === "controller") {
+      max = m.controller;
+      const key = scene.clocks.get(item.id);
+      for (const z of items)
+        if (z.subLayerKey === "zone" && key && scene.clocks.get(z.id) === key) {
+          const point = spot(z);
+          if (point) ps.push(point);
+          else if (scene.geometry.has(z.id)) ps.push(...coords(scene.geometry.get(z.id)!));
+        }
+    } else if (g && g.type.endsWith("Polygon")) max = (item.sqFt || 0) > m.threshold ? m.large : m.small;
+  }
+  return { ps, max, anchor: g ? bounds(coords(g)).center : p };
+}
+export function move(
+  map: GL,
+  ps: XY[],
+  duration: number,
+  left: boolean,
+  right: boolean,
+  simple: boolean,
+  max: number = m.max,
+  whole = false,
+  all = false,
+) {
+  if (!ps.length) return;
+  const el = map.getContainer(),
+    pad = padding(innerWidth < 600, left, right);
+  const { w, e, n, s, center } = bounds(ps);
+  const project = (lat: number) => gl.MercatorCoordinate.fromLngLat([0, lat]).y;
+  const width = Math.max(
+      1,
+      el.clientWidth - pad.left - pad.right - (all ? Math.min(210, el.clientWidth * 0.45) : 0),
+    ),
+    height = Math.max(
+      1,
+      el.clientHeight -
+        pad.top -
+        pad.bottom -
+        (all ? Math.min(160, (el.clientHeight - pad.top - pad.bottom) * 0.6) : 0),
+    );
+  const span = Math.max(
+    (((e - w) / 360) * (whole ? 1 + m.padX : 1)) / width,
+    ((project(s) - project(n)) * (whole ? 1 + m.padY : 1)) / height,
+  );
+  const zoom = Math.min(max, span ? Math.log2(1 / (512 * span)) : whole ? m.point : max);
+  const min = all ? Math.max(0, Math.min(m.min, zoom)) : m.min;
+  map.stop();
+  if (min < map.getMinZoom()) map.setMinZoom(min);
+  const opts = { center, zoom: Math.max(min, zoom), padding: pad, pitch: m.pitch, bearing: m.bearing };
+  if (simple || !duration) map.jumpTo(opts);
+  else map.flyTo({ ...opts, curve: m.curve, essential: m.essential, duration });
+  if (map.getMinZoom() !== min && (!duration || simple)) map.setMinZoom(min);
+  else if (map.getMinZoom() !== min)
+    map.once("moveend", () => {
+      if (map.getZoom() >= min) map.setMinZoom(min);
+    });
+}

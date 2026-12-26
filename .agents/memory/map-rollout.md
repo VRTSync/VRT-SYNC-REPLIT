@@ -7,3 +7,6 @@ The approved D4 map look and MAP-motion guide are requirements. The guide wins f
 **Why:** The owner specifically prioritizes visual fidelity and says pipes are not mapped.
 
 **How to apply:** Stop and report deviations rather than substituting defaults. Check Miramonte alignment with the owner before the specialist views. Leave the old customer map accessible until explicit approval after the recorded ten-part comparison and real-property use. Advance planning is not approval to switch links or delete the legacy page.
+
+All properties may zoom below 10 only as far as needed to fit all pins. Restore the minimum of 10 for an individual property.
+**Why:** The owner chose fitting every pin over a fixed minimum because phone sheet padding can otherwise hide properties.
