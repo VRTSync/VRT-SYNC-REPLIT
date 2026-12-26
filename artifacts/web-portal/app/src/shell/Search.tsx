@@ -1,13 +1,15 @@
+import { useLocation } from "wouter";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { api, errorMessage } from "../api";
 import { useCommunity } from "../community";
-import { assetHref, taskHref } from "../dest";
+import { assetHref } from "../dest";
 import { Icon } from "./icons";
 
-interface SearchResult { id: string; type: "asset" | "task"; label: string; status?: string | null; communityId?: string | null }
+interface SearchResult { id: string; type: "asset" | "work_order"; label: string; status?: string | null; communityId?: string | null }
 interface SearchState { key: string; status: "idle" | "loading" | "done" | "error"; items: SearchResult[]; error?: string }
 
 export function Search({ role }: { role: string }) {
+  const [, navigate] = useLocation();
   const c = useCommunity();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -26,7 +28,7 @@ export function Search({ role }: { role: string }) {
     if (!key) { setState({ key: "", status: "idle", items: [] }); return; }
     setState({ key, status: "loading", items: [] });
     const ctrl = new AbortController();
-    const params = new URLSearchParams({ q: trimmed });
+    const params = new URLSearchParams({ q: trimmed, types: "asset,work_order" });
     if (cid) params.set("communityId", cid);
     const t = window.setTimeout(() => {
       api<SearchResult[]>("/api/search?" + params.toString(), { signal: ctrl.signal })
@@ -45,7 +47,14 @@ export function Search({ role }: { role: string }) {
       setNavError("That result belongs to a community you can't open from here.");
       return;
     }
-    const href = r.type === "task" ? taskHref(role, r.id, rc) : assetHref(role, rc);
+    if (r.type === "work_order") {
+      c.setActive(rc);
+      setOpen(false);
+      setQ("");
+      navigate("/synchub/items/" + encodeURIComponent(r.id));
+      return;
+    }
+    const href = assetHref(role, rc);
     if (!href) { setNavError("That result has no community, so it can't be opened."); return; }
     window.location.assign(href);
   };
@@ -73,7 +82,7 @@ export function Search({ role }: { role: string }) {
       <input
         type="search"
         role="combobox"
-        aria-label="Search tasks and assets"
+        aria-label="Search work orders and mapped items"
         aria-expanded={showPanel}
         aria-controls={listId}
         aria-autocomplete="list"
@@ -102,7 +111,7 @@ export function Search({ role }: { role: string }) {
                 data-testid={"option-search-" + r.type + "-" + r.id}
               >
                 <span className="vrt-search-label">{r.label}</span>
-                <span className={"vrt-type-tag vrt-type-tag--" + r.type}>{r.type === "task" ? "Task" : "Asset"}</span>
+                <span className={"vrt-type-tag vrt-type-tag--" + r.type}>{r.type === "work_order" ? "Work order" : "Asset"}</span>
               </li>
             ))}
           </ul>

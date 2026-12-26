@@ -1,6 +1,7 @@
-import { forwardRef } from "react";
+import { storageGet, storageSet } from "../storage";
+import { forwardRef, useEffect, useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { roleLabel } from "@workspace/roles";
 import { api, errorMessage } from "../api";
 import { useCommunity } from "../community";
@@ -28,7 +29,10 @@ function ProfileMenu({ me }: { me: Me }) {
   const label = roleLabel(me.user.role);
   const logout = useMutation({
     mutationFn: () => api<unknown>("/api/auth/logout", { method: "POST" }),
-    onSuccess: () => { qc.clear(); window.location.assign("/web/login"); },
+    onSuccess: () => {
+      qc.clear();
+      window.location.assign("/web/login");
+    },
   });
   return (
     <Menu
@@ -41,10 +45,16 @@ function ProfileMenu({ me }: { me: Me }) {
       onOpenChange={() => logout.reset()}
       buttonContent={
         <>
-          <span className="user-avatar" aria-hidden="true">{initials(name)}</span>
+          <span className="user-avatar" aria-hidden="true">
+            {initials(name)}
+          </span>
           <span className="vrt-chip-text">
-            <span className="user-name" data-testid="text-user-name">{name}</span>
-            <span className="user-role-tag" data-testid="text-user-role">{label}</span>
+            <span className="user-name" data-testid="text-user-name">
+              {name}
+            </span>
+            <span className="user-role-tag" data-testid="text-user-role">
+              {label}
+            </span>
           </span>
           <Icon name="caret" size={14} className="vrt-caret vrt-chip-caret" />
         </>
@@ -55,10 +65,19 @@ function ProfileMenu({ me }: { me: Me }) {
           <div className="vrt-profile-head">
             <div className="vrt-profile-name">{name}</div>
             <div className="vrt-profile-role">{label}</div>
-            {me.user.companyName && <div className="vrt-profile-company" data-testid="text-company-name">{me.user.companyName}</div>}
+            {me.user.companyName && (
+              <div className="vrt-profile-company" data-testid="text-company-name">
+                {me.user.companyName}
+              </div>
+            )}
           </div>
           <div className="tb-menu-divider" />
-          <a role="menuitem" className="tb-menu-item" href={webBase(me.user.role) + "/account"} data-testid="link-account-settings">
+          <a
+            role="menuitem"
+            className="tb-menu-item"
+            href={webBase(me.user.role) + "/account"}
+            data-testid="link-account-settings"
+          >
             <Icon name="settings" size={16} />
             <span className="tb-menu-item-label">Account settings</span>
           </a>
@@ -73,18 +92,30 @@ function ProfileMenu({ me }: { me: Me }) {
             <Icon name="logout" size={16} />
             <span className="tb-menu-item-label">{logout.isPending ? "Logging out" : "Log out"}</span>
           </button>
-          {logout.error && <div className="vrt-inline-error" role="alert">{errorMessage(logout.error, "Couldn't log out. Try again.")}</div>}
+          {logout.error && (
+            <div className="vrt-inline-error" role="alert">
+              {errorMessage(logout.error, "Couldn't log out. Try again.")}
+            </div>
+          )}
         </>
       )}
     </Menu>
   );
 }
 
-interface TopBarProps { me: Me | null; narrow: boolean; drawerOpen: boolean; onMenu: () => void }
+interface TopBarProps {
+  me: Me | null;
+  narrow: boolean;
+  drawerOpen: boolean;
+  onMenu: () => void;
+}
 
-export const TopBar = forwardRef<HTMLButtonElement, TopBarProps>(function TopBar({ me, narrow, drawerOpen, onMenu }, menuRef) {
+export const TopBar = forwardRef<HTMLButtonElement, TopBarProps>(function TopBar(
+  { me, narrow, drawerOpen, onMenu },
+  menuRef,
+) {
   const role = me?.user.role ?? "";
-  const plus = me ? plusActionsFor(role) : [];
+
   return (
     <header id="topbar" data-testid="topbar">
       <div className="topbar-left vrt-topbar-left">
@@ -107,34 +138,7 @@ export const TopBar = forwardRef<HTMLButtonElement, TopBarProps>(function TopBar
       </div>
       {me && (
         <div className="topbar-right">
-          {plus.length > 0 && (
-            <Menu
-              buttonClassName="topbar-icon-btn btn-primary-icon"
-              buttonLabel="Create"
-              buttonTestId="button-plus"
-              panelLabel="Create"
-              buttonContent={<Icon name="plus" />}
-            >
-              {({ close }) => (
-                <>
-                  <div className="tb-menu-header">Create</div>
-                  {plus.map((a) => (
-                    a.app ? (
-                      <Link key={a.href} role="menuitem" className="tb-menu-item" href={a.href} onClick={() => close(false)} data-testid={"link-plus-" + a.label.toLowerCase().replace(/\s+/g, "-")}>
-                        <Icon name={a.icon} size={16} />
-                        <span className="tb-menu-item-label">{a.label}</span>
-                      </Link>
-                    ) : (
-                      <a key={a.href} role="menuitem" className="tb-menu-item" href={a.href} data-testid={"link-plus-" + a.label.toLowerCase().replace(/\s+/g, "-")}>
-                        <Icon name={a.icon} size={16} />
-                        <span className="tb-menu-item-label">{a.label}</span>
-                      </a>
-                    )
-                  ))}
-                </>
-              )}
-            </Menu>
-          )}
+          <CreateMenu key={me.user.id} me={me} />
           <Notifications role={role} />
           <div className="topbar-divider" aria-hidden="true" />
           <ProfileMenu me={me} />
@@ -143,3 +147,111 @@ export const TopBar = forwardRef<HTMLButtonElement, TopBarProps>(function TopBar
     </header>
   );
 });
+
+function CreateMenu({ me }: { me: Me }) {
+  const { role, id } = me.user;
+  const actions = plusActionsFor(role);
+  const [location] = useLocation();
+  const key = `vrt-create-note-${id}`;
+  const tip = useId();
+  const [note, setNote] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    setNote(location === "/" && actions.length > 0 && storageGet(key) !== "dismissed" && storageSet(key, "shown"));
+  }, [key, actions.length, location]);
+  function dismiss() {
+    storageSet(key, "dismissed");
+    setNote(false);
+  }
+  useEffect(() => {
+    if (!note) return;
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && !document.querySelector('[aria-modal="true"],dialog[open]')) dismiss();
+    }
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [note, key]);
+  if (!actions.length) return null;
+  return (
+    <div className={"d-create vrt-hub" + (note ? " first" : "")}>
+      <Menu
+        buttonClassName="d-trigger"
+        buttonLabel="Create"
+        buttonTestId="button-plus"
+        panelLabel="What do you need?"
+        describedBy={!open ? tip : undefined}
+        onOpenChange={(v) => {
+          setOpen(v);
+          if (v) dismiss();
+        }}
+        buttonContent={
+          <>
+            <Icon name="plus" size={19} />
+            <span>Create</span>
+          </>
+        }
+      >
+        {({ close }) => (
+          <>
+            <div className="tb-menu-header">What do you need?</div>
+            {actions.map((a, i) => {
+              const props = {
+                role: "menuitem",
+                className: "tb-menu-item",
+                href: a.href,
+                "data-testid": "link-plus-" + a.label.toLowerCase().replace(/\s+/g, "-"),
+                style: { animationDelay: `${i * 50}ms` },
+              };
+              const content = (
+                <>
+                  <span
+                    className={
+                      "d-action-icon " + (a.tone === "service" ? "ty-sr" : a.tone === "extra" ? "ty-xw" : "")
+                    }
+                  >
+                    <Icon name={a.icon} size={18} />
+                  </span>
+                  <span>
+                    <b>{a.label}</b>
+                    <small>{a.hint}</small>
+                  </span>
+                </>
+              );
+              return a.app ? (
+                <Link key={a.href} {...props} onClick={() => close(false)}>
+                  {content}
+                </Link>
+              ) : (
+                <a key={a.href} {...props}>
+                  {content}
+                </a>
+              );
+            })}
+          </>
+        )}
+      </Menu>
+      {!open &&
+        (note ? (
+          <div id={tip} className="d-note" data-testid="create-note">
+            <b>Start here</b>
+            <p>
+              {isStaff(role)
+                ? "Add a work order, a user or a community from any page."
+                : role === "contractor_manager"
+                  ? "Log work for a property, or send a price for an extra job, from any page."
+                  : "Report something that needs fixing, or ask for a price on extra work, from any page."}
+            </p>
+            <button type="button" className="btn btn-primary" data-testid="dismiss-create" onClick={dismiss}>
+              Got it
+            </button>
+          </div>
+        ) : (
+          <div id={tip} role="tooltip" className="d-tip">
+            <b>Create something new</b>
+            <br />
+            {actions.map((a) => a.label).join(" · ")}
+          </div>
+        ))}
+    </div>
+  );
+}

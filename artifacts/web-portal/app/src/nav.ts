@@ -63,21 +63,21 @@ export function navFor(role: string): NavGroup[] {
   }
 }
 
-export interface PlusAction { label: string; href: string; icon: IconName; app?: boolean }
+export interface PlusAction { hint: string; tone?: "service" | "extra"; label: string; href: string; icon: IconName; app?: boolean }
 export function plusActionsFor(role: string): PlusAction[] {
   const work: PlusAction[] = [
-    { label: "Service Request", href: "/synchub?new=service_request", icon: "check", app: true },
-    { label: "Extra Work", href: "/synchub?new=extra_work", icon: "dollar", app: true },
+    { label: "Service Request", hint: "Covered by the contract, no charge", tone: "service", href: "/synchub?new=service_request", icon: "check", app: true },
+    { label: "Extra Work", hint: "A one-time job that needs a price", tone: "extra", href: "/synchub?new=extra_work", icon: "dollar", app: true },
   ];
   switch (role) {
     case "admin": return [
-      { label: "Work order (for a property)", href: work[0].href, icon: "file", app: true },
-      { label: "Create user", href: "/users?add=1", icon: "user", app: true },
-      { label: "New community", href: "/web/admin/communities?action=new_community", icon: "building" },
+      { label: "Work order", hint: "Pick the property first", href: work[0].href, icon: "file", app: true },
+      { label: "User", hint: "Add someone and set their role", href: "/users?add=1", icon: "user", app: true },
+      { label: "Community", hint: "Set up a new property", href: "/web/admin/communities?action=new_community", icon: "building" },
     ];
-    case "contractor_manager": return work;
-    case "property_manager": return [...work, { label: "Create task", href: "/web/pm/tasks?action=create_task", icon: "check" }];
-    case "hoa_admin": return [...work, { label: "New request", href: "/web/hoa/requests?action=create_request", icon: "inbox" }];
+    case "contractor_manager":
+    case "property_manager":
+    case "hoa_admin": return work;
     default: return [];
   }
 }

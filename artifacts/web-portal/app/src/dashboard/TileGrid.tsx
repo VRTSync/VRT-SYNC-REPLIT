@@ -1,3 +1,4 @@
+import { HubMark } from "../ui/HubMark";
 import { Link } from "wouter";
 import { navFor } from "../nav";
 import { Icon } from "../shell/icons";
@@ -22,7 +23,7 @@ export function TileGrid({ role }: TileGridProps) {
           const inner = (
             <>
               <span className="vrt-tile-icon" aria-hidden="true">
-                <Icon name={item.icon} size={20} />
+                {item.href === "/synchub" ? <HubMark size={18} /> : <Icon name={item.icon} size={20} />}
               </span>
               <span className="vrt-tile-label">{item.label}</span>
             </>

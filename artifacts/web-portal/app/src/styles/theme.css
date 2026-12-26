@@ -2,6 +2,14 @@
    Every rule is scoped under .vrt-app and reuses admin.css variables. */
 
 .vrt-app {
+  --prop-1: #0f766e;
+  --prop-2: #3d5a98;
+  --prop-3: #8a5a2b;
+  --prop-4: #6b4c8a;
+  --prop-5: #475569;
+  --prop-6: #9b3f5c;
+  --prop-7: #0e7490;
+  --prop-8: #2f6f4f;
   /* Semantic colour tokens */
   --vrt-c-overdue: #ef4444;
   --vrt-c-overdue-text: #b91c1c;

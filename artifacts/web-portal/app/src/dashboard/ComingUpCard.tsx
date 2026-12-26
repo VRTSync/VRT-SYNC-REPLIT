@@ -1,3 +1,4 @@
+import { PropertyBadge } from "../ui/PropertyBadge";
 import { Link, useLocation } from "wouter";
 import { isStaff } from "../session";
 import { Section } from "../ui/Section";
@@ -12,13 +13,7 @@ export interface ComingUpCardProps {
   onPersistFor: (id: string | null | undefined) => boolean;
 }
 
-export function ComingUpCard({
-  role,
-  items,
-  activeId,
-  onSelectProperty,
-  onPersistFor,
-}: ComingUpCardProps) {
+export function ComingUpCard({ role, items, activeId, onSelectProperty, onPersistFor }: ComingUpCardProps) {
   const [, setLocation] = useLocation();
   const staff = isStaff(role);
 
@@ -27,9 +22,9 @@ export function ComingUpCard({
       Communities
     </a>
   ) : role === "contractor" ? (
-    <a className="vrt-sec-action" href="/web/contractor/tasks" data-testid="link-coming-up-header">
-      My Tasks
-    </a>
+    <Link className="vrt-sec-action" href="/synchub" data-testid="link-coming-up-header">
+      My work
+    </Link>
   ) : (
     <Link className="vrt-sec-action" href="/schedule" data-testid="link-coming-up-header">
       Schedule
@@ -39,7 +34,7 @@ export function ComingUpCard({
   const handleRowClick = (item: DashboardComingItem) => {
     if (!item.href) return;
     const target = openTarget(item, activeId);
-    if (item.href.startsWith("/schedule")) {
+    if (item.href.startsWith("/schedule") || item.href.startsWith("/synchub")) {
       if (target) onSelectProperty(target);
       setLocation(item.href);
       return;
@@ -65,7 +60,7 @@ export function ComingUpCard({
     >
       {items.length === 0 ? (
         <div className="vrt-dash-empty-inline" data-testid="state-coming-up-empty">
-          Nothing scheduled in the next 30 days.
+          {role === "contractor" ? "Nothing planned." : "Nothing scheduled in the next 30 days."}
         </div>
       ) : (
         <ul className="vrt-coming-list">
@@ -78,7 +73,16 @@ export function ComingUpCard({
                 </span>
                 <span className="vrt-coming-body">
                   <span className="vrt-coming-text">{item.text}</span>
-                  <span className="vrt-coming-source">{item.source}</span>
+                  <span className="vrt-coming-source">
+                    {!staff && !activeId && item.propertyName && item.communityId ? (
+                      <>
+                        <PropertyBadge name={item.propertyName} id={item.communityId} size={20} />
+                        {item.propertyName}
+                      </>
+                    ) : (
+                      item.source
+                    )}
+                  </span>
                 </span>
               </>
             );

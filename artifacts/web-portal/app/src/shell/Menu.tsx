@@ -7,6 +7,7 @@ interface MenuProps {
   buttonLabel: string;
   buttonContent: ReactNode;
   buttonTestId: string;
+  describedBy?: string;
   buttonId?: string;
   panelClassName?: string;
   panelLabel: string;
@@ -100,6 +101,7 @@ export function Menu(props: MenuProps) {
         type="button"
         className={props.buttonClassName}
         aria-label={props.buttonLabel}
+        aria-describedby={props.describedBy}
         aria-haspopup={kind === "menu" ? "menu" : "dialog"}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}

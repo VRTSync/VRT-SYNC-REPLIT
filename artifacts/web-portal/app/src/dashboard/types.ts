@@ -1,3 +1,4 @@
+import type { Category } from "../synchub/model";
 export type DashboardTone = "safety" | "overdue" | "open" | "wait" | "done" | "count" | "count2" | "neutral";
 export type LayerGroup = "community" | "irrigation" | "trees" | "snow";
 
@@ -12,6 +13,12 @@ export interface DashboardStripItem {
 export type NeedIcon = "alert" | "cal" | "dollar" | "user" | "map" | "wrench";
 
 export interface DashboardNeedItem {
+  kind: "work_order" | "schedule" | "invoice" | "system";
+  itemId: string | null;
+  number: number | null;
+  category: Category | null;
+  safety: boolean;
+  propertyName: string | null;
   key: string;
   communityId: string | null;
   tone: DashboardTone;
@@ -22,6 +29,7 @@ export interface DashboardNeedItem {
 }
 
 export interface DashboardComingItem {
+  propertyName: string | null;
   communityId: string | null;
   when: string;
   whenSub: string | null;
@@ -31,15 +39,46 @@ export interface DashboardComingItem {
   href: string | null;
 }
 
+export interface NeedsGroup {
+  communityId: string;
+  name: string;
+  total: number;
+  safety: number;
+  late: number;
+  summary: { label: string; count: number }[];
+  moreWorkOrders: number;
+}
+
+export interface ActivityGroup {
+  communityId: string;
+  name: string;
+  unread: number;
+  items: DashboardActivityItem[];
+}
+
 export interface DashboardActivityItem {
+  id: string;
+  unread: boolean;
+  kind:
+    | "new"
+    | "acknowledged"
+    | "price"
+    | "approved"
+    | "declined"
+    | "done"
+    | "reopened"
+    | "message"
+    | "moved"
+    | "other";
+  title: string;
+  number: number | null;
+  category: Category | null;
   at: string;
   text: string;
   href: string | null;
 }
 
-export type DashboardScope =
-  | { kind: "all" }
-  | { kind: "property"; communityId: string; name: string };
+export type DashboardScope = { kind: "all" } | { kind: "property"; communityId: string; name: string };
 
 export interface DashboardPerson {
   name: string;
@@ -55,7 +94,11 @@ export interface DashboardResponse {
   strip: DashboardStripItem[] | Record<LayerGroup, DashboardStripItem[]>;
   needs: DashboardNeedItem[];
   comingUp: DashboardComingItem[];
-  activity: DashboardActivityItem[];
+  activityGroups: ActivityGroup[];
+  needsGroups: NeedsGroup[];
+  needsTotal: number;
+  workUnavailable: boolean;
+  crewFeaturesOff: boolean;
   layerPreference: LayerGroup | null;
 }
 
@@ -68,6 +111,8 @@ export interface PropertyScheduleCounts {
 }
 
 export interface DashboardProperty {
+  city: string | null;
+  work: { needsYou: number; safety: number; open: number; byCategory: Record<Category, number> } | null;
   id: string;
   name: string;
   center: [number, number] | null;

@@ -343,3 +343,30 @@ test("CSP header on /app includes MapLibre workers, blob images, and Mapbox conn
   assert.match(csp, /connect-src [^;]*https:\/\/api\.mapbox\.com/);
   assert.match(csp, /connect-src [^;]*https:\/\/events\.mapbox\.com/);
 });
+
+test('property badge ignores filler words and has a stable palette slot',async()=>{
+ const {propertyInitials,propertyColor}=await loadAppModule('ui/PropertyBadge.tsx');
+ assert.equal(propertyInitials('Villas at The Boulders'),'VB');
+ assert.equal(propertyInitials('HOA of A Miramonte'),'MI');
+ assert.equal(propertyInitials('Rock and Pine HOA'),'RP');
+ assert.equal(propertyColor('abc'),propertyColor('abc'));
+ assert.match(propertyColor('abc'),/^var\(--prop-[1-8]\)$/);
+});
+test('property order prioritizes safety, needs, late services and then name',async()=>{
+ const {propertyOrder}=await loadAppModule('dashboard/summary.ts');
+ const card=(name,safety=0,needsYou=0,overdue=0)=>({name,work:{safety,needsYou},schedule:{overdue,pastWindow:0}});
+ const cards=[card('B'),card('A'),card('Z',1,1),card('Y',0,3),card('C',0,0,8)];
+ assert.deepEqual(cards.sort(propertyOrder).map(p=>p.name),['Z','Y','C','A','B']);
+});
+test('summary shows two actions and the remaining action count',async()=>{
+ const {summaryLine}=await loadAppModule('dashboard/summary.ts');
+ assert.equal(summaryLine([{label:'Route it',count:1},{label:'Approve or decline',count:2},{label:'Send invoice',count:1}]),'Route it, Approve or decline (2) +1');
+});
+test('Mapbox takes longitude first and point zoom instead of a degenerate box',async()=>{
+ const {mapPicture}=await loadAppModule('dashboard/summary.ts');
+ const prefix='https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/static/';
+ assert.equal(mapPicture([[39,-106],[40,-105]],'test'),prefix+'[-106,39,-105,40]/400x120@2x?padding=8&access_token=test');
+ assert.equal(mapPicture([[39,-106],[39,-106]],'test'),prefix+'-106,39,16/400x120@2x?access_token=test');
+ assert.equal(mapPicture(null,'test'),null);
+ assert.equal(mapPicture([[39,-106],[40,-105]],''),null);
+});

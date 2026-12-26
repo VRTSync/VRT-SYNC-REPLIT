@@ -874,11 +874,10 @@ for (const role of ["property_manager", "hoa_admin", "contractor_manager"] as Ro
     await expect(t("new-order-band")).toBeVisible();
     await expect(t("new-order-empty")).toBeVisible();
     await t("button-plus").click();
-    const labels = await page.locator('[data-testid^="link-plus-"]').allTextContents();
+    const labels = await page.locator('[data-testid^="link-plus-"] b').allTextContents();
     expect(labels.map((s) => s.trim())).toEqual([
       "Service Request",
       "Extra Work",
-      ...(role === "property_manager" ? ["Create task"] : role === "hoa_admin" ? ["New request"] : []),
     ]);
     await t("link-plus-extra-work").click();
     await expect(t("kind-extra_work")).toBeChecked();
@@ -977,7 +976,7 @@ test("create staff chooses a property before editing", async ({ page }) => {
   const t = by(page);
   await go(page);
   await t("button-plus").click();
-  await page.getByText("Work order (for a property)").click();
+  await t("link-plus-work-order").click();
   await expect(t("order-title")).toBeDisabled();
   await t("create-property").selectOption("villas");
   await expect(t("order-title")).toBeEnabled();

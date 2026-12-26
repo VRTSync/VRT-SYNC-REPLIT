@@ -14,6 +14,7 @@ export function useDashboard(userId: string | null, communityId: string | null, 
     queryKey: ["app-dashboard", userId, communityId ?? "all"],
     queryFn: ({ signal }) => api<DashboardResponse>(path, { signal }),
     enabled: enabled && !!userId,
+    refetchOnMount: "always",
     staleTime: 60_000,
     refetchOnWindowFocus: true,
   });
@@ -24,6 +25,7 @@ export function useDashboardProperties(userId: string | null, enabled: boolean) 
     queryKey: ["app-dashboard-properties", userId],
     queryFn: ({ signal }) => api<DashboardPropertiesResponse>("/api/app/dashboard/properties", { signal }),
     enabled: enabled && !!userId,
+    refetchOnMount: "always",
     staleTime: 5 * 60_000,
   });
 }

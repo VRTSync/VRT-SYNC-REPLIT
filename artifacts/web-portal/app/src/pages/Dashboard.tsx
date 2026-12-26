@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { ApiError } from "../api";
 import { useCommunity } from "../community";
 import { plusActionsFor } from "../nav";
@@ -21,7 +21,8 @@ import {
   LAYER_BY_KEY,
   resolveStartingLayer,
 } from "../dashboard/layers";
-import { NeedsCard } from "../dashboard/NeedsCard";
+import { OpenWork } from "../dashboard/OpenWork";
+import { NeedsCard, StaffNeedsCard } from "../dashboard/NeedsCard";
 import { PropertiesCard } from "../dashboard/PropertiesCard";
 import { TileGrid } from "../dashboard/TileGrid";
 import type { DashboardStripItem, LayerGroup } from "../dashboard/types";
@@ -40,7 +41,12 @@ function plural(n: number, singular: string, pluralWord: string): string {
 
 function DashboardSkeleton() {
   return (
-    <div className="vrt-dash-skel" aria-busy="true" aria-label="Loading dashboard" data-testid="state-dashboard-loading">
+    <div
+      className="vrt-dash-skel"
+      aria-busy="true"
+      aria-label="Loading dashboard"
+      data-testid="state-dashboard-loading"
+    >
       <div className="vrt-dash-skel-band">
         <div className="vrt-skel vrt-dash-skel-icon" />
         <div className="vrt-dash-skel-lines">
@@ -76,14 +82,7 @@ function DashboardSkeleton() {
 export default function Dashboard() {
   const [, setLocation] = useLocation();
   const me = useMe();
-  const {
-    activeId,
-    active,
-    communities,
-    ready: communitiesReady,
-    setActive,
-    persistFor,
-  } = useCommunity();
+  const { activeId, active, communities, ready: communitiesReady, setActive, persistFor } = useCommunity();
 
   const user = me.data?.user ?? null;
   const userId = user?.id ?? null;
@@ -100,7 +99,7 @@ export default function Dashboard() {
 
   const properties = propsQuery.data?.properties ?? [];
   const activeProperty = useMemo(
-    () => (activeId ? properties.find((p) => p.id === activeId) ?? null : null),
+    () => (activeId ? (properties.find((p) => p.id === activeId) ?? null) : null),
     [activeId, properties],
   );
 
@@ -118,6 +117,7 @@ export default function Dashboard() {
     [activeProperty?.views, enabledLayerKeys],
   );
 
+  const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const [selectedLayer, setSelectedLayer] = useState<LayerGroup | null>(null);
 
   useEffect(() => {
@@ -161,7 +161,7 @@ export default function Dashboard() {
   };
 
   const classicHref = CLASSIC_DASHBOARD[role] || "/web/login";
-  const footer = (
+  const footer = staff && (
     <footer className="vrt-dash-footer" data-testid="footer-classic-dashboard">
       Looking for the previous dashboard?{" "}
       <a href={classicHref} data-testid="link-classic-dashboard">
@@ -184,7 +184,11 @@ export default function Dashboard() {
   const isForbidden = dashError instanceof ApiError && dashError.status === 403;
 
   const fallbackScope = activeId
-    ? { kind: "property" as const, communityId: activeId, name: active?.name ?? activeProperty?.name ?? "Property" }
+    ? {
+        kind: "property" as const,
+        communityId: activeId,
+        name: active?.name ?? activeProperty?.name ?? "Property",
+      }
     : { kind: "all" as const };
   const scope = dashData?.scope ?? fallbackScope;
   const person = dashData?.person ?? {
@@ -201,7 +205,7 @@ export default function Dashboard() {
     propertyCount: communities.length,
   });
 
-  const primaryPlus = !staff && !header.readOnly ? plusActionsFor(role)[0] ?? null : null;
+  const primaryPlus = !staff && !header.readOnly ? (plusActionsFor(role)[0] ?? null) : null;
   const showAllPropsBtn = !hoa && communities.length > 1 && !isOverview;
 
   const bandActions =
@@ -224,7 +228,7 @@ export default function Dashboard() {
           </span>
         ) : (
           primaryPlus && (
-            <a
+            <Link
               href={primaryPlus.href}
               className="btn btn-primary"
               onClick={() => {
@@ -232,19 +236,15 @@ export default function Dashboard() {
               }}
               data-testid="button-band-primary"
             >
-              {primaryPlus.label}
-            </a>
+              <Icon name="plus" size={16} /> New work order
+            </Link>
           )
         )}
       </>
     ) : undefined;
 
   const totalAssetsMapped = properties.reduce((sum, p) => sum + p.assetCount, 0);
-  const mapTitle = isOverview
-    ? staff
-      ? "All properties"
-      : "Your properties"
-    : "Property map";
+  const mapTitle = isOverview ? (staff ? "All properties" : "Map of your properties") : "Property map";
   const mapSub = isOverview
     ? `${plural(properties.length, "property", "properties")} · ${plural(totalAssetsMapped, "asset", "assets")} mapped`
     : null;
@@ -321,9 +321,7 @@ export default function Dashboard() {
                   <span className="vrt-vb-dot" aria-hidden="true" />
                   <span className="vrt-vb-label">{layer.label}</span>
                 </span>
-                <span className="vrt-vb-sub">
-                  {plural(count, "mapped item", "mapped items")}
-                </span>
+                <span className="vrt-vb-sub">{plural(count, "mapped item", "mapped items")}</span>
               </button>
             );
           })}
@@ -371,8 +369,42 @@ export default function Dashboard() {
     </Section>
   );
 
+  const retry = () => {
+    void dashQuery.refetch();
+    void propsQuery.refetch();
+  };
+  const board = role === "hoa_member";
+  const openWork =
+    activeId && !staff && role !== "contractor" ? (
+      <OpenWork
+        key={activeId}
+        id={activeId}
+        userId={user.id}
+        board={board}
+        work={propsQuery.isError ? null : activeProperty?.work}
+        unavailable={!!dashData?.workUnavailable}
+        retry={retry}
+      />
+    ) : null;
+  const shared = { role, activeId, onSelectProperty: handleSelectProperty, onPersistFor: persistFor };
+  const side = (
+    <>
+      {staff ? (
+        <StaffNeedsCard {...shared} items={dashData?.needs ?? []} />
+      ) : board ? (
+        openWork
+      ) : dashData ? (
+        <NeedsCard expanded={expanded} setExpanded={setExpanded} {...shared} data={dashData} retry={retry} />
+      ) : (
+        <div className="vrt-dash-needs vrt-dash-skel-card" role="status">
+          Loading work…
+        </div>
+      )}
+      <ComingUpCard {...shared} items={dashData?.comingUp ?? []} />
+    </>
+  );
   return (
-    <section className="vrt-page vrt-dash" aria-label="Dashboard">
+    <section className={"vrt-page vrt-dash" + (staff ? "" : " d-customer")} aria-label="Dashboard">
       <PageBand
         icon={header.icon}
         kicker={header.kicker}
@@ -390,12 +422,7 @@ export default function Dashboard() {
 
       {dashError ? (
         <div className="vrt-dash-error-layout">
-          <Section
-            title="Dashboard unavailable"
-            icon="alert"
-            tone="red"
-            data-testid="state-dashboard-error"
-          >
+          <Section title="Dashboard unavailable" icon="alert" tone="red" data-testid="state-dashboard-error">
             <div className="vrt-dash-error-body">
               <p className="vrt-dash-error-copy">The dashboard could not load.</p>
               {!isForbidden && (
@@ -415,25 +442,14 @@ export default function Dashboard() {
       ) : (
         <div className="vrt-dash-hero">
           <div className="vrt-dash-map-col">{mapCard}</div>
-          <NeedsCard
-            role={role}
-            items={dashData?.needs ?? []}
-            activeId={activeId}
-            onSelectProperty={handleSelectProperty}
-            onPersistFor={persistFor}
-          />
-          <ComingUpCard
-            role={role}
-            items={dashData?.comingUp ?? []}
-            activeId={activeId}
-            onSelectProperty={handleSelectProperty}
-            onPersistFor={persistFor}
-          />
+          {staff ? side : <div className="d-side">{side}</div>}
         </div>
       )}
 
+      {!board && openWork}
       {isOverview && properties.length > 0 && (
         <PropertiesCard
+          token={mapConfigQuery.data?.mapboxToken ?? ""}
           role={role}
           properties={properties}
           onSelectProperty={handleSelectProperty}
@@ -442,7 +458,14 @@ export default function Dashboard() {
 
       <TileGrid role={role} />
 
-      {!dashError && <ActivityCard items={dashData?.activity ?? []} />}
+      {!dashError && dashData && (
+        <ActivityCard
+          groups={dashData.activityGroups ?? []}
+          single={!isOverview}
+          today={dashData.today}
+          select={handleSelectProperty}
+        />
+      )}
 
       {footer}
     </section>

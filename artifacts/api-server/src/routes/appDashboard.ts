@@ -56,12 +56,6 @@ type ComingItem = {
   href: string | null;
 };
 
-type ActivityItem = {
-  at: string;
-  text: string;
-  href: string | null;
-};
-
 type AssetSummary = {
   assetCount: number;
   views: Record<LayerGroup, number>;
@@ -329,8 +323,7 @@ async function recentActivity(actor: policy.Actor, names: Map<string, string>, s
     group.items.push(entry);
     if (entry.unread) group.unread++;
   }
-  const activity: ActivityItem[] = visible.slice(0, 5).map(({ entry }) => ({ at: entry.at, text: entry.title, href: entry.href }));
-  return { activity, activityGroups: [...groups.values()] };
+  return { activityGroups: [...groups.values()] };
 }
 
 async function invoiceNeeds(actor: policy.Actor, names: Map<string, string>, id?: string): Promise<NeedItem[]> {

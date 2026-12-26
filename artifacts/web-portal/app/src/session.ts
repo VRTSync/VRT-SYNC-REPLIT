@@ -34,14 +34,6 @@ export const WEB_BASE: Record<string, string> = {
 /** The previous /web dashboards, kept during the move to /app. */
 export const CLASSIC_DASHBOARD: Record<string, string> = {
   admin: "/web/admin/dashboard",
-  property_manager: "/web/pm/dashboard",
-  contractor: "/web/contractor/dashboard",
-  contractor_manager: "/web/contractor/dashboard",
-  hoa_admin: "/web/hoa/dashboard",
-  hoa_member: "/web/hoa/dashboard",
-  client_admin: "/web/portfolio/dashboard",
-  commercial_viewer: "/web/portfolio/dashboard",
-  map_creator: "/web/login",
 };
 
 export function webBase(role: string): string {

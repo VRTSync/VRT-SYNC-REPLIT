@@ -1,3 +1,4 @@
+import { HubMark } from "../ui/HubMark";
 import { forwardRef, type KeyboardEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { roleLabel } from "@workspace/roles";
@@ -55,7 +56,7 @@ export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar({ 
                 const active = location === item.href || (location !== "/synchub/reports" && item.href !== "/" && location.startsWith(item.href + "/"));
                 return (
                   <Link key={item.label} href={item.href} className={"nav-link" + (active ? " active" : "")} aria-current={active ? "page" : undefined} onClick={onClose} data-testid={testId}>
-                    <Icon name={item.icon} />
+                    {item.href === "/synchub" ? <HubMark size={18} /> : <Icon name={item.icon} />}
                     <span>{item.label}</span>
                     {item.badgeKey === "synchub" && waiting > 0 && <span className="vrt-nav-badge" data-testid="badge-nav-synchub">{waiting}</span>}
                   </Link>

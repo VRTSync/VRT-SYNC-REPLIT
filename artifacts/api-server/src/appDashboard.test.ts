@@ -325,7 +325,7 @@ describe("D2a role-aware app dashboard API (real routes, isolated PostgreSQL fix
     assert.deepEqual((await request(properties, manager)).body.properties.map((p: any) => p.work.open), [1, 1]);
     assert.equal((await request("/api/search?q=Prune&types=work_order", manager)).body.length, 2);
     await client.query("DELETE FROM hub_item_companies WHERE item_id=$1", [mine]);
-    assert.equal((await request(dashboard, manager)).body.activity.length, 1);
+    assert.equal((await request(dashboard, manager)).body.activityGroups.flatMap((g: any) => g.items).length, 1);
   });
   it("crew sees only its own actions, Denver week and price-safe titles everywhere", async () => {
     await client.query("UPDATE companies SET crew_features=true WHERE id=$1", [company.id]);
@@ -355,7 +355,7 @@ describe("D2a role-aware app dashboard API (real routes, isolated PostgreSQL fix
     await client.query("UPDATE companies SET crew_features=false WHERE id=$1", [company.id]);
     const off = (await request(dashboard, crew)).body;
     assert.equal(off.crewFeaturesOff, true);
-    assert.deepEqual([off.needs, off.activity, off.comingUp, (await request(search, crew)).body], [[], [], [], []]);
+    assert.deepEqual([off.needs, off.activityGroups, off.comingUp, (await request(search, crew)).body], [[], [], [], []]);
   });
   it("keeps default phone search byte-identical and legacy endpoints available; ranks exact work numbers first", async () => {
     const id = await order(1052, { contractor: company, title: "Prune limb" });
@@ -430,7 +430,7 @@ describe("D2a role-aware app dashboard API (real routes, isolated PostgreSQL fix
     const all = (await request(dashboard, pm)).body;
     assert.equal(all.activityGroups[0].items.length, 3);
     assert.equal(all.activityGroups[0].items[0].href, null);
-    assert.equal(all.activity.length, 5);
+    assert.equal("activity" in all, false);
     assert.equal((await request(`${dashboard}?communityId=${communityA.id}`, pm)).body.activityGroups[0].items.length, 10);
   });
 

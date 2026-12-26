@@ -5,7 +5,7 @@ export type SectionTone = "teal" | "red" | "amber" | "navy" | "gray";
 
 export interface SectionProps {
   title: string;
-  icon: IconName;
+  icon: IconName | React.ReactElement;
   tone?: SectionTone;
   count?: number;
   action?: ReactNode;
@@ -41,7 +41,7 @@ export function Section({
       <div className="vrt-sec-hd">
         <div className="vrt-sec-title-wrap">
           <h2 id={headingId} className="vrt-sec-title">
-            <Icon name={icon} size={15} className="vrt-sec-icon" />
+            {typeof icon === "string" ? <Icon name={icon} size={15} className="vrt-sec-icon" /> : icon}
             <span>{title}</span>
           </h2>
         </div>
