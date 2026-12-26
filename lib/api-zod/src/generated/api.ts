@@ -7,6 +7,190 @@
  */
 import * as zod from "zod";
 
+export const askSupportBodySubjectMax = 120;
+
+export const askSupportBodyMessageMax = 4000;
+
+export const AskSupportBody = zod.object({
+  subject: zod.string().min(1).max(askSupportBodySubjectMax),
+  message: zod.string().min(1).max(askSupportBodyMessageMax),
+  communityId: zod.string().nullish(),
+  page: zod.string().nullish(),
+});
+
+export const AskSupportResponse = zod.object({
+  id: zod.string(),
+});
+
+export const requestContactBodyNameMax = 120;
+
+export const requestContactBodyUsernameMax = 254;
+
+export const requestContactBodyCommunityMax = 200;
+
+export const requestContactBodyReachMax = 254;
+
+export const requestContactBodyMessageMax = 4000;
+
+export const RequestContactBody = zod.object({
+  name: zod.string().min(1).max(requestContactBodyNameMax),
+  username: zod.string().min(1).max(requestContactBodyUsernameMax),
+  community: zod.string().min(1).max(requestContactBodyCommunityMax),
+  reach: zod.string().min(1).max(requestContactBodyReachMax),
+  message: zod.string().min(1).max(requestContactBodyMessageMax),
+  website: zod.string().optional(),
+});
+
+export const RequestContactResponse = zod.object({
+  message: zod.string(),
+});
+
+export const MyRequestsQueryParams = zod.object({
+  countsOnly: zod.enum(["1"]).optional(),
+});
+
+export const MyRequestsResponse = zod.object({
+  unseen: zod.number(),
+  requests: zod.array(
+    zod.object({
+      id: zod.string(),
+      number: zod.number(),
+      subject: zod.string(),
+      status: zod.enum(["new", "working", "waiting", "solved"]),
+      createdAt: zod.string(),
+      communityId: zod.string().nullable(),
+      page: zod.string().nullable(),
+      unseen: zod.boolean(),
+      messages: zod.array(
+        zod.object({
+          body: zod.string(),
+          fromStaff: zod.boolean(),
+          createdAt: zod.string(),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const WriteBackParams = zod.object({
+  id: zod.coerce.string().min(1),
+});
+
+export const writeBackBodyBodyMax = 4000;
+
+export const WriteBackBody = zod.object({
+  body: zod.string().min(1).max(writeBackBodyBodyMax),
+});
+
+export const WriteBackResponse = zod.object({
+  id: zod.string(),
+});
+
+export const SeeSupportParams = zod.object({
+  id: zod.coerce.string().min(1),
+});
+
+export const SeeSupportResponse = zod.object({
+  id: zod.string(),
+});
+
+export const supportListQueryQMax = 200;
+
+export const SupportListQueryParams = zod.object({
+  countsOnly: zod.enum(["1"]).optional(),
+  status: zod.enum(["open", "solved"]).optional(),
+  communityId: zod.coerce.string().optional(),
+  q: zod.coerce.string().max(supportListQueryQMax).optional(),
+});
+
+export const SupportListResponse = zod.object({
+  counts: zod.object({
+    open: zod.number(),
+    solved: zod.number(),
+    waitingOnUs: zod.number(),
+  }),
+  requests: zod.array(
+    zod.object({
+      id: zod.string(),
+      number: zod.number(),
+      subject: zod.string(),
+      status: zod.enum(["new", "working", "waiting", "solved"]),
+      createdAt: zod.string(),
+      communityId: zod.string().nullable(),
+      page: zod.string().nullable(),
+      source: zod.string(),
+      person: zod.string().nullable(),
+      role: zod.string().nullable(),
+      community: zod.string().nullable(),
+      updatedAt: zod.string(),
+    }),
+  ),
+});
+
+export const ReadSupportParams = zod.object({
+  id: zod.coerce.string().min(1),
+});
+
+export const ReadSupportResponse = zod.object({
+  id: zod.string(),
+  number: zod.number(),
+  subject: zod.string(),
+  status: zod.enum(["new", "working", "waiting", "solved"]),
+  createdAt: zod.string(),
+  communityId: zod.string().nullable(),
+  page: zod.string().nullable(),
+  source: zod.string(),
+  person: zod.string().nullable(),
+  role: zod.string().nullable(),
+  community: zod.string().nullable(),
+  updatedAt: zod.string(),
+  userId: zod.string().nullable(),
+  contactName: zod.string().nullable(),
+  contactUsername: zod.string().nullable(),
+  contactCommunity: zod.string().nullable(),
+  contactReach: zod.string().nullable(),
+  matchId: zod.string().nullable(),
+  matchName: zod.string().nullable(),
+  messages: zod.array(
+    zod.object({
+      body: zod.string(),
+      fromStaff: zod.boolean(),
+      internal: zod.boolean(),
+      createdAt: zod.string(),
+      author: zod.string().nullable(),
+    }),
+  ),
+});
+
+export const AnswerSupportParams = zod.object({
+  id: zod.coerce.string().min(1),
+});
+
+export const answerSupportBodyBodyMax = 4000;
+
+export const AnswerSupportBody = zod.object({
+  body: zod.string().min(1).max(answerSupportBodyBodyMax),
+  internal: zod.boolean(),
+});
+
+export const AnswerSupportResponse = zod.object({
+  id: zod.string(),
+});
+
+export const SolveSupportParams = zod.object({
+  id: zod.coerce.string().min(1),
+});
+
+export const solveSupportBodyNoteMax = 4000;
+
+export const SolveSupportBody = zod.object({
+  note: zod.string().min(1).max(solveSupportBodyNoteMax).optional(),
+});
+
+export const SolveSupportResponse = zod.object({
+  id: zod.string(),
+});
+
 export const GetStaffCommunityPeopleParams = zod.object({
   id: zod.coerce.string().min(1),
 });

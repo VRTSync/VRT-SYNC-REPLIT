@@ -37,3 +37,4 @@ export * from "./schedules";
 export * from "./schedule";
 export * from "./dashboard";
 export * from "./synchub";
+export * from "./support";

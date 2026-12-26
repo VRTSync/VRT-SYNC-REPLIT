@@ -67,6 +67,7 @@ function Frame({ me, children }: { me: Me | null; children: ReactNode }) {
 
   return (
     <div id="app" className={"vrt-app" + (modal ? " vrt-drawer-open" : "")}>
+      {me && canAsk(me.user.role) && <Help key={me.user.id} me={me}/>}
       {me&&<ActionHost toast={toast}/>}
       {me&&me.user.role!=="contractor"&&<OverrideCheck key={me.user.id} user={me.user.id} toast={toast}/>}
       {message&&<div className="aw-toast" role="status" data-testid="action-toast">{message}</div>}
@@ -101,3 +102,6 @@ export default function Shell({ children }: { children: ReactNode }) {
     </CommunityProvider>
   );
 }
+
+import { Help } from "../support/Help";
+import { canAsk } from "../support/common";

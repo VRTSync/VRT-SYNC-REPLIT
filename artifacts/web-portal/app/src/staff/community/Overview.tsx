@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { roleLabel } from "@workspace/roles";
 import { api } from "../../api";
 import { useMe } from "../../session";
+import { SupportCard } from "../../support/Queue";
 import { Section } from "../../ui/Section";
 import { Icon } from "../../shell/icons";
 import { Issue } from "../../pages/StaffHome";
@@ -324,6 +325,7 @@ export function Overview({
               ))
             : "Nothing right now."}
         </Section>
+        <SupportCard communityId={row.id}/>
         <Section
           title="Main contacts"
           icon="users"

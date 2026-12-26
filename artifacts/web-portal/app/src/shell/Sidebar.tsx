@@ -1,3 +1,4 @@
+import { useBadge, canAsk, useParam } from "../support/common";
 import { HubMark } from "../ui/HubMark";
 import { forwardRef, type KeyboardEvent } from "react";
 import { Link, useLocation } from "wouter";
@@ -20,6 +21,7 @@ export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar({ 
   const groups = me ? navFor(me.user.role) : [];
   const counted = groups.some((g) => g.items.some((item) => item.badgeKey === "synchub"));
   const waiting = useNeedsYou(counted).data?.total ?? 0;
+  const {waiting: support} = useBadge(), help = useParam("help");
   const asDialog = narrow && drawerOpen;
   return (
     <nav
@@ -58,6 +60,7 @@ export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar({ 
                   <Link key={item.label} href={item.href} className={"nav-link" + (active ? " active" : "")} aria-current={active ? "page" : undefined} onClick={onClose} data-testid={testId}>
                     {item.href === "/synchub" ? <HubMark size={18} /> : <Icon name={item.icon} />}
                     <span>{item.label}</span>
+                    {item.href === "/support" && !!support && <span className="vrt-nav-badge" data-testid="badge-nav-support">{support}</span>}
                     {item.badgeKey === "synchub" && waiting > 0 && <span className="vrt-nav-badge" data-testid="badge-nav-synchub">{waiting}</span>}
                   </Link>
                 );
@@ -71,6 +74,7 @@ export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar({ 
             })}
           </div>
         ))}
+        {me && canAsk(me.user.role) && <button className="nav-link sp-help" data-testid="link-nav-get-help" onClick={()=>{onClose();help.set('ask')}}><Icon name="inbox"/>Get help{!!support && <span className="vrt-nav-badge" data-testid="badge-nav-help">{support}</span>}</button>}
       </div>
     </nav>
   );

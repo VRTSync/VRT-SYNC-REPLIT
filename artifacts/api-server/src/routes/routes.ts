@@ -1,3 +1,4 @@
+import { registerSupportRoutes } from "./support";
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "node:http";
 import { registerTaskRoutes } from "./tasks";
@@ -39,6 +40,8 @@ export { PUSH_TOKEN_RATE_LIMIT_MS, pushTokenLastReg } from "./push";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   registerAuthRoutes(app);
+  // Support has one public form; all other routes apply their own auth and policy.
+  registerSupportRoutes(app);
 
   app.use("/api", enforceHoaScoping);
   app.use("/api", enforceOrgScoping);

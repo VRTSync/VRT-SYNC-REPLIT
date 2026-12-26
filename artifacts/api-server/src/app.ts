@@ -97,6 +97,7 @@ app.use("/api", healthRouter);
 
 app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
   const error = err as { status?: number; statusCode?: number; message?: string };
+  if (/^\/api\/(staff\/)?support(?:\/|$)/i.test(req.path)) return res.status(error.status || 500).json({error:"Invalid support request"});
   const status = error.status || error.statusCode || 500;
   const message = error.message || "Internal Server Error";
   console.error("Internal Server Error:", err);

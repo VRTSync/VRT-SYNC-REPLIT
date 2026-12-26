@@ -169,3 +169,18 @@ describe('staff community guards', () => {
     });
   }
 });
+
+it('only the locked-out support form is public', () => {
+  // People unable to sign in can request contact, never read or change a ticket.
+  const publicSupport = ['post /api/support/locked-out'];
+  const source = readFileSync(new URL('./routes/support.ts', import.meta.url), 'utf8');
+  const endpoints = [...source.matchAll(/app\.(\w+)\(\s*["']([^"']+)["'],\s*([^,]+),\s*([^,]+)/g)];
+  assert.equal(endpoints.length, 9);
+  assert.deepEqual(endpoints.filter(m => m[3] !== 'requireAuth').map(m => `${m[1]} ${m[2]}`), publicSupport);
+  for (const [, verb, path, middleware, handler] of endpoints) {
+    if (publicSupport.includes(`${verb} ${path}`)) assert.equal(middleware, 'limit');
+    else assert.equal(handler.replace(/\s/g,''), `guard(${path.startsWith('/api/staff/')}`);
+  }
+  const registration = readFileSync(new URL('./routes/routes.ts', import.meta.url),'utf8');
+  assert.ok(registration.indexOf('registerSupportRoutes(app);') > 0 && registration.indexOf('registerSupportRoutes(app);') < registration.indexOf('app.use("/api", enforceHoaScoping)'));
+});

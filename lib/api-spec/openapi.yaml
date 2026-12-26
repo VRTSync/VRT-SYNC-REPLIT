@@ -11,6 +11,138 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /support:
+    post:
+      operationId: askSupport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupportInput" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupportResult" }
+        default: { description: Request unsuccessful }
+  /support/locked-out:
+    post:
+      operationId: requestContact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactInput" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContactResult" }
+        default: { description: Request unsuccessful }
+  /support/mine:
+    get:
+      operationId: myRequests
+      parameters:
+        - { name: countsOnly, in: query, schema: { type: string, enum: ["1"] } }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MySupport" }
+        default: { description: Request unsuccessful }
+  /support/{id}/messages:
+    post:
+      operationId: writeBack
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, minLength: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WriteInput" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupportResult" }
+        default: { description: Request unsuccessful }
+  /support/{id}/seen:
+    put:
+      operationId: seeSupport
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupportResult" }
+        default: { description: Request unsuccessful }
+  /staff/support:
+    get:
+      operationId: supportList
+      parameters:
+        - { name: countsOnly, in: query, schema: { type: string, enum: ["1"] } }
+        - { name: status, in: query, schema: { type: string, enum: [open, solved] } }
+        - { name: communityId, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupportQueue" }
+        default: { description: Request unsuccessful }
+  /staff/support/{id}:
+    get:
+      operationId: readSupport
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupportDetail" }
+        default: { description: Request unsuccessful }
+  /staff/support/{id}/messages:
+    post:
+      operationId: answerSupport
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, minLength: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StaffMessageInput" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupportResult" }
+        default: { description: Request unsuccessful }
+  /staff/support/{id}/solve:
+    post:
+      operationId: solveSupport
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, minLength: 1 } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SolveInput" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupportResult" }
+        default: { description: Request unsuccessful }
   /staff/communities/{id}/people:
     get:
       operationId: getStaffCommunityPeople
@@ -60,3 +192,135 @@ components:
       required:
         - status
 
+    SupportInput:
+      type: object
+      required: [subject, message]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 120 }
+        message: { type: string, minLength: 1, maxLength: 4000 }
+        communityId: { type: [string, "null"] }
+        page: { type: [string, "null"] }
+    ContactInput:
+      type: object
+      required: [name, username, community, reach, message]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        username: { type: string, minLength: 1, maxLength: 254 }
+        community: { type: string, minLength: 1, maxLength: 200 }
+        reach: { type: string, minLength: 1, maxLength: 254 }
+        message: { type: string, minLength: 1, maxLength: 4000 }
+        website: { type: string }
+    WriteInput:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 4000 }
+    StaffMessageInput:
+      type: object
+      required: [body, internal]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 4000 }
+        internal: { type: boolean }
+    SolveInput:
+      type: object
+      required: []
+      properties:
+        note: { type: string, minLength: 1, maxLength: 4000 }
+    SupportResult:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+    ContactResult:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    SupportPost:
+      type: object
+      required: [body, fromStaff, createdAt]
+      properties:
+        body: { type: string }
+        fromStaff: { type: boolean }
+        createdAt: { type: string }
+    StaffPost:
+      type: object
+      required: [body, fromStaff, internal, createdAt, author]
+      properties:
+        body: { type: string }
+        fromStaff: { type: boolean }
+        internal: { type: boolean }
+        createdAt: { type: string }
+        author: { type: [string, "null"] }
+    CustomerThread:
+      type: object
+      required: [id, number, subject, status, createdAt, communityId, page, unseen, messages]
+      properties:
+        id: { type: string }
+        number: { type: integer }
+        subject: { type: string }
+        status: { type: string, enum: [new, working, waiting, solved] }
+        createdAt: { type: string }
+        communityId: { type: [string, "null"] }
+        page: { type: [string, "null"] }
+        unseen: { type: boolean }
+        messages: { type: array, items: { $ref: "#/components/schemas/SupportPost" } }
+    MySupport:
+      type: object
+      required: [unseen, requests]
+      properties:
+        unseen: { type: integer }
+        requests: { type: array, items: { $ref: "#/components/schemas/CustomerThread" } }
+    SupportRow:
+      type: object
+      required: [id, number, subject, status, createdAt, communityId, page, source, person, role, community, updatedAt]
+      properties:
+        id: { type: string }
+        number: { type: integer }
+        subject: { type: string }
+        status: { type: string, enum: [new, working, waiting, solved] }
+        createdAt: { type: string }
+        communityId: { type: [string, "null"] }
+        page: { type: [string, "null"] }
+        source: { type: string }
+        person: { type: [string, "null"] }
+        role: { type: [string, "null"] }
+        community: { type: [string, "null"] }
+        updatedAt: { type: string }
+    SupportDetail:
+      type: object
+      required: [id, number, subject, status, createdAt, communityId, page, source, person, role, community, updatedAt, userId, contactName, contactUsername, contactCommunity, contactReach, matchId, matchName, messages]
+      properties:
+        id: { type: string }
+        number: { type: integer }
+        subject: { type: string }
+        status: { type: string, enum: [new, working, waiting, solved] }
+        createdAt: { type: string }
+        communityId: { type: [string, "null"] }
+        page: { type: [string, "null"] }
+        source: { type: string }
+        person: { type: [string, "null"] }
+        role: { type: [string, "null"] }
+        community: { type: [string, "null"] }
+        updatedAt: { type: string }
+        userId: { type: [string, "null"] }
+        contactName: { type: [string, "null"] }
+        contactUsername: { type: [string, "null"] }
+        contactCommunity: { type: [string, "null"] }
+        contactReach: { type: [string, "null"] }
+        matchId: { type: [string, "null"] }
+        matchName: { type: [string, "null"] }
+        messages: { type: array, items: { $ref: "#/components/schemas/StaffPost" } }
+    SupportCounts:
+      type: object
+      required: [open, solved, waitingOnUs]
+      properties:
+        open: { type: integer }
+        solved: { type: integer }
+        waitingOnUs: { type: integer }
+    SupportQueue:
+      type: object
+      required: [counts, requests]
+      properties:
+        counts: { $ref: "#/components/schemas/SupportCounts" }
+        requests: { type: array, items: { $ref: "#/components/schemas/SupportRow" } }

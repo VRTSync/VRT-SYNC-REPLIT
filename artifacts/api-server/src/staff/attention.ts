@@ -6,11 +6,11 @@ export type Work = ItemState & {
   id: string; number: number; safety: boolean; disputed: boolean;
   routedAt: Date | null; createdAt: Date; acknowledgedAt: Date | null;
 };
-type Problem = { color: 'red' | 'amber'; text: string; target: 'work_order' | 'schedule' | 'contract' | 'people'; id: string };
+type Problem = { color: 'red' | 'amber' | 'blue'; text: string; target: 'support' | 'work_order' | 'schedule' | 'contract' | 'people'; id: string };
 const daysText = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
 export function attention(f: {
   id: string; stage: string; organizationId: string | null; liveAt: Date | null;
-  lastActiveAt: Date | null; work: Work[]; overdue: number; contracts: Agreement[];
+  support?: number; lastActiveAt: Date | null; work: Work[]; overdue: number; contracts: Agreement[];
 }, now: Date) {
   const problems: Problem[] = [];
   if (f.stage !== 'live' || f.organizationId != null) return problems;
@@ -37,6 +37,6 @@ export function attention(f: {
   const days = Math.floor((+now - since) / 86400000);
   if (since && days >= 30) problems.push({ color: 'amber', target: 'people', id: f.id,
     text: `Nobody has been active for ${days} days` });
-  // H1d: append blue open support problems after red and amber.
+  if (f.support) problems.push({color:'blue',target:'support',id:f.id,text:f.support+' support request'+(f.support===1?'':'s')});
   return problems;
 }

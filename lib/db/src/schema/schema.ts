@@ -1032,7 +1032,77 @@ export type ServiceSchedule = typeof serviceSchedules.$inferSelect;
 export type ServiceVisit = typeof serviceVisits.$inferSelect;
 export type AssetNote = typeof assetNotes.$inferSelect;
 
+export const supportNumber = pgSequence("support_number", { startWith: 1 });
+export const supportRequests = pgTable(
+  "support_requests",
+  {
+    id: varchar("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    number: integer("number")
+      .notNull()
+      .unique()
+      .default(sql`nextval('support_number')`),
+    source: text("source").notNull(),
+    userId: varchar("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    communityId: varchar("community_id").references(() => communities.id, {
+      onDelete: "set null",
+    }),
+    contactName: text("contact_name"),
+    contactUsername: text("contact_username"),
+    contactReach: text("contact_reach"),
+    contactCommunity: text("contact_community"),
+    subject: text("subject").notNull(),
+    page: text("page"),
+    status: text("status").notNull().default("new"),
+    customerSeenAt: timestamp("customer_seen_at"),
+    solvedAt: timestamp("solved_at"),
+    solvedBy: varchar("solved_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("support_source", sql`${t.source} in ('app','sign_in')`),
+    check(
+      "support_status",
+      sql`${t.status} in ('new','working','waiting','solved')`,
+    ),
+    check("support_subject", sql`length(${t.subject}) between 1 and 120`),
+    check("support_page", sql`length(${t.page}) <= 200`),
+    index("support_queue_idx").on(t.status, t.updatedAt),
+    index("support_owner_idx").on(t.userId),
+  ],
+);
+export const supportMessages = pgTable(
+  "support_messages",
+  {
+    id: varchar("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    requestId: varchar("request_id")
+      .notNull()
+      .references(() => supportRequests.id, { onDelete: "cascade" }),
+    authorUserId: varchar("author_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    fromStaff: boolean("from_staff").notNull(),
+    internal: boolean("internal").notNull().default(false),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("support_private", sql`not ${t.internal} or ${t.fromStaff}`),
+    check("support_body", sql`length(${t.body}) between 1 and 4000`),
+    index("support_thread_idx").on(t.requestId, t.createdAt),
+  ],
+);
+
 export const notifications = pgTable("notifications", {
+  supportRequestId: varchar("support_request_id").references(() => supportRequests.id, { onDelete: "set null" }),
   id: varchar("id")
     .primaryKey()
     .default(sql`gen_random_uuid()`),

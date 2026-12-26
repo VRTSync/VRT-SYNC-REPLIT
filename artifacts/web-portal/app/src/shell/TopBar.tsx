@@ -1,3 +1,4 @@
+import { useBadge, canAsk, useParam } from "../support/common";
 import { storageGet, storageSet } from "../storage";
 import { forwardRef, useEffect, useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ function HoaLabel() {
 function ProfileMenu({ me }: { me: Me }) {
   const qc = useQueryClient();
   const name = me.user.displayName || me.user.username || "User";
+  const {waiting} = useBadge(), help = useParam("help");
   const label = roleLabel(me.user.role);
   const logout = useMutation({
     mutationFn: () => api<unknown>("/api/auth/logout", { method: "POST" }),
@@ -60,7 +62,7 @@ function ProfileMenu({ me }: { me: Me }) {
         </>
       }
     >
-      {() => (
+      {({close}) => (
         <>
           <div className="vrt-profile-head">
             <div className="vrt-profile-name">{name}</div>
@@ -72,6 +74,7 @@ function ProfileMenu({ me }: { me: Me }) {
             )}
           </div>
           <div className="tb-menu-divider" />
+          {canAsk(me.user.role) && <button className="tb-menu-item vrt-menu-btn" role="menuitem" data-testid="account-help" onClick={()=>{close(false);help.set('ask')}}><Icon name="inbox" size={16}/><span className="tb-menu-item-label">Get help</span>{!!waiting && <b data-testid="badge-account-help">{waiting}</b>}</button>}
           <a
             role="menuitem"
             className="tb-menu-item"

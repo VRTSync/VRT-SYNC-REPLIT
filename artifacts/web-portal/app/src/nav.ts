@@ -12,7 +12,7 @@ const hubCounted: NavItem = { ...hub, badgeKey: "synchub" };
 function admin(): NavGroup[] {
   const b = "/web/admin";
   return [
-    { heading: "Overview", items: [{ ...dash, label: "Home" }, schedule, hub] },
+    { heading: "Overview", items: [{ ...dash, label: "Home" }, {label:"Support",icon:"inbox",href:"/support",app:true}, schedule, hub] },
     { heading: "Communities", items: [
       { label: "Communities", icon: "building", href: "/communities", app: true },
       { label: "Commercial Clients", icon: "briefcase", href: b + "/organizations" },

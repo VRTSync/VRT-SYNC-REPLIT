@@ -140,7 +140,7 @@ describe("admin-only route extraction", () => {
   it("retains the complete middleware and registration order", () => {
     assert.deepEqual([...main.matchAll(/^  (register\w+Routes)\(app\);|^  app\.(use|get)\("([^"]+)"/gm)]
       .map(([, register, method, path]) => register ?? `${method} ${path}`), [
-      "registerAuthRoutes", "use /api", "use /api", "registerObjectRoutes",
+      "registerAuthRoutes", "registerSupportRoutes", "use /api", "use /api", "registerObjectRoutes",
       "registerCommunityRoutes", "registerDashboardRoutes", "registerTaskRoutes",
       "registerAdminOverviewRoutes", "registerXeriscapeRoutes", "registerCompanyRoutes",
       "registerUserRoutes", "get /api/ping", "registerPushRoutes", "registerAssetRoutes",

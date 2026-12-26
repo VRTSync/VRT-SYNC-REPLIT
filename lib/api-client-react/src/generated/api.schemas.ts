@@ -21,3 +21,248 @@ export interface StaffCommunityPerson {
 export interface HealthStatus {
   status: string;
 }
+
+export interface SupportInput {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  subject: string;
+  /**
+   * @minLength 1
+   * @maxLength 4000
+   */
+  message: string;
+  /** @nullable */
+  communityId?: string | null;
+  /** @nullable */
+  page?: string | null;
+}
+
+export interface ContactInput {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /**
+   * @minLength 1
+   * @maxLength 254
+   */
+  username: string;
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  community: string;
+  /**
+   * @minLength 1
+   * @maxLength 254
+   */
+  reach: string;
+  /**
+   * @minLength 1
+   * @maxLength 4000
+   */
+  message: string;
+  website?: string;
+}
+
+export interface WriteInput {
+  /**
+   * @minLength 1
+   * @maxLength 4000
+   */
+  body: string;
+}
+
+export interface StaffMessageInput {
+  /**
+   * @minLength 1
+   * @maxLength 4000
+   */
+  body: string;
+  internal: boolean;
+}
+
+export interface SolveInput {
+  /**
+   * @minLength 1
+   * @maxLength 4000
+   */
+  note?: string;
+}
+
+export interface SupportResult {
+  id: string;
+}
+
+export interface ContactResult {
+  message: string;
+}
+
+export interface SupportPost {
+  body: string;
+  fromStaff: boolean;
+  createdAt: string;
+}
+
+export interface StaffPost {
+  body: string;
+  fromStaff: boolean;
+  internal: boolean;
+  createdAt: string;
+  /** @nullable */
+  author: string | null;
+}
+
+export type CustomerThreadStatus =
+  (typeof CustomerThreadStatus)[keyof typeof CustomerThreadStatus];
+
+export const CustomerThreadStatus = {
+  new: "new",
+  working: "working",
+  waiting: "waiting",
+  solved: "solved",
+} as const;
+
+export interface CustomerThread {
+  id: string;
+  number: number;
+  subject: string;
+  status: CustomerThreadStatus;
+  createdAt: string;
+  /** @nullable */
+  communityId: string | null;
+  /** @nullable */
+  page: string | null;
+  unseen: boolean;
+  messages: SupportPost[];
+}
+
+export interface MySupport {
+  unseen: number;
+  requests: CustomerThread[];
+}
+
+export type SupportRowStatus =
+  (typeof SupportRowStatus)[keyof typeof SupportRowStatus];
+
+export const SupportRowStatus = {
+  new: "new",
+  working: "working",
+  waiting: "waiting",
+  solved: "solved",
+} as const;
+
+export interface SupportRow {
+  id: string;
+  number: number;
+  subject: string;
+  status: SupportRowStatus;
+  createdAt: string;
+  /** @nullable */
+  communityId: string | null;
+  /** @nullable */
+  page: string | null;
+  source: string;
+  /** @nullable */
+  person: string | null;
+  /** @nullable */
+  role: string | null;
+  /** @nullable */
+  community: string | null;
+  updatedAt: string;
+}
+
+export type SupportDetailStatus =
+  (typeof SupportDetailStatus)[keyof typeof SupportDetailStatus];
+
+export const SupportDetailStatus = {
+  new: "new",
+  working: "working",
+  waiting: "waiting",
+  solved: "solved",
+} as const;
+
+export interface SupportDetail {
+  id: string;
+  number: number;
+  subject: string;
+  status: SupportDetailStatus;
+  createdAt: string;
+  /** @nullable */
+  communityId: string | null;
+  /** @nullable */
+  page: string | null;
+  source: string;
+  /** @nullable */
+  person: string | null;
+  /** @nullable */
+  role: string | null;
+  /** @nullable */
+  community: string | null;
+  updatedAt: string;
+  /** @nullable */
+  userId: string | null;
+  /** @nullable */
+  contactName: string | null;
+  /** @nullable */
+  contactUsername: string | null;
+  /** @nullable */
+  contactCommunity: string | null;
+  /** @nullable */
+  contactReach: string | null;
+  /** @nullable */
+  matchId: string | null;
+  /** @nullable */
+  matchName: string | null;
+  messages: StaffPost[];
+}
+
+export interface SupportCounts {
+  open: number;
+  solved: number;
+  waitingOnUs: number;
+}
+
+export interface SupportQueue {
+  counts: SupportCounts;
+  requests: SupportRow[];
+}
+
+export type MyRequestsParams = {
+  countsOnly?: MyRequestsCountsOnly;
+};
+
+export type MyRequestsCountsOnly =
+  (typeof MyRequestsCountsOnly)[keyof typeof MyRequestsCountsOnly];
+
+export const MyRequestsCountsOnly = {
+  NUMBER_1: "1",
+} as const;
+
+export type SupportListParams = {
+  countsOnly?: SupportListCountsOnly;
+  status?: SupportListStatus;
+  communityId?: string;
+  /**
+   * @maxLength 200
+   */
+  q?: string;
+};
+
+export type SupportListCountsOnly =
+  (typeof SupportListCountsOnly)[keyof typeof SupportListCountsOnly];
+
+export const SupportListCountsOnly = {
+  NUMBER_1: "1",
+} as const;
+
+export type SupportListStatus =
+  (typeof SupportListStatus)[keyof typeof SupportListStatus];
+
+export const SupportListStatus = {
+  open: "open",
+  solved: "solved",
+} as const;

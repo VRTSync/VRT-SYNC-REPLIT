@@ -212,6 +212,13 @@ footer{position:relative;z-index:10;padding:20px;text-align:center;font-size:12p
 #fpModal a{color:#25C1AC;text-decoration:none;font-weight:500}
 #fpModal a:hover{text-decoration:underline}
 #fpClose{position:absolute;top:14px;right:16px;background:none;border:none;cursor:pointer;color:#64748b;font-size:22px;line-height:1;padding:0}
+#locked{--gray-200:#e5e7eb;margin:auto;width:min(94vw,420px);max-height:94dvh;overflow:auto;background:#101d32;color:#e2e8f0;padding:26px;border:1px solid #22504f;border-radius:16px}
+#locked::backdrop{background:rgba(0,0,0,.65)}
+#locked label{display:block;font-size:13px;margin:14px 0;color:#cbd5e1}
+#locked input,#locked textarea{display:block;width:100%;margin-top:5px;background:white;color:#142338;border:1px solid var(--gray-200);font:inherit;padding:10px;border-radius:9px}
+#lockedClose{float:right;color:white;border:none;background:none;font-size:23px;cursor:pointer}
+#locked p{margin-top:15px;line-height:1.5}
+#locked input[hidden]{display:none}
 #fpClose:hover{color:#e2e8f0}
 </style></head><body>
 <div class="bg-base"></div>
@@ -242,9 +249,24 @@ footer{position:relative;z-index:10;padding:20px;text-align:center;font-size:12p
       </div>
     </div>
     <button class="btn" id="btn">Log in</button>
+    <p class="forgot"><a href="#" data-testid="locked-open" id="lockedOpen">Can't sign in?</a></p>
     <p class="forgot"><a href="#" id="fpOpen">Forgot your password?</a></p>
   </div>
 </div>
+<dialog id="locked" aria-labelledby="lockedTitle">
+  <button id="lockedClose" aria-label="Close" data-testid="locked-close">×</button>
+  <h3 id="lockedTitle">Can't sign in?</h3>
+  <form id="contactForm" method="post" autocomplete="off">
+    <label>Name<input name="name" data-testid="locked-name" required maxlength="120"></label>
+    <label>Email or username<input name="username" data-testid="locked-username" required maxlength="254"></label>
+    <label>Community<input name="community" data-testid="locked-community" required maxlength="200"></label>
+    <label>Best phone number or email<input name="reach" data-testid="locked-reach" required maxlength="254"></label>
+    <input hidden name="website" tabindex="-1" data-testid="locked-website">
+    <label>What's happening?<textarea rows="3" name="message" data-testid="locked-message" required maxlength="4000" placeholder="Don't include your password."></textarea></label>
+    <button class="btn" data-testid="locked-send" id="contactSend">Send</button>
+  </form>
+  <p role="status" id="contactResult"></p>
+</dialog>
 <div id="fpBackdrop">
   <div id="fpModal">
     <button id="fpClose" aria-label="Close">&times;</button>
@@ -256,6 +278,20 @@ footer{position:relative;z-index:10;padding:20px;text-align:center;font-size:12p
 <footer>&copy; 2026 VRTSync</footer>
 <script>
 const roleMap={admin:'/app',property_manager:'/app',contractor:'/app',contractor_manager:'/app',hoa_admin:'/app',hoa_member:'/app',client_admin:'/web/portfolio/dashboard',commercial_viewer:'/web/portfolio/dashboard'};
+const locked=document.getElementById('locked'), contact=document.getElementById('contactForm'), result=document.getElementById('contactResult'), contactSend=document.getElementById('contactSend');
+document.getElementById('lockedOpen').onclick=e=>{e.preventDefault();if(contact.hidden){contact.hidden=false;result.textContent=''}locked.showModal()};
+document.getElementById('lockedClose').onclick=()=>locked.close();
+contact.onsubmit=async e=>{
+ e.preventDefault();if(contactSend.disabled)return;
+ const body=Object.fromEntries(new FormData(contact));
+ if(['name','community','username','reach','message'].some(k=>!body[k].trim())){result.textContent='Please fill in each field.';return}
+ contactSend.disabled=true;result.textContent='';
+ try{
+  const r=await fetch('/api/support/locked-out',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error();
+  contact.hidden=true;contact.reset();result.textContent="Thanks. We'll call or email you using the details we already have on file.";
+ }catch{result.textContent="Couldn't send. Check your connection and try again."}finally{contactSend.disabled=false}
+};
 const fpBackdrop=document.getElementById('fpBackdrop');
 document.getElementById('fpOpen').addEventListener('click',function(e){e.preventDefault();fpBackdrop.classList.add('open');});
 document.getElementById('fpClose').addEventListener('click',function(){fpBackdrop.classList.remove('open');});

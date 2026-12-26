@@ -9,6 +9,7 @@ import { Menu } from "./Menu";
 import { Icon } from "./icons";
 
 interface Notification {
+  supportRequestId?:string|null;
   hubItemId?:string|null;
   id: string;
   communityId: string | null;
@@ -55,6 +56,7 @@ export function Notifications({ role }: { role: string }) {
     queryKey: ["notifications", "list"],
     queryFn: ({ signal }) => api<Notification[]>("/api/notifications?limit=20", { signal }),
     enabled: open,
+    refetchInterval: 60_000,
     staleTime: 0,
   });
   const markAll = useMutation({
@@ -76,6 +78,11 @@ export function Notifications({ role }: { role: string }) {
       }
       const type = (n.type || "").toLowerCase();
       let href: string | null = null;
+      if (n.supportRequestId) {
+        close(false);
+        setLocation((isStaff(role) ? "/support?id=" : "/?help=") + encodeURIComponent(n.supportRequestId));
+        return;
+      }
       if (n.hubItemId) {close(false);setLocation("/synchub/items/"+encodeURIComponent(n.hubItemId));return;}
       if (n.relatedTaskId) {
         if (!isStaff(role)) {

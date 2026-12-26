@@ -100,7 +100,7 @@ export type Detail = Row &
   };
 export type Problem = {
   id: string;
-  target: "schedule" | "people" | "contract" | "work_order";
+  target: "support" | "schedule" | "people" | "contract" | "work_order";
   color: string;
   text: string;
 };
@@ -138,6 +138,7 @@ export function useStaff<T>(path: string) {
     queryKey: ["staff", me.data?.user.id, path],
     queryFn: ({ signal }) => api<T>("/api/staff/" + path, { signal }),
     staleTime: 0,
+    refetchInterval: path === "home" ? 60_000 : false,
     retry: false,
     refetchOnWindowFocus: true,
   });

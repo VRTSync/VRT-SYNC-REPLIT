@@ -1,3 +1,5 @@
+import Queue from "./support/Queue";
+import "./support/styles.css";
 import SyncHubReports from "./pages/SyncHubReports";
 import { FullItem } from "./synchub/item/ItemView";
 import { Route, Switch } from "wouter";
@@ -55,6 +57,7 @@ function App() {
           {({ id }) => <FullItem key={id} id={id} />}
         </Route>
         <Route path="/synchub" component={SyncHubPage} />
+        <Route path="/support" component={staff ? Queue : NotFound} />
         <Route path="/users" component={UsersPage} />
         <Route component={NotFound} />
       </Switch>

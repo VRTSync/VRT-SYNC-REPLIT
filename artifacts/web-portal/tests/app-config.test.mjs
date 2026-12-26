@@ -23,12 +23,13 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     hoa_member: ["Dashboard", "Schedule", "SyncHub", "Map", "Invoices", "Documents", "Reports", "Contacts"],
     contractor_manager: ["Dashboard", "Schedule", "SyncHub", "Map"],
     contractor: ["Dashboard", "My work", "Map"],
-    admin: ["Home", "Schedule", "SyncHub", "Communities", "Commercial Clients", "Users", "Contacts", "Contracts", "Invoices", "Reports", "SyncHub reports",
+    admin: ["Home", "Support", "Schedule", "SyncHub", "Communities", "Commercial Clients", "Users", "Contacts", "Contracts", "Invoices", "Reports", "SyncHub reports",
       "Templates", "Asset Types", "Xeriscape Planner", "Data Import", "Exports"],
   };
   for (const [role, labels] of Object.entries(expected)) {
     const items = navFor(role).flatMap(g => g.items);
     assert.deepEqual(items.map(i => i.label), labels);
+    if (role === "admin") { const [support] = items.splice(1,1); assert.deepEqual([support.href,support.app],["/support",true]); }
     assert.equal(items[0].app, true);
     assert.equal(items[0].href, "/");
     if (role !== "contractor") {

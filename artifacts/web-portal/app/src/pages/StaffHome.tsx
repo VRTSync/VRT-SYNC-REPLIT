@@ -1,3 +1,5 @@
+import { SupportCard } from "../support/Queue";
+import { useBadge } from "../support/common";
 import { useState } from "react";
 import { Link } from "wouter";
 import { PageBand } from "../ui/PageBand";
@@ -35,6 +37,7 @@ export function Issue({ p, index, id }: { p: Problem; index: number; id: string 
       </>
     ),
   };
+  if (p.target === "support") return <Link {...props} href={"/support?communityId=" + key} />;
   if (p.target === "people")
     return <a {...props} href={detailUrl(id) + "?tab=people"} />;
   const href =
@@ -46,6 +49,7 @@ export function Issue({ p, index, id }: { p: Problem; index: number; id: string 
   return <Link {...props} href={href} onClick={() => c.setActive(id)} />;
 }
 export default function StaffHome() {
+  const {open} = useBadge();
   const start = useStartOnboarding();
   const q = useStaff<Home>("home"),
     [all, show] = useState(false);
@@ -85,6 +89,7 @@ export default function StaffHome() {
             {k === "setup" ? "Onboarding" : "Need attention"}
           </button>
         ))}
+        <Link data-testid="count-support" href="/support"><Icon name="inbox"/><b>{open ?? "—"}</b>Open support requests</Link>
         <Link data-testid="count-live" href="/communities?stage=live">
           <Icon name="check" />
           <b>{n.live}</b>Live
@@ -149,7 +154,7 @@ export default function StaffHome() {
           )}
         </Section>
       </div>
-      <div id="attention" tabIndex={-1}>
+      <div className="sp-home"><div id="attention" tabIndex={-1}>
         <Section
           title="Need attention"
           icon="alert"
@@ -196,7 +201,7 @@ export default function StaffHome() {
             </button>
           )}
         </Section>
-      </div>
+      </div><SupportCard/></div>
     </div>
   );
 }

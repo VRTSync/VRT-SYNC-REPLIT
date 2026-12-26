@@ -90,6 +90,11 @@ export async function readStaff(actor: Actor, id?: string, database: Reader = db
     .where(and(isNull(communities.organizationId), id === undefined ? undefined : eq(communities.id, id)))
     .orderBy(communities.name);
   const ids = communitiesRows.map(r => r.community.id);
+  const openCounts = await database.execute<{ id: string; n: number }>(sql`
+    select community_id id, count(*)::int n from support_requests
+    where status <> 'solved' and community_id = any(${sql.param(ids)}::varchar[])
+    group by community_id`);
+  const support = new Map(openCounts.rows.map(row => [row.id, row.n]));
   const now = new Date(), today = todayInDenver(now);
   const people = await peopleFor(database, ids);
   const assets = await assetsFor(database, ids);
@@ -145,7 +150,7 @@ export async function readStaff(actor: Actor, id?: string, database: Reader = db
         newest(members.map(p => p.joinedAt)), ...assets(id).map(a => a.created), ...deals.map(d => d.updated)] }, now);
     const open = work(id).filter(w => !isFinished(w));
     const services = schedule[id];
-    const problems = attention({ ...c, ...profile, lastActiveAt, work: open, overdue: services.overdue, contracts: deals }, now);
+    const problems = attention({ ...c, support: support.get(c.id), ...profile, lastActiveAt, work: open, overdue: services.overdue, contracts: deals }, now);
     const row = { id, name: c.name, city: c.city, stage: profile.stage, managementCompany, managementCompanyId: profile.managementCompanyId,
       selfManaged: profile.selfManaged, bounds, problemCount: problems.length, worstColor: problems[0]?.color ?? null,
       stepsDone: progress.stepsDone, openWorkOrders: open.length, servicesDone: services.doneThisYear,
