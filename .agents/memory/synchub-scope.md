@@ -8,6 +8,12 @@ SyncHub starts fresh. Do not migrate legacy tasks or HOA requests; Tasks, Reques
 
 **How to apply:** Merge and test each data/API slice independently before the web and phone phases. Do not enable crew features for any contractor by default, including High Plains; staff opt companies in.
 
+Keep default search on assets and legacy tasks until the phone overhaul. Do not publish dashboard data ahead of its matching dashboard screens.
+
+**Why:** Installed phones rely on the default search response, and the previous web dashboard cannot open SyncHub item links.
+
+**How to apply:** Web search opts into work orders by name. Retiring the old web pages does not authorize changing the phone API.
+
 Unrouted work can be cancelled or handled outside without picking a contractor. “Not ours” returns a minimal receipt, not the standard detail response.
 
 **Why:** The user chose to permit closure without a placeholder assignment and preserve immediate loss of contractor access.

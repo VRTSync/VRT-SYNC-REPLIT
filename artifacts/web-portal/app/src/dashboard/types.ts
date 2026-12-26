@@ -1,4 +1,4 @@
-export type DashboardTone = "overdue" | "open" | "wait" | "done" | "count" | "count2" | "neutral";
+export type DashboardTone = "safety" | "overdue" | "open" | "wait" | "done" | "count" | "count2" | "neutral";
 export type LayerGroup = "community" | "irrigation" | "trees" | "snow";
 
 export interface DashboardStripItem {
@@ -27,7 +27,7 @@ export interface DashboardComingItem {
   whenSub: string | null;
   tone: DashboardTone;
   text: string;
-  source: "Schedule" | "Task" | "System";
+  source: "Schedule" | "Work order" | "System";
   href: string | null;
 }
 

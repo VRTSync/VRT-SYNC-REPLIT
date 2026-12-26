@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 import { requireAuth, requireAdmin } from "../auth";
 import * as storage from "../storage";
 import * as policy from "../policy";
+import { searchWorkOrders } from "../synchub/storage";
 import { route } from "./handler";
 
 export function registerSearchRoutes(app: Express): void {
@@ -83,7 +84,16 @@ export function registerSearchRoutes(app: Express): void {
       const typesStr = (req.query.types as string) || '';
       const types = typesStr ? typesStr.split(',').map(t => t.trim()).filter(Boolean) : [];
 
-      const results = await storage.searchAll(q, communityIds, types, user.id, isAdmin);
+      const legacy = types.filter(t => t === "asset" || t === "task");
+      const results = !types.length || legacy.length
+        ? await storage.searchAll(q, communityIds, legacy, user.id, isAdmin) : [];
+      if (types.includes("work_order")) {
+        const plan = policy.communityListPlan(actor);
+        const ids = plan.kind === "hoa" ? [plan.communityId] : communityIds;
+        const orders = await searchWorkOrders(actor, ids, q);
+        return void res.json([...storage.toTaskResponse(results, user), ...orders]
+          .sort((a, b) => b.relevance - a.relevance));
+      }
       res.json(storage.toTaskResponse(results, user));
     } catch (error) {
       console.error("Search error:", error);

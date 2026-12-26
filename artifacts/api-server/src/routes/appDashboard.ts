@@ -1,11 +1,12 @@
 import type { Express, Request, Response } from "express";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { assets, assetTypes, mapLayers, taskCompletions, type Community, type Task } from "@workspace/db";
+import { and, eq, inArray, sql, desc, isNull } from "drizzle-orm";
+import { assets, assetTypes, mapLayers, notifications, type Community, type HubItem } from "@workspace/db";
 import { db } from "../db";
 import { requireAuth } from "../auth";
 import * as storage from "../storage";
 import * as policy from "../policy";
-import { getCachedCommunityBoundsBatch } from "../boundsCache";
+import * as hub from "../synchub/storage";
+import { containsPrice } from "../synchub/priceGuard";
 import {
   emptyScheduleCounts,
   loadDashboardScheduleData,
@@ -17,7 +18,7 @@ import { dayNumber, todayInDenver } from "../scheduleDates";
 import { getCachedAdminDashboard } from "./adminOverview";
 import { route } from "./handler";
 
-type Tone = "overdue" | "open" | "wait" | "done" | "count" | "count2" | "neutral";
+type Tone = "safety" | "overdue" | "open" | "wait" | "done" | "count" | "count2" | "neutral";
 type LayerGroup = "community" | "irrigation" | "trees" | "snow";
 
 type StripItem = {
@@ -29,6 +30,12 @@ type StripItem = {
 };
 
 type NeedItem = {
+  kind: "work_order" | "schedule" | "invoice" | "system";
+  itemId: string | null;
+  number: number | null;
+  category: HubItem["category"] | null;
+  safety: boolean;
+  propertyName: string | null;
   key: string;
   communityId: string | null;
   tone: Tone;
@@ -39,12 +46,13 @@ type NeedItem = {
 };
 
 type ComingItem = {
+  propertyName: string | null;
   communityId: string | null;
   when: string;
   whenSub: string | null;
   tone: Tone;
   text: string;
-  source: "Schedule" | "Task" | "System";
+  source: "Schedule" | "Work order" | "System";
   href: string | null;
 };
 
@@ -87,13 +95,6 @@ function isSnowSeason(today: string): boolean {
   const month = Number(parts[1]);
   const day = Number(parts[2]);
   return (month === 10 && day >= 15) || month === 11 || month === 12 || month <= 4 || (month === 5 && day <= 1);
-}
-
-function weekBoundsDays(today: string): { weekStart: number; weekEnd: number } {
-  const todayDay = dayNumber(today);
-  const dow = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
-  const weekStart = todayDay - dow;
-  return { weekStart, weekEnd: weekStart + 6 };
 }
 
 function pluralize(count: number, singular: string, plural: string): string {
@@ -147,24 +148,64 @@ async function getAssetSummariesByCommunity(communityIds: string[]): Promise<Map
   return map;
 }
 
-async function getLayerCountsByCommunity(communityIds: string[]): Promise<Map<string, number>> {
-  const map = new Map<string, number>();
-  for (const id of communityIds) map.set(id, 0);
-  if (communityIds.length === 0) return map;
+type Bounds = [[number, number], [number, number]];
+const layerCache = new Map<string, { communityId: string; bounds: Bounds | null; expires: number }>();
 
-  const rows = await db
-    .select({
-      communityId: mapLayers.communityId,
-      count: sql<number>`count(*)::int`,
-    })
-    .from(mapLayers)
-    .where(inArray(mapLayers.communityId, communityIds))
-    .groupBy(mapLayers.communityId);
+// GeoJSON positions are longitude first, dashboard bounds are latitude first.
+function extendBounds(bounds: Bounds | null, lat: number, lng: number): Bounds {
+  if (!bounds) return [[lat, lng], [lat, lng]];
+  const [min, max] = bounds;
+  min[0] = Math.min(min[0], lat);
+  min[1] = Math.min(min[1], lng);
+  max[0] = Math.max(max[0], lat);
+  max[1] = Math.max(max[1], lng);
+  return bounds;
+}
 
-  for (const row of rows) {
-    map.set(row.communityId, row.count);
+function layerBounds(data: string | null): Bounds | null {
+  if (!data) return null;
+  let bounds: Bounds | null = null;
+  const visit = (position: unknown): void => {
+    if (!Array.isArray(position)) return;
+    const [lng, lat] = position;
+    if (typeof lng !== "number" || typeof lat !== "number") return position.forEach(visit);
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) bounds = extendBounds(bounds, lat, lng);
+  };
+  try {
+    const geo = JSON.parse(data);
+    for (const feature of geo.features ?? (geo.type === "Feature" ? [geo] : [])) visit(feature.geometry?.coordinates);
+  } catch { /* Ignore malformed layers as in getCommunityBounds. */ }
+  return bounds;
+}
+
+// The shared bounds cache issues one read per miss. Batch counts and bounds in
+// one snapshot instead, transferring GeoJSON only for new or changed layers.
+async function propertyLayers(ids: string[]) {
+  const result = new Map<string, { count: number; bounds: Bounds | null }>();
+  if (!ids.length) return result;
+  const now = Date.now();
+  const scope = new Set(ids);
+  const cached = new Map<string, Bounds | null>();
+  for (const [key, value] of layerCache) {
+    if (value.expires <= now) layerCache.delete(key);
+    else if (scope.has(value.communityId)) cached.set(key, value.bounds);
   }
-  return map;
+  const key = sql<string>`(${mapLayers.id} || ':' || ${mapLayers.version})`;
+  const rows = await db.select({ id: mapLayers.communityId, key,
+    data: sql<string | null>`case when ${key} = any(${sql.param([...cached.keys()])}::text[]) then null else ${mapLayers.geojsonData} end`,
+  }).from(mapLayers).where(inArray(mapLayers.communityId, ids));
+  for (const { id, key, data } of rows) {
+    if (!result.has(id)) result.set(id, { count: 0, bounds: null });
+    const entry = result.get(id)!;
+    entry.count++;
+    let bounds = cached.get(key);
+    if (bounds === undefined) {
+      bounds = layerBounds(data);
+      layerCache.set(key, { bounds, communityId: id, expires: now + 600_000 });
+    }
+    if (bounds) for (const [lat, lng] of bounds) entry.bounds = extendBounds(entry.bounds, lat, lng);
+  }
+  return result;
 }
 
 function buildPropertyLayerStrip(
@@ -236,43 +277,123 @@ function summarizeWindowsDetail(items: DashboardScheduleWindow[]): string {
   return extra > 0 ? `${shown.join(", ")} +${extra} more` : shown.join(", ");
 }
 
-function notificationHrefForPersona(persona: policy.AppDashboardPersona, relatedTaskId: string | null): string | null {
-  if (!relatedTaskId) return null;
-  switch (persona) {
-    case "staff":
-      return "/web/admin/tasks";
-    case "property_manager":
-      return "/web/pm/tasks";
-    case "hoa_admin":
-    case "board_member":
-      return "/web/hoa/tasks";
-    case "account_manager":
-    case "crew":
-      return "/web/contractor/tasks";
+const nonWork = { itemId: null, number: null, category: null, safety: false, propertyName: null };
+const systemNeed = { ...nonWork, kind: "system" as const };
+type Work = Awaited<ReturnType<typeof hub.dashboardWork>>;
+async function loadWork(actor: policy.Actor, ids: string[]) {
+  try {
+    return await hub.dashboardWork(actor, ids);
+  } catch (error) {
+    console.error("Dashboard work unavailable", error);
+    return null;
   }
 }
 
-async function buildDraftInvoiceNeed(actor: policy.Actor, communityId?: string): Promise<NeedItem | null> {
-  if (!policy.seesDraftInvoiceNeed(actor)) return null;
-  const managerInvoices = await storage.getManagerInvoices(actor.id, communityId);
-  const drafts = managerInvoices.filter((inv) => inv.status === "draft");
-  if (drafts.length === 0) return null;
+const activityKinds = {
+  sent: "new", routed: "new", rerouted: "new", crew_assigned: "new", instructions: "new",
+  acknowledged: "acknowledged", price_sent: "price", screened: "price", alerted: "price", revision_asked: "price",
+  approved: "approved", declined: "declined", crew_done: "done", completed: "done", reopened: "reopened",
+  message: "message", mention: "message", not_ours: "moved", handled_outside: "moved", cancelled: "moved",
+} as const;
+export function activityKind(type: string) {
+  const key = type.replace(/^synchub\./, "");
+  return Object.hasOwn(activityKinds, key) ? activityKinds[key as keyof typeof activityKinds] : "other";
+}
 
-  const totalCost = drafts.reduce((sum, inv) => sum + Number(inv.cost || 0), 0);
-  const propertyNames = [...new Set(drafts.map((inv) => inv.communityName).filter(Boolean))].sort();
-  const namesPreview = propertyNames.length <= 2
-    ? propertyNames.join(", ")
-    : `${propertyNames.slice(0, 2).join(", ")} +${propertyNames.length - 2} more`;
+async function recentActivity(actor: policy.Actor, names: Map<string, string>, single: boolean, available: boolean) {
+  const ids = [...names.keys()];
+  const rows = ids.length ? await db.select().from(notifications).where(and(
+    eq(notifications.recipientUserId, actor.id), inArray(notifications.communityId, ids), isNull(notifications.relatedTaskId),
+  )).orderBy(desc(notifications.createdAt), desc(notifications.id)).limit(60) : [];
+  const crew = policy.appDashboardPersona(actor) === "crew";
+  const items = await hub.activityWork(actor, ids, available ? rows.flatMap(n => n.hubItemId ? [n.hubItemId] : []) : []);
+  const visible = rows.flatMap(n => {
+    const item = n.hubItemId ? items.get(n.hubItemId) : null;
+    if (n.hubItemId && item?.communityId !== n.communityId) return [];
+    const title = item ? hub.dashboardTitle(item, crew) : crew && containsPrice(n.title) ? "Notification" : n.title;
+    return [{ communityId: n.communityId, entry: {
+      id: n.id, at: n.createdAt.toISOString(), unread: !n.readAt, kind: activityKind(n.type), title,
+      text: crew && containsPrice(n.body) ? "" : n.body, number: item?.number ?? null, category: item?.category ?? null,
+      href: item ? `/synchub/items/${item.id}` : null,
+    } }];
+  });
+  const groups = new Map<string, { communityId: string; name: string; unread: number; items: (typeof visible)[number]["entry"][] }>();
+  for (const { communityId, entry } of visible) {
+    let group = groups.get(communityId);
+    if (!group) {
+      if (groups.size >= 6) continue;
+      group = { communityId, name: names.get(communityId)!, unread: 0, items: [] };
+      groups.set(communityId, group);
+    }
+    if (group.items.length >= (single ? 10 : 3)) continue;
+    group.items.push(entry);
+    if (entry.unread) group.unread++;
+  }
+  const activity: ActivityItem[] = visible.slice(0, 5).map(({ entry }) => ({ at: entry.at, text: entry.title, href: entry.href }));
+  return { activity, activityGroups: [...groups.values()] };
+}
 
-  return {
-    key: "draft-invoices",
-    communityId: communityId ?? null,
-    tone: "wait",
-    icon: "dollar",
-    title: `${pluralize(drafts.length, "draft invoice", "draft invoices")} to send`,
-    detail: `${formatDollars(totalCost)} across ${namesPreview}`,
+async function invoiceNeeds(actor: policy.Actor, names: Map<string, string>, id?: string): Promise<NeedItem[]> {
+  if (!policy.seesDraftInvoiceNeed(actor)) return [];
+  const totals = new Map<string, { count: number; cost: number }>();
+  for (const invoice of await storage.getManagerInvoices(actor.id, id)) {
+    if (invoice.status !== "draft" || !names.has(invoice.communityId)) continue;
+    const total = totals.get(invoice.communityId) ?? { count: 0, cost: 0 };
+    total.count++;
+    total.cost += Number(invoice.cost);
+    totals.set(invoice.communityId, total);
+  }
+  return [...totals].map(([communityId, { count, cost }]) => ({
+    ...nonWork, kind: "invoice", communityId, propertyName: names.get(communityId)!,
+    key: totals.size === 1 ? "draft-invoices" : `draft-invoices-${communityId}`, tone: "wait", icon: "dollar",
+    title: count === 1 ? "Draft invoice to send" : `${count} draft invoices to send`, detail: formatDollars(cost),
     action: { label: "Open invoices", href: "/web/contractor/invoices" },
-  };
+  }));
+}
+
+function workNeeds(work: Work | null, names: Map<string, string>, today: string, wording: policy.ScheduleLateWording): NeedItem[] {
+  if (!work) return [];
+  const rows = [...work.needed];
+  if (work.crew) rows.sort(({ item: a }, { item: b }) => Number(b.safety) - Number(a.safety)
+    || (a.plannedDate ?? "9999").localeCompare(b.plannedDate ?? "9999"));
+  return rows.map(({ item, communityId, reason }) => {
+    const { id, number, category, safety, plannedDate } = item;
+    const days = dayNumber(today) - dayNumber(todayInDenver(item.updatedAt));
+    let detail = days <= 0 ? "waiting since today" : `waiting ${pluralize(days, "day", "days")}`;
+    if (work.crew) detail = !plannedDate ? "No date set" : plannedDate === today ? "Planned for today"
+      : `${plannedDate < today ? "Was planned" : "Planned"} for ${formatShortDate(plannedDate)}`;
+    return {
+      key: `work-${id}`, kind: "work_order", itemId: id, category, number, safety, communityId, propertyName: names.get(communityId)!,
+      tone: !safety ? "wait" : wording === "pastWindow" ? "safety" : "overdue", icon: safety ? "alert" : "wrench",
+      title: hub.dashboardTitle(item, !!work.crew), detail: `#${number} · ${detail}`,
+      action: { label: reason, href: `/synchub/items/${id}` },
+    };
+  });
+}
+
+function groupedNeeds(rows: NeedItem[], single: boolean) {
+  const groups = new Map<string, NeedItem[]>();
+  for (const row of rows) {
+    if (!row.communityId) continue;
+    if (!groups.has(row.communityId)) groups.set(row.communityId, []);
+    groups.get(row.communityId)!.push(row);
+  }
+  const limit = single ? 5 : 3;
+  const needsGroups = [...groups].map(([communityId, items]) => {
+    const labels = new Map<string, number>();
+    let safety = 0, late = 0, work = 0;
+    for (const item of items) {
+      if (item.safety) safety++;
+      if (item.kind === "work_order") work++;
+      if (item.kind === "schedule") late++;
+      const label = item.kind === "schedule" ? "Overdue services" : item.kind === "invoice" ? "Send invoice" : item.action.label;
+      labels.set(label, (labels.get(label) ?? 0) + 1);
+    }
+    return { communityId, name: items[0].propertyName!, total: items.length, safety, late,
+      summary: [...labels].map(([label, count]) => ({ label, count })), moreWorkOrders: Math.max(0, work - limit) };
+  }).sort((a, b) => Number(!!b.safety) - Number(!!a.safety) || b.late - a.late || b.total - a.total || a.name.localeCompare(b.name));
+  const needs = needsGroups.flatMap(g => groups.get(g.communityId)!.filter((n, i) => n.kind !== "work_order" || i < limit));
+  return { needs, needsGroups, needsTotal: rows.length };
 }
 
 export function registerAppDashboardRoutes(app: Express): void {
@@ -287,15 +408,16 @@ export function registerAppDashboardRoutes(app: Express): void {
       const visibleCommunities = await getVisibleCommunities(actor);
       const communityIds = visibleCommunities.map((c) => c.id);
 
-      const [boundsMap, assetMap, layerCountMap, scheduleMap] = await Promise.all([
-        getCachedCommunityBoundsBatch(communityIds, 4),
+      const [layers, assetMap, work, scheduleMap] = await Promise.all([
+        propertyLayers(communityIds),
         getAssetSummariesByCommunity(communityIds),
-        getLayerCountsByCommunity(communityIds),
+        loadWork(actor, communityIds),
         scheduleCounts(communityIds, actor, today),
       ]);
 
       const properties = visibleCommunities.map((c) => {
-        const boundsEntry = boundsMap.get(c.id) ?? null;
+        const layer = layers.get(c.id);
+        const bounds = layer?.bounds ?? null;
         const assetSummary = assetMap.get(c.id) ?? {
           assetCount: 0,
           views: { community: 0, irrigation: 0, trees: 0, snow: 0 },
@@ -303,10 +425,12 @@ export function registerAppDashboardRoutes(app: Express): void {
         return {
           id: c.id,
           name: c.name,
-          center: boundsEntry?.center ?? null,
-          bounds: boundsEntry?.bounds ?? null,
+          city: c.city,
+          work: work ? work.byCommunity[c.id] ?? hub.emptyWork() : null,
+          center: bounds ? [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2] : null,
+          bounds,
           assetCount: assetSummary.assetCount,
-          layerCount: layerCountMap.get(c.id) ?? 0,
+          layerCount: layer?.count ?? 0,
           views: assetSummary.views,
           schedule: scheduleMap[c.id] ?? emptyScheduleCounts(),
         };
@@ -340,20 +464,18 @@ export function registerAppDashboardRoutes(app: Express): void {
       const persona = policy.appDashboardPersona(actor);
       const wording = policy.scheduleLateWording(actor);
 
-      const [visibleCommunities, companyRecord, recentNotifications] = await Promise.all([
+      const [visibleCommunities, companyRecord] = await Promise.all([
         getVisibleCommunities(actor),
         policy.showsPersonCompany(actor) && actor.companyId
           ? storage.getCompanyById(actor.companyId)
           : Promise.resolve(undefined),
-        storage.getNotificationsForUser(actor.id, 5),
       ]);
 
       let scope: { kind: "all" } | { kind: "property"; communityId: string; name: string };
       let targetCommunities: Community[];
 
       if (scopeDecision.kind === "property") {
-        const found = visibleCommunities.find((c) => c.id === scopeDecision.communityId)
-          ?? (await storage.getCommunityById(scopeDecision.communityId));
+        const found = visibleCommunities.find((c) => c.id === scopeDecision.communityId);
         if (!found) {
           return void res.status(404).json({ error: "Community not found" });
         }
@@ -374,279 +496,31 @@ export function registerAppDashboardRoutes(app: Express): void {
         assignedCount: policy.showsAssignedPropertyCount(actor) ? visibleCommunities.length : null,
       };
 
-      const activity: ActivityItem[] = recentNotifications.map((n) => ({
-        at: n.createdAt instanceof Date ? n.createdAt.toISOString() : String(n.createdAt),
-        text: n.title,
-        href: notificationHrefForPersona(persona, n.relatedTaskId ?? null),
-      }));
-
-      // ── Crew Supervisor ─────────────────────────────────────────────────
+      const single = scope.kind === "property";
+      const staffOverview = persona === "staff" && !single;
+      const work = staffOverview ? undefined : await loadWork(actor, targetIds);
+      const common = {
+        today, scope, person, layerPreference: null, workUnavailable: work === null,
+        crewFeaturesOff: work?.crewFeaturesOff ?? false,
+        ...await recentActivity(actor, communityNameById, single, work !== null),
+      };
       if (persona === "crew") {
-        const rawTasks = await storage.getTasksForUser(
-          actor.id,
-          scope.kind === "property" ? scope.communityId : undefined,
-        );
-
-        const activeTasks = rawTasks.filter((t) => !t.cancelledAt && !t.declinedAt);
-        const completedTaskIds = activeTasks.filter((t) => t.status === "completed").map((t) => t.id);
-
-        const completionDatesByTask = new Map<string, Date>();
-        if (completedTaskIds.length > 0) {
-          const compRows = await db
-            .select({ taskId: taskCompletions.taskId, completedAt: taskCompletions.completedAt })
-            .from(taskCompletions)
-            .where(inArray(taskCompletions.taskId, completedTaskIds));
-          for (const row of compRows) {
-            const prev = completionDatesByTask.get(row.taskId);
-            if (!prev || row.completedAt > prev) {
-              completionDatesByTask.set(row.taskId, row.completedAt);
-            }
-          }
-        }
-
-        const todayDay = dayNumber(today);
-        const { weekStart, weekEnd } = weekBoundsDays(today);
-
-        let dueThisWeek = 0;
-        let overdueTaskCount = 0;
-        let completedThisWeek = 0;
-        const todayOrOverdueTasks: { task: Task; dueYmd: string; dueDay: number }[] = [];
-        const upcomingTasks: { task: Task; dueYmd: string; dueDay: number }[] = [];
-
-        for (const t of activeTasks) {
-          if (t.status === "completed") {
-            const compAt = completionDatesByTask.get(t.id) ?? t.updatedAt;
-            if (compAt) {
-              const compDay = dayNumber(todayInDenver(compAt));
-              if (compDay >= weekStart && compDay <= weekEnd) completedThisWeek++;
-            }
-            continue;
-          }
-          if (!t.dueDate) continue;
-          const dueYmd = todayInDenver(t.dueDate);
-          const dueDay = dayNumber(dueYmd);
-          if (dueDay >= weekStart && dueDay <= weekEnd) dueThisWeek++;
-          if (dueDay < todayDay) overdueTaskCount++;
-          if (dueDay <= todayDay) {
-            todayOrOverdueTasks.push({ task: t, dueYmd, dueDay });
-          } else {
-            upcomingTasks.push({ task: t, dueYmd, dueDay });
-          }
-        }
-
-        todayOrOverdueTasks.sort((a, b) => a.dueDay - b.dueDay || a.task.title.localeCompare(b.task.title));
-        upcomingTasks.sort((a, b) => a.dueDay - b.dueDay || a.task.title.localeCompare(b.task.title));
-
+        const crew = work?.crew;
         const strip: StripItem[] = [
-          { key: "thisWeek", value: String(dueThisWeek), label: "This week", tone: "open", href: "/web/contractor/tasks" },
-          { key: "overdue", value: String(overdueTaskCount), label: "Overdue", tone: "overdue", href: "/web/contractor/tasks" },
-          { key: "completedThisWeek", value: String(completedThisWeek), label: "Completed this week", tone: "done", href: "/web/contractor/tasks" },
+          { key: "open", value: String(crew?.items.length ?? 0), label: "Open for your crew", tone: "open", href: "/synchub" },
+          { key: "plannedThisWeek", value: String(crew?.plannedThisWeek ?? 0), label: "Planned this week", tone: "count", href: "/synchub" },
+          { key: "doneThisWeek", value: String(crew?.doneThisWeek ?? 0), label: "Done this week", tone: "done", href: "/synchub" },
         ];
-
-        const needs: NeedItem[] = [];
-        for (const { task: t, dueYmd, dueDay } of todayOrOverdueTasks) {
-          const propName = communityNameById.get(t.communityId);
-          needs.push({
-            key: `task-${t.id}`,
-            communityId: t.communityId,
-            tone: dueDay < todayDay ? "overdue" : "open",
-            icon: "wrench",
-            title: scope.kind === "all" && propName ? `${propName} · ${t.title}` : t.title,
-            detail: dueDay < todayDay ? `Overdue · due ${formatShortDate(dueYmd)}` : "Due today",
-            action: { label: "Start", href: "/web/contractor/tasks" },
-          });
-        }
-
-        const comingCandidates: { sortDate: string; item: ComingItem }[] = [];
-        for (const { task: t, dueYmd } of upcomingTasks) {
-          const propName = communityNameById.get(t.communityId);
-          comingCandidates.push({
-            sortDate: dueYmd,
-            item: {
-              communityId: t.communityId,
-              when: formatShortDate(dueYmd),
-              whenSub: null,
-              tone: "neutral",
-              text: scope.kind === "all" && propName ? `${propName} · ${t.title}` : t.title,
-              source: "Task",
-              href: "/web/contractor/tasks",
-            },
-          });
-        }
-        comingCandidates.sort((a, b) => a.sortDate.localeCompare(b.sortDate) || a.item.text.localeCompare(b.item.text));
-        const comingUp = comingCandidates.slice(0, 6).map((c) => c.item);
-
-        return void res.json({
-          today,
-          scope,
-          person,
-          strip,
-          needs,
-          comingUp,
-          activity,
-          layerPreference: null,
-        });
-      }
-
-      // ── Property Scope (HOA Admin, Board Member, PM, AM, Staff) ─────────
-      if (scope.kind === "property") {
-        const communityId = scope.communityId;
-        const [scheduleData, draftInvoiceNeed] = await Promise.all([
-          loadDashboardScheduleData([communityId], actor, today, true),
-          buildDraftInvoiceNeed(actor, communityId),
-        ]);
-
-        const counts = scheduleData.counts[communityId] ?? emptyScheduleCounts();
-        const strip = buildPropertyLayerStrip(
-          counts,
-          wording,
-          today,
-          scheduleData.hasSnowService.has(communityId),
-          scheduleData.hasSnowRate.has(communityId),
-        );
-
-        const needs: NeedItem[] = [];
-        const comingUp: ComingItem[] = [];
-
-        if (persona === "hoa_admin" || persona === "board_member") {
-          const openSorted = [...scheduleData.open].sort(
-            (a, b) => a.endDate.localeCompare(b.endDate) || a.serviceName.localeCompare(b.serviceName),
-          );
-          for (const w of openSorted.slice(0, 3)) {
-            needs.push({
-              key: `open-${w.windowId}`,
-              communityId,
-              tone: "open",
-              icon: "cal",
-              title: w.serviceName,
-              detail: `Open until ${formatShortDate(w.endDate)}`,
-              action: { label: "View", href: "/schedule" },
-            });
-          }
-
-          const pastSorted = [...scheduleData.pastWindow].sort(
-            (a, b) => a.endDate.localeCompare(b.endDate) || a.serviceName.localeCompare(b.serviceName),
-          );
-          for (const w of pastSorted) {
-            comingUp.push({
-              communityId,
-              when: "Past its window",
-              whenSub: `ended ${formatShortDate(w.endDate)}`,
-              tone: "wait",
-              text: w.serviceName,
-              source: "Schedule",
-              href: "/schedule",
-            });
-          }
-          for (const w of openSorted) {
-            comingUp.push({
-              communityId,
-              when: "Open",
-              whenSub: `until ${formatShortDate(w.endDate)}`,
-              tone: "open",
-              text: w.serviceName,
-              source: "Schedule",
-              href: "/schedule",
-            });
-          }
-          const upcomingSorted = [...scheduleData.upcoming].sort(
-            (a, b) => a.startDate.localeCompare(b.startDate) || a.serviceName.localeCompare(b.serviceName),
-          );
-          for (const w of upcomingSorted) {
-            comingUp.push({
-              communityId,
-              when: formatShortDate(w.startDate),
-              whenSub: null,
-              tone: "neutral",
-              text: w.serviceName,
-              source: "Schedule",
-              href: "/schedule",
-            });
-          }
-        } else {
-          const actionLabel = persona === "account_manager" ? "Mark done" : "Open Schedule";
-          const overdueSorted = [...scheduleData.overdue].sort(
-            (a, b) => a.endDate.localeCompare(b.endDate) || a.serviceName.localeCompare(b.serviceName),
-          );
-          for (const w of overdueSorted.slice(0, 3)) {
-            needs.push({
-              key: `overdue-${w.windowId}`,
-              communityId,
-              tone: "overdue",
-              icon: "cal",
-              title: w.serviceName,
-              detail: `Overdue since ${formatShortDate(w.endDate)}`,
-              action: { label: actionLabel, href: "/schedule" },
-            });
-          }
-          const openSorted = [...scheduleData.open].sort(
-            (a, b) => a.endDate.localeCompare(b.endDate) || a.serviceName.localeCompare(b.serviceName),
-          );
-          for (const w of openSorted.slice(0, 3)) {
-            needs.push({
-              key: `open-${w.windowId}`,
-              communityId,
-              tone: "open",
-              icon: "cal",
-              title: w.serviceName,
-              detail: `Open until ${formatShortDate(w.endDate)}`,
-              action: { label: actionLabel, href: "/schedule" },
-            });
-          }
-          if (draftInvoiceNeed) needs.push(draftInvoiceNeed);
-
-          for (const w of overdueSorted) {
-            comingUp.push({
-              communityId,
-              when: "Overdue",
-              whenSub: `since ${formatShortDate(w.endDate)}`,
-              tone: "overdue",
-              text: w.serviceName,
-              source: "Schedule",
-              href: "/schedule",
-            });
-          }
-          for (const w of openSorted) {
-            comingUp.push({
-              communityId,
-              when: "Open",
-              whenSub: `until ${formatShortDate(w.endDate)}`,
-              tone: "open",
-              text: w.serviceName,
-              source: "Schedule",
-              href: "/schedule",
-            });
-          }
-          const upcomingSorted = [...scheduleData.upcoming].sort(
-            (a, b) => a.startDate.localeCompare(b.startDate) || a.serviceName.localeCompare(b.serviceName),
-          );
-          for (const w of upcomingSorted) {
-            comingUp.push({
-              communityId,
-              when: formatShortDate(w.startDate),
-              whenSub: null,
-              tone: "neutral",
-              text: w.serviceName,
-              source: "Schedule",
-              href: "/schedule",
-            });
-          }
-        }
-
-        return void res.json({
-          today,
-          scope,
-          person,
-          strip,
-          needs,
-          comingUp: comingUp.slice(0, 6),
-          activity,
-          layerPreference: null,
-        });
+        const comingUp: ComingItem[] = (crew?.items ?? []).filter(i => i.plannedDate && i.plannedDate > today)
+          .sort((a, b) => a.plannedDate!.localeCompare(b.plannedDate!) || a.number - b.number).slice(0, 6)
+          .map(i => ({ communityId: i.communityId, propertyName: communityNameById.get(i.communityId)!,
+            when: formatShortDate(i.plannedDate!), whenSub: null, tone: "neutral", text: hub.dashboardTitle(i, true),
+            source: "Work order", href: `/synchub/items/${i.id}` }));
+        return void res.json({ ...common, strip, comingUp, ...groupedNeeds(workNeeds(work ?? null, communityNameById, today, wording), single) });
       }
 
       // ── Staff Overview (scope.kind === "all") ───────────────────────────
-      if (persona === "staff") {
+      if (staffOverview) {
         const [adminDash, assetMap, scheduleData] = await Promise.all([
           getCachedAdminDashboard(),
           getAssetSummariesByCommunity(targetIds),
@@ -681,6 +555,7 @@ export function registerAppDashboardRoutes(app: Express): void {
         const unack = adminDash.exceptions.requestsUnacknowledged48h;
         if (unack.count > 0) {
           needs.push({
+            ...systemNeed,
             key: "unack-requests",
             communityId: null,
             tone: "overdue",
@@ -696,6 +571,7 @@ export function registerAppDashboardRoutes(app: Express): void {
         if (adminDash.exceptions.onboardingStalled30d > 0) {
           const n = adminDash.exceptions.onboardingStalled30d;
           needs.push({
+            ...systemNeed,
             key: "onboarding-stalled",
             communityId: null,
             tone: "wait",
@@ -711,6 +587,7 @@ export function registerAppDashboardRoutes(app: Express): void {
           const firstTwo = unmappedCommunities.slice(0, 2).map((c) => c.name);
           const extra = unmappedCommunities.length - firstTwo.length;
           needs.push({
+            ...systemNeed,
             key: "no-assets",
             communityId: unmappedCommunities.length === 1 ? unmappedCommunities[0].id : null,
             tone: "wait",
@@ -729,6 +606,7 @@ export function registerAppDashboardRoutes(app: Express): void {
 
         for (const { cid, name, list } of overdueEntries) {
           needs.push({
+            ...nonWork, kind: "schedule", propertyName: name,
             key: `overdue-${cid}`,
             communityId: cid,
             tone: "overdue",
@@ -743,7 +621,7 @@ export function registerAppDashboardRoutes(app: Express): void {
         if (adminDash.business.contractsExpiring60d > 0) {
           const n = adminDash.business.contractsExpiring60d;
           comingUp.push({
-            communityId: null,
+            propertyName: null, communityId: null,
             when: "60 days",
             whenSub: null,
             tone: "wait",
@@ -764,7 +642,7 @@ export function registerAppDashboardRoutes(app: Express): void {
         for (const w of nextOpenings) {
           const propName = communityNameById.get(w.communityId) ?? "Community";
           comingUp.push({
-            communityId: w.communityId,
+            propertyName: propName, communityId: w.communityId,
             when: formatShortDate(w.startDate),
             whenSub: null,
             tone: "neutral",
@@ -774,22 +652,12 @@ export function registerAppDashboardRoutes(app: Express): void {
           });
         }
 
-        return void res.json({
-          today,
-          scope,
-          person,
-          strip,
-          needs,
-          comingUp,
-          activity,
-          layerPreference: null,
-        });
+        return void res.json({ ...common, strip, needs, needsTotal: needs.length, needsGroups: [], comingUp });
       }
 
-      // ── Property Manager & Account Manager Overview (scope.kind === "all") ──
-      const [scheduleData, draftInvoiceNeed] = await Promise.all([
-        loadDashboardScheduleData(targetIds, actor, today, false),
-        buildDraftInvoiceNeed(actor),
+      const [scheduleData, drafts] = await Promise.all([
+        loadDashboardScheduleData(targetIds, actor, today, single),
+        invoiceNeeds(actor, communityNameById, scope.kind === "property" ? scope.communityId : undefined),
       ]);
 
       let totalOverdue = 0;
@@ -803,12 +671,12 @@ export function registerAppDashboardRoutes(app: Express): void {
         totalDoneThisWeek += c.doneThisWeek;
       }
 
-      const strip: StripItem[] = [
+      const overviewStrip: StripItem[] = [
         { key: "overdue", value: String(totalOverdue), label: "Contract services overdue", tone: "overdue", href: "/schedule" },
         { key: "open", value: String(totalOpen), label: "Open now", tone: "open", href: "/schedule" },
       ];
       if (persona === "account_manager") {
-        strip.push({
+        overviewStrip.push({
           key: "doneThisWeek",
           value: String(totalDoneThisWeek),
           label: "Done this week",
@@ -817,107 +685,35 @@ export function registerAppDashboardRoutes(app: Express): void {
         });
       }
 
-      const scheduleActionLabel = persona === "account_manager" ? "Mark done" : "Open Schedule";
-      const needs: NeedItem[] = [];
-
-      const overdueByCommunity = groupByCommunity(scheduleData.overdue);
-      const overdueProps = [...overdueByCommunity.entries()]
-        .map(([cid, list]) => ({ cid, name: communityNameById.get(cid) ?? "Community", list }))
-        .sort((a, b) => b.list.length - a.list.length || a.name.localeCompare(b.name));
-
-      for (const { cid, name, list } of overdueProps) {
-        needs.push({
-          key: `overdue-${cid}`,
-          communityId: cid,
-          tone: "overdue",
-          icon: "cal",
-          title: `${name}: ${pluralize(list.length, "contract service", "contract services")} overdue`,
-          detail: summarizeWindowsDetail(list),
-          action: { label: scheduleActionLabel, href: "/schedule" },
-        });
+      const needs = workNeeds(work ?? null, communityNameById, today, wording);
+      if (wording === "overdue") {
+        for (const [communityId, windows] of groupByCommunity(scheduleData.overdue)) {
+          needs.push({ ...nonWork, kind: "schedule", communityId, propertyName: communityNameById.get(communityId)!,
+            key: `overdue-${communityId}`, tone: "overdue", icon: "cal",
+            title: `${pluralize(windows.length, "contract service", "contract services")} overdue`,
+            detail: summarizeWindowsDetail(windows),
+            action: { label: persona === "account_manager" ? "Mark done" : "Open Schedule", href: "/schedule" },
+          });
+        }
       }
-
-      const openByCommunity = groupByCommunity(scheduleData.open);
-      const openProps = [...openByCommunity.entries()]
-        .map(([cid, list]) => ({ cid, name: communityNameById.get(cid) ?? "Community", list }))
-        .sort((a, b) => b.list.length - a.list.length || a.name.localeCompare(b.name))
-        .slice(0, 3);
-
-      for (const { cid, name, list } of openProps) {
-        needs.push({
-          key: `open-${cid}`,
-          communityId: cid,
-          tone: "open",
-          icon: "cal",
-          title: `${name}: ${pluralize(list.length, "contract service", "contract services")} open now`,
-          detail: summarizeWindowsDetail(list),
-          action: { label: scheduleActionLabel, href: "/schedule" },
-        });
-      }
-
-      if (draftInvoiceNeed) {
-        needs.push(draftInvoiceNeed);
-      }
-
+      needs.push(...drafts);
       const comingUp: ComingItem[] = [];
-      const overdueSorted = [...scheduleData.overdue].sort(
-        (a, b) => a.endDate.localeCompare(b.endDate) || a.serviceName.localeCompare(b.serviceName),
-      );
-      for (const w of overdueSorted) {
-        const propName = communityNameById.get(w.communityId) ?? "Community";
-        comingUp.push({
-          communityId: w.communityId,
-          when: "Overdue",
-          whenSub: `since ${formatShortDate(w.endDate)}`,
-          tone: "overdue",
-          text: `${propName} · ${w.serviceName}`,
-          source: "Schedule",
-          href: "/schedule",
-        });
+      for (const kind of ["pastWindow", "open", "upcoming"] as const) {
+        const date = kind === "upcoming" ? "startDate" : "endDate";
+        for (const w of scheduleData[kind].sort((a, b) => a[date].localeCompare(b[date]) || a.serviceName.localeCompare(b.serviceName))) {
+          if (comingUp.length === 6) break;
+          comingUp.push({ communityId: w.communityId, propertyName: communityNameById.get(w.communityId)!,
+            when: kind === "pastWindow" ? "Past its window" : kind === "open" ? "Open" : formatShortDate(w.startDate),
+            whenSub: kind === "upcoming" ? null : `${kind === "open" ? "until" : "ended"} ${formatShortDate(w.endDate)}`,
+            tone: kind === "pastWindow" ? "wait" : kind === "open" ? "open" : "neutral",
+            text: w.serviceName, source: "Schedule", href: "/schedule" });
+        }
       }
-
-      const openSorted = [...scheduleData.open].sort(
-        (a, b) => a.endDate.localeCompare(b.endDate) || a.serviceName.localeCompare(b.serviceName),
-      );
-      for (const w of openSorted) {
-        const propName = communityNameById.get(w.communityId) ?? "Community";
-        comingUp.push({
-          communityId: w.communityId,
-          when: "Open",
-          whenSub: `until ${formatShortDate(w.endDate)}`,
-          tone: "open",
-          text: `${propName} · ${w.serviceName}`,
-          source: "Schedule",
-          href: "/schedule",
-        });
-      }
-
-      const upcomingSorted = [...scheduleData.upcoming].sort(
-        (a, b) => a.startDate.localeCompare(b.startDate) || a.serviceName.localeCompare(b.serviceName),
-      );
-      for (const w of upcomingSorted) {
-        const propName = communityNameById.get(w.communityId) ?? "Community";
-        comingUp.push({
-          communityId: w.communityId,
-          when: formatShortDate(w.startDate),
-          whenSub: null,
-          tone: "neutral",
-          text: `${propName} · ${w.serviceName}`,
-          source: "Schedule",
-          href: "/schedule",
-        });
-      }
-
-      res.json({
-        today,
-        scope,
-        person,
-        strip,
-        needs,
-        comingUp: comingUp.slice(0, 6),
-        activity,
-        layerPreference: null,
-      });
+      const strip = scope.kind === "property" ? buildPropertyLayerStrip(
+        scheduleData.counts[scope.communityId] ?? emptyScheduleCounts(), wording, today,
+        scheduleData.hasSnowService.has(scope.communityId), scheduleData.hasSnowRate.has(scope.communityId),
+      ) : overviewStrip;
+      res.json({ ...common, strip, comingUp, ...groupedNeeds(needs, single) });
     } catch (error) {
       console.error("App dashboard error:", error);
       res.status(500).json({ error: "Failed to fetch dashboard data" });

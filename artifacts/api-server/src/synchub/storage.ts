@@ -298,55 +298,128 @@ export async function listItems(a: Actor, id: string, query: unknown) {
   }, readonlySnapshot);
 }
 
-// One statement for every property the viewer can see, so the query count never grows with them.
-export async function needsYou(a: Actor) {
-  const none = { total: 0, communities: [], items: [] };
-  const [company] = a.companyId ? await db.select().from(companies).where(eq(companies.id, a.companyId)) : [];
-  // Board Members, staff and roles outside SyncHub are never asked for anything here.
-  const self = policy.communityViewer(a, true, company);
-  if (!self || !policy.offersNeedsMe(self)) return none;
+// Starting from the actor keeps company settings available even with no matching work.
+async function visibleWork(a: Actor, { ids, filter, activeOnly }: {
+  ids?: string[];
+  filter?: ReturnType<typeof and>;
+  activeOnly?: boolean;
+}) {
   const pendingOverride = sql<boolean>`exists(select 1 from hub_overrides o where o.item_id=${hubItems.id} and o.authorized_by_user_id=${a.id} and o.state='pending')`;
-  const rows = await db
-    .select({
-      item: hubItems,
-      link: hubItemCompanies,
-      community: { id: communities.id, name: communities.name, limit: communities.approvalLimitCents },
-      member: communityMembers.id,
-      pendingOverride,
-    })
-    .from(hubItems)
-    .innerJoin(communities, eq(communities.id, hubItems.communityId))
-    .leftJoin(
-      communityMembers,
-      and(eq(communityMembers.communityId, hubItems.communityId), eq(communityMembers.userId, a.id)),
-    )
-    .leftJoin(
-      hubItemCompanies,
-      and(
-        policy.visibleHubLink(),
-        eq(hubItemCompanies.itemId, hubItems.id),
-        eq(hubItemCompanies.companyId, a.companyId ?? ""),
-      ),
-    )
-    .where(
-      and(
-        inArray(hubItems.type, ["service_request", "extra_work"]),
-        sql`(${communityMembers.id} is not null or ${hubItems.communityId}=${a.hoaCommunityId})`,
-        // Finished work only needs someone while a staff decision is unanswered.
-        sql`(${hubItems.status} not in ('completed','cancelled','declined','handled_outside') or ${pendingOverride})`,
-      ),
-    );
-  const now = new Date();
-  const needed = rows.flatMap(({ item, link, community, member, pendingOverride }) => {
-    const v = policy.hubViewer(a, item, {
-      access: policy.hubAccess(a, community.id, !!member),
-      company,
-      companies: link ? [link] : [],
-      pendingOverride,
+  const rows = await db.select({
+    item: hubItems, link: hubItemCompanies, company: companies,
+    community: { id: communities.id, name: communities.name, limit: communities.approvalLimitCents },
+    member: communityMembers.id, joinedAt: communityMembers.joinedAt, pendingOverride,
+  }).from(users)
+    .leftJoin(companies, eq(companies.id, a.companyId ?? ""))
+    .leftJoin(hubItems, and(
+      inArray(hubItems.type, ["service_request", "extra_work"]),
+      ids ? inArray(hubItems.communityId, ids) : sql`(${hubItems.communityId}=${a.hoaCommunityId} or exists
+        (select 1 from community_members m where m.user_id=${a.id} and m.community_id=${hubItems.communityId}))`,
+      activeOnly ? sql`(${hubItems.status} not in ('completed','cancelled','declined','handled_outside') or ${pendingOverride} or ${filter ?? sql`false`})` : filter,
+    ))
+    .leftJoin(communities, eq(communities.id, hubItems.communityId))
+    .leftJoin(communityMembers, and(eq(communityMembers.communityId, hubItems.communityId), eq(communityMembers.userId, a.id)))
+    .leftJoin(hubItemCompanies, and(policy.visibleHubLink(), eq(hubItemCompanies.itemId, hubItems.id),
+      eq(hubItemCompanies.companyId, a.companyId ?? "")))
+    .where(eq(users.id, a.id));
+  const company = rows[0]?.company ?? undefined;
+  const self = policy.communityViewer(a, true, company);
+  const crewFeaturesOff = !!self && policy.crewFeaturesOff(self, company);
+  const visible = rows.flatMap(({ item, link, community, member, joinedAt, pendingOverride }) => {
+    if (!item || !community) return [];
+    const viewer = policy.hubViewer(a, item, {
+      access: policy.hubAccess(a, community.id, !!member), company, joinedAt: joinedAt ?? undefined,
+      companies: link ? [link] : [], pendingOverride,
     });
-    const need = v && policy.needsMe(v, item, community.limit, now);
-    return need?.needs ? [{ item, community, reason: need.reason }] : [];
+    return viewer ? [{ item, community, viewer }] : [];
   });
+  return { visible, crewFeaturesOff };
+}
+
+type VisibleWork = Awaited<ReturnType<typeof visibleWork>>["visible"];
+function neededWork(visible: VisibleWork) {
+  const now = new Date();
+  return visible.flatMap(({ item, community, viewer }) => {
+    const need = policy.needsMe(viewer, item, community.limit, now);
+    return need.needs ? [{ item, community, reason: need.reason }] : [];
+  }).sort(({ item: x }, { item: y }) =>
+    Number(y.safety) - Number(x.safety) || +x.updatedAt - +y.updatedAt || x.number - y.number);
+}
+
+export function emptyWork() {
+  return { needsYou: 0, safety: 0, open: 0, byCategory: { landscape: 0, irrigation: 0, tree: 0, snow: 0 } };
+}
+export async function dashboardWork(a: Actor, communityIds: string[]) {
+  const byCommunity: Record<string, ReturnType<typeof emptyWork>> = Object.create(null);
+  const empty = { byCommunity, needed: [], crew: null, crewFeaturesOff: false };
+  if (!communityIds.length) return empty;
+  const crew = policy.appDashboardPersona(a) === "crew";
+  const today = todayInDenver();
+  const monday = dayNumber(today) - (new Date(today).getUTCDay() + 6) % 7;
+  const thisWeek = (day: string) => dayNumber(day) >= monday && dayNumber(day) < monday + 7;
+  // Timestamps are UTC without zone. Include the week boundary padding, then check Denver dates below.
+  const since = new Date(monday * 86400000).toISOString();
+  const recent = crew ? sql`(${hubItems.workDoneAt} >= ${since} or ${hubItems.completedAt} >= ${since})` : undefined;
+  const { visible, crewFeaturesOff } = await visibleWork(a, { ids: communityIds, filter: recent, activeOnly: true });
+  if (crewFeaturesOff) return { ...empty, crewFeaturesOff };
+  for (const id of communityIds) byCommunity[id] = emptyWork();
+  let doneThisWeek = 0;
+  for (const { item, viewer } of visible) {
+    if (viewer.former) continue;
+    const counts = byCommunity[item.communityId];
+    if (!flow.isFinished(item)) {
+      counts.open++;
+      counts.byCategory[item.category]++;
+    }
+    if (crew && ((item.workDoneBy === a.id && item.workDoneAt && thisWeek(todayInDenver(item.workDoneAt))) ||
+      (item.completedBy === a.id && item.completedAt && thisWeek(todayInDenver(item.completedAt))))) doneThisWeek++;
+  }
+  const needed = neededWork(visible).map(({ item, reason }) => {
+    const counts = byCommunity[item.communityId];
+    counts.needsYou++;
+    if (item.safety) counts.safety++;
+    return { item, reason, communityId: item.communityId };
+  });
+  const items = needed.map(n => n.item);
+  return { byCommunity, needed, crewFeaturesOff, crew: crew ? {
+    items, doneThisWeek, plannedThisWeek: items.filter(i => i.plannedDate && thisWeek(i.plannedDate)).length,
+  } : null };
+}
+
+export function dashboardTitle(item: HubItem, crew: boolean) {
+  return crew && containsPrice(item.title) ? `#${item.number}` : item.title;
+}
+
+export async function activityWork(a: Actor, ids: string[], itemIds: string[]) {
+  const result = new Map<string, HubItem>();
+  if (!itemIds.length) return result;
+  const { visible } = await visibleWork(a, { ids, filter: inArray(hubItems.id, itemIds) });
+  for (const { item, viewer } of visible) if (!viewer.former) result.set(item.id, item);
+  return result;
+}
+
+export async function searchWorkOrders(a: Actor, ids: string[], q: string) {
+  if (!ids.length || !q.trim()) return [];
+  const term = q.trim().toLowerCase();
+  const numeric = term.replace(/^#/, "");
+  const { visible } = await visibleWork(a, { ids, filter: or(
+    sql`strpos(lower(${hubItems.title}), ${term}) > 0`, sql`strpos(lower(${hubItems.locationText}), ${term}) > 0`,
+    sql`strpos('#' || ${hubItems.number}, ${term}) > 0`,
+  ) });
+  const now = new Date();
+  return visible.flatMap(({ item, viewer }) => {
+    if (viewer.former) return [];
+    const label = policy.seesPrices(viewer) || !containsPrice(item.title) ? `#${item.number} ${item.title}` : `#${item.number}`;
+    const relevance = String(item.number) === numeric ? 110 : item.title.toLowerCase() === term ? 100 : 60;
+    return [{ id: item.id, type: "work_order" as const, label, status: flow.displayStatus(item, now).label,
+      communityId: item.communityId, relevance }];
+  }).sort((x, y) => y.relevance - x.relevance || x.id.localeCompare(y.id)).slice(0, 20);
+}
+
+export async function needsYou(a: Actor) {
+  const viewer = policy.communityViewer(a, true, undefined);
+  if (!viewer || !policy.offersNeedsMe(viewer)) return { total: 0, communities: [], items: [] };
+  const needed = neededWork((await visibleWork(a, { activeOnly: true })).visible);
   const groups = new Map<string, { id: string; name: string; count: number; safety: number }>();
   for (const { item, community } of needed) {
     const g = groups.get(community.id) ?? { id: community.id, name: community.name, count: 0, safety: 0 };
@@ -354,10 +427,6 @@ export async function needsYou(a: Actor) {
     if (item.safety) g.safety++;
     groups.set(community.id, g);
   }
-  needed.sort(
-    ({ item: x }, { item: y }) =>
-      Number(y.safety) - Number(x.safety) || +x.updatedAt - +y.updatedAt || x.number - y.number,
-  );
   return {
     total: needed.length,
     communities: [...groups.values()].sort((x, y) => x.name.localeCompare(y.name) || (x.id < y.id ? -1 : 1)),

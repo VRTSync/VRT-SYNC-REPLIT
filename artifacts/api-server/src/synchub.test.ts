@@ -203,7 +203,7 @@ describe("SyncHub property reads and actions", () => {
       stdin: {
         contents: `import {registerSyncHubRoutes} from './routes/synchub';
  import {registerNotificationRoutes} from './routes/notifications'; import {registerCompanyRoutes} from './routes/companies';
- export {onEvents,onMessage} from './synchub/alerts'; export {createNotification} from './storage';
+ export {dashboardWork,searchWorkOrders} from "./synchub/storage"; export {onEvents,onMessage} from './synchub/alerts'; export {createNotification} from './storage';
  import {loadCurrentUser,enforceOrgScoping,enforceHoaScoping} from './auth';
  export function setup(app){app.use(loadCurrentUser,enforceHoaScoping,enforceOrgScoping);registerSyncHubRoutes(app);registerNotificationRoutes(app);registerCompanyRoutes(app)}`,
         resolveDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -322,6 +322,32 @@ describe("SyncHub property reads and actions", () => {
   });
   after(async () => {
     await pool.end();
+  });
+  it("batches active work and finished pending approvals; omits former contractors from counts and search", async () => {
+    const actor = { id: "am", role: "contractor_manager", companyId: "hp", hoaCommunityId: null };
+    queries = [];
+    assert.equal((await hub.dashboardWork(actor, [])).needed.length, 0);
+    assert.equal(queries.length, 0);
+    assert.equal((await hub.dashboardWork(actor, ["home", "away"])).byCommunity.home.open, 1);
+    assert.equal(queries.length, 1);
+    const supervisor = { ...actor, id: "crew", role: "contractor" };
+    await run("UPDATE hub_items SET status='work_done',work_done_by='crew',work_done_at=now() WHERE id='a'");
+    const done = await hub.dashboardWork(supervisor, ["home"]);
+    assert.equal(done.crew.doneThisWeek, 1);
+    assert.deepEqual(done.crew.items, []);
+    await run("UPDATE hub_items SET status='completed',completed_by='am',completed_at=now() WHERE id='a'");
+    assert.equal((await hub.dashboardWork(supervisor, ["home"])).crew.doneThisWeek, 1);
+    await run(`UPDATE hub_item_companies SET removed_at=now() WHERE item_id='a';
+      UPDATE hub_items SET contractor_company_id='other',status='approved',completed_at=null WHERE id='a'`);
+    assert.equal((await hub.dashboardWork(actor, ["home"])).byCommunity.home.open, 0);
+    assert.deepEqual(await hub.searchWorkOrders(actor, ["home"], "Limb"), []);
+    await run(`UPDATE hub_items SET status='completed',completed_at=now() WHERE id='a';
+      INSERT INTO hub_overrides(item_id,staff_user_id,action,price_round,authorized_by_user_id,authorized_via,authorized_at,reason)
+      VALUES('a','staff','approve',1,'hoa','phone',now(),'requested')`);
+    const result = await hub.dashboardWork({ id: "hoa", role: "hoa_admin", companyId: null, hoaCommunityId: "home" }, ["home"]);
+    assert.equal(result.byCommunity.home.open, 2);
+    assert.equal(result.needed.find((n: any) => n.item.id === "a").reason, "Confirm a staff approval");
+    assert.equal(result.needed.length, (await api("hoa", "/needs-you")).total);
   });
   it("scopes all list roles and hides inaccessible items even with a supplied property", async () => {
     for (const user of ["staff", "pm", "hoa", "board", "am", "crew", "othercrew"]) {

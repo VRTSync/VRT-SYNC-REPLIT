@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type StatTone = "overdue" | "open" | "wait" | "done" | "count" | "count2" | "neutral";
+export type StatTone = "safety" | "overdue" | "open" | "wait" | "done" | "count" | "count2" | "neutral";
 
 export interface StatStripItem {
   value: ReactNode;

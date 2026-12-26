@@ -26,6 +26,7 @@
 }
 
 /* Tone helpers (shared by StatStrip and AttentionItem) */
+.vrt-app .vrt-tone--safety,
 .vrt-app .vrt-tone--overdue { --vrt-tone: var(--vrt-c-overdue); }
 .vrt-app .vrt-tone--open { --vrt-tone: var(--vrt-c-open); }
 .vrt-app .vrt-tone--wait { --vrt-tone: var(--vrt-c-wait); }

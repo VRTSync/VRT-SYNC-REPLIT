@@ -18,7 +18,7 @@ function addDays(ymd: string, deltaDays: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fixtures)", () => {
+describe("D2a role-aware app dashboard API (real routes, isolated PostgreSQL fixtures)", () => {
   let pool: pg.Pool;
   let client: pg.PoolClient;
   let api: any;
@@ -41,6 +41,8 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
   let portfolioClient: any;
   let contractA: any;
   let today: string;
+  let queries: string[];
+  let failQuery: RegExp | undefined;
 
   function moduleFor(database: any, connectionPool: any) {
     const mod = { exports: {} as any };
@@ -105,6 +107,11 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
       stdin: {
         contents: `
           import { registerAppDashboardRoutes } from "./routes/appDashboard";
+          import { registerSearchRoutes } from "./routes/search";
+          import { registerTaskRoutes } from "./routes/tasks";
+          import { registerHoaRoutes } from "./routes/hoa";
+          import { registerSyncHubRoutes } from "./routes/synchub";
+          export { activityKind } from "./routes/appDashboard";
           import { registerScheduleRoutes } from "./routes/schedule";
           import { registerContractRoutes } from "./routes/contracts";
           import { registerMapLayerRoutes } from "./routes/mapLayers";
@@ -117,6 +124,10 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
             app.use(loadCurrentUser);
             app.use("/api", enforceHoaScoping);
             app.use("/api", enforceOrgScoping);
+            registerSearchRoutes(app);
+            registerTaskRoutes(app);
+            registerHoaRoutes(app);
+            registerSyncHubRoutes(app);
             registerContractRoutes(app);
             registerScheduleRoutes(app);
             registerMapLayerRoutes(app);
@@ -151,7 +162,15 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
   beforeEach(async () => {
     client = await pool.connect();
     await client.query("BEGIN");
-    const database = drizzle(client);
+    queries = [];
+    failQuery = undefined;
+    for (const table of ["hub_items", "hub_item_companies", "hub_overrides", "notifications"]) {
+      await client.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING ALL) ON COMMIT DROP`);
+    }
+    const database = drizzle(client, { logger: { logQuery(sql) {
+      queries.push(sql);
+      if (failQuery?.test(sql)) throw new Error("Simulated read failure");
+    } } });
     let seq = 0;
     database.transaction = (async (fn: any) => {
       const name = `d1b_${++seq}`;
@@ -215,6 +234,204 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
 
   after(async () => {
     await pool?.end();
+  });
+
+  const dashboard = "/api/app/dashboard";
+  const properties = dashboard + "/properties";
+  async function order(number: number, options: {
+    property?: any; contractor?: any; assigned?: any; date?: string; status?: string; safety?: boolean; title?: string;
+  } = {}) {
+    const { property = communityA, contractor, assigned, date, safety, title, status } = options;
+    const { rows: [row] } = await client.query(`INSERT INTO hub_items(number,community_id,type,category,title,created_side,
+      created_by,status,contractor_company_id,crew_user_id,planned_date,safety,location_text,price_cents)
+      VALUES ($1,$2,'service_request','tree',$3,'hoa',$4,$5,$6,$7,$8,$9,'East gate',90000) RETURNING id`,
+    [number, property.id, title ?? `Prune ${number}`, hoaAdmin.id, status ?? (assigned ? "acknowledged" : contractor ? "submitted" : "needs_routing"),
+      contractor?.id, assigned?.id, date, !!safety]);
+    if (contractor) await client.query("INSERT INTO hub_item_companies(item_id,company_id) VALUES ($1,$2)", [row.id, contractor.id]);
+    return row.id;
+  }
+  async function notify(user: any, itemId: string | null, property = communityA, taskId?: string) {
+    await client.query(`INSERT INTO notifications(community_id,recipient_user_id,hub_item_id,related_task_id,type,title,body,created_at)
+      VALUES ($1,$2,$3,$4,'synchub.sent','Notice','Update',clock_timestamp())`, [property.id, user.id, itemId, taskId]);
+  }
+  async function windows() {
+    await saveSchedule(contractA.id, { services: ["Late", "Current", "Next"].map((name, i) => ({
+      name, category: "tree", kind: "counted", sortOrder: i,
+      windows: [{ startDate: addDays(today, i * 10 - 15), endDate: addDays(today, i * 10 - 9) }],
+    })), rates: [] });
+  }
+  async function draft(property: any) {
+    await api.storage.createInvoice({ communityId: property.id, contractorCompanyId: company.id, contractor: company.name,
+      completionDate: today, serviceType: "Landscape", cost: 125, status: "draft" });
+  }
+  it("orders properties by safety, late, then count; caps only work, counts hidden rows and uses Denver days", async () => {
+    await windows();
+    for (let n = 1; n <= 5; n++) await order(n, { property: communityB, safety: n === 5 });
+    await client.query("UPDATE hub_items SET updated_at=$1 WHERE number=5", [`${today} 04:00:00`]);
+    const { body } = await request(dashboard, pm);
+    assert.equal(body.needsTotal, (await request("/api/synchub/needs-you", pm)).body.total + 1);
+    assert.deepEqual(body.needsGroups.map((g: any) => [g.name, g.total, g.safety, g.late, g.moreWorkOrders]),
+      [[communityB.name, 5, 1, 0, 2], [communityA.name, 1, 0, 1, 0]]);
+    assert.deepEqual(body.needsGroups[0].summary, [{ label: "Route it", count: 5 }]);
+    assert.deepEqual(body.needs.map((n: any) => n.number), [5, 1, 2, null]);
+    assert.equal(body.needs[0].detail, "#5 · waiting 1 day");
+    assert.equal(body.needs[3].title, "1 contract service overdue");
+    assert.deepEqual(body.comingUp.map((c: any) => [c.text, c.propertyName]), [["Current", communityA.name], ["Next", communityA.name]]);
+    await client.query("UPDATE hub_items SET safety=false");
+    assert.equal((await request(dashboard, pm)).body.needsGroups[0].late, 1);
+    const single = (await request(`${dashboard}?communityId=${communityB.id}`, pm)).body;
+    assert.equal(single.needs.length, 5);
+    await order(6, { property: communityB, safety: true });
+    const capped = (await request(`${dashboard}?communityId=${communityB.id}`, pm)).body;
+    assert.equal(capped.needs.length, 5);
+    assert.equal(capped.needsGroups[0].moreWorkOrders, 1);
+    await order(7, { safety: true });
+    assert.equal((await request(dashboard, pm)).body.needsGroups[0].late, 1);
+    await client.query("UPDATE hub_items SET safety=false");
+    const third = await api.storage.createCommunity({ name: "A property" });
+    await api.storage.addCommunityMember(third.id, pm.id);
+    await order(8, { property: third });
+    assert.deepEqual((await request(dashboard, pm)).body.needsGroups.map((g: any) => g.name), [communityA.name, communityB.name, third.name]);
+  });
+  it("HOA approval uses safety wording; board has open counts but no needs", async () => {
+    await windows();
+    await order(1052, { contractor: company, status: "price_sent", safety: true });
+    const response = await request(dashboard, hoaAdmin);
+    assert.doesNotMatch(response.raw, /overdue/i);
+    assert.equal(response.body.needs[0].action.label, "Approve or decline");
+    assert.equal(response.body.needs[0].tone, "safety");
+    assert.deepEqual((await request(dashboard, boardMember)).body.needs, []);
+    const prop = (await request(properties, boardMember)).body.properties[0];
+    assert.equal(prop.city, null);
+    assert.deepEqual(prop.work, { open: 1, safety: 0, needsYou: 0, byCategory: { landscape: 0, tree: 1, irrigation: 0, snow: 0 } });
+  });
+  it("splits invoices, groups notifications and excludes inaccessible work and old task alerts", async () => {
+    for (const p of [communityA, communityB, communityB]) await draft(p);
+    const mine = await order(1052, { contractor: company });
+    const second = await order(1053, { contractor: company, property: communityB });
+    await notify(manager, mine);
+    await notify(manager, second, communityB);
+    await notify(manager, await order(1054, { contractor: otherCompany }));
+    await notify(manager, await order(1055));
+    const task = await api.storage.createTask({ title: "Old", createdBy: admin.id, communityId: communityA.id });
+    await notify(manager, null, communityA, task.id);
+    const response = await request(dashboard, manager);
+    assert.doesNotMatch(response.raw, /Prune 105[45]|Notice/);
+    assert.equal(response.body.needsTotal, 4);
+    assert.deepEqual(response.body.needs.filter((n: any) => n.kind === "invoice").map((n: any) => [n.title, n.detail]),
+      [["Draft invoice to send", "$125.00"], ["2 draft invoices to send", "$250.00"]]);
+    assert.deepEqual(response.body.activityGroups.map((g: any) => [g.name, g.unread, g.items[0].number]),
+      [[communityB.name, 1, 1053], [communityA.name, 1, 1052]]);
+    assert.deepEqual((await request(properties, manager)).body.properties.map((p: any) => p.work.open), [1, 1]);
+    assert.equal((await request("/api/search?q=Prune&types=work_order", manager)).body.length, 2);
+    await client.query("DELETE FROM hub_item_companies WHERE item_id=$1", [mine]);
+    assert.equal((await request(dashboard, manager)).body.activity.length, 1);
+  });
+  it("crew sees only its own actions, Denver week and price-safe titles everywhere", async () => {
+    await client.query("UPDATE companies SET crew_features=true WHERE id=$1", [company.id]);
+    const monday = addDays(today, -((new Date(today).getUTCDay() + 6) % 7));
+    const options = { assigned: crew, contractor: company };
+    const id = await order(1051, { ...options, title: "Prune $500", date: today });
+    await notify(crew, id);
+    await order(1052, { ...options, date: addDays(monday, -1) });
+    await order(1053, { ...options, date: addDays(monday, 7), title: "Prune 500 dollars" });
+    await order(1054, { ...options, safety: true });
+    await notify(crew, await order(1055, { ...options, assigned: await makeUser("contractor", { companyId: company.id }) }));
+    for (const n of [1056, 1057]) await order(n, { ...options, status: "completed" });
+    await client.query(`UPDATE hub_items SET completed_by=$1, completed_at=$2::timestamp + CASE WHEN number=1056 THEN interval '8 hours' ELSE interval '4 hours' END WHERE number IN (1056,1057)`, [crew.id, monday]);
+    const res = await request(dashboard, crew);
+    assert.doesNotMatch(res.raw, /500 dollars|\$500|Prune 1055/);
+    assert.deepEqual(res.body.strip.map((n: any) => [n.key, n.value, n.href]), [["open", "4", "/synchub"], ["plannedThisWeek", "1", "/synchub"], ["doneThisWeek", "1", "/synchub"]]);
+    assert.deepEqual(res.body.needs.map((n: any) => n.number), [1054, 1052, 1051]);
+    assert.match(res.body.needs[1].detail, /Was planned for/);
+    assert.equal(res.body.needs[2].detail, "#1051 · Planned for today");
+    assert.equal(res.body.needs[2].title, "#1051");
+    assert.equal(res.body.activityGroups[0].items[0].title, "#1051");
+    assert.equal(res.body.comingUp[0].text, "#1053");
+    const search = "/api/search?q=gate&types=work_order";
+    const found = await request(search, crew);
+    assert.doesNotMatch(found.raw, /500 dollars|\$500|#1055/);
+    assert.ok(found.body.some((r: any) => r.label === "#1051"));
+    await client.query("UPDATE companies SET crew_features=false WHERE id=$1", [company.id]);
+    const off = (await request(dashboard, crew)).body;
+    assert.equal(off.crewFeaturesOff, true);
+    assert.deepEqual([off.needs, off.activity, off.comingUp, (await request(search, crew)).body], [[], [], [], []]);
+  });
+  it("keeps default phone search byte-identical and legacy endpoints available; ranks exact work numbers first", async () => {
+    const id = await order(1052, { contractor: company, title: "Prune limb" });
+    await order(10520, { contractor: company, title: "Prune 1052" });
+    const task = await api.storage.createTask({ title: "Prune", createdBy: hoaAdmin.id, assignedTo: crew.id,
+      communityId: communityA.id, origin: "HOA", contractorCompanyId: company.id });
+    const expected = api.storage.toTaskResponse(await api.storage.searchAll("Prune", [communityA.id, communityB.id], [], manager.id, false), manager);
+    assert.ok(expected.some((r: any) => r.id === task.id));
+    const search = "/api/search?q=Prune";
+    assert.equal((await request(search, manager)).raw, JSON.stringify(expected));
+    for (const q of ["1052", "%231052", "limb", "gate"]) {
+      const result = await request(`/api/search?types=work_order&q=${q}`, manager);
+      assert.ok(result.body.some((r: any) => r.id === id));
+      if (q.includes("1052")) assert.equal(result.body[0].id, id);
+    }
+    const mixed = await request(search + "&types=asset,work_order", manager);
+    assert.deepEqual(mixed.body.map((n: any) => n.type), ["work_order", "work_order"]);
+    for (const [path, person] of [["/api/tasks", crew], ["/api/hoa/requests", hoaAdmin]]) {
+      const result = await request(path, person);
+      assert.equal(result.status, 200);
+      assert.ok(result.raw.includes(task.id));
+    }
+  });
+  it("returns schedules, invoices and null property work on a hub failure but fails a schedule error", async () => {
+    await windows();
+    await draft(communityA);
+    await notify(manager, await order(1052, { contractor: company }));
+    failQuery = /join "hub_items"/;
+    const res = await request(dashboard, manager);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.workUnavailable, true);
+    assert.deepEqual(res.body.needs.map((n: any) => n.kind), ["schedule", "invoice"]);
+    assert.equal(res.body.strip[0].value, "1");
+    assert.equal(res.body.comingUp.length, 2);
+    assert.equal((await request(properties, manager)).body.properties[0].work, null);
+    failQuery = /"contract_services"/;
+    assert.equal((await request(dashboard, manager)).status, 500);
+  });
+  it("keeps cold query counts fixed from 2 to 12 properties and never queries customer tasks", async t => {
+    async function measure() {
+      api.boundsCache.clearCommunityBoundsCache();
+      const counts = [];
+      for (const path of [dashboard, properties]) {
+        queries = [];
+        const res = await request(path, pm);
+        assert.equal(res.status, 200);
+        assert.doesNotMatch(queries.join("\n"), /\b(?:from|join) "?(tasks|task_completions)"?\b/i);
+        assert.equal(queries.filter(q => q.includes('join "hub_items"')).length, path === dashboard ? 2 : 1);
+        counts.push(queries.length);
+      }
+      return counts;
+    }
+    await notify(pm, await order(101));
+    const two = await measure();
+    for (let n = 0; n < 10; n++) {
+      const property = await api.storage.createCommunity({ name: `Extra ${n}` });
+      await api.storage.addCommunityMember(property.id, pm.id);
+      await notify(pm, await order(200 + n, { property }), property);
+    }
+    const twelve = await measure();
+    t.diagnostic(`dashboard, properties: 2 = ${two}; 12 = ${twelve}`);
+    assert.deepEqual(twelve, two);
+    assert.equal((await request(dashboard, pm)).body.activityGroups.length, 6);
+  });
+  it("maps every notification kind and limits multi-property vs single activity", async () => {
+    for (const [kind, events] of Object.entries({ new: "sent routed rerouted crew_assigned instructions", acknowledged: "acknowledged",
+      price: "price_sent screened alerted revision_asked", approved: "approved", declined: "declined", done: "crew_done completed",
+      reopened: "reopened", message: "message mention", moved: "not_ours handled_outside cancelled", other: "limit_changed unknown" })) {
+      for (const event of events.split(" ")) assert.equal(api.activityKind(`synchub.${event}`), kind);
+    }
+    for (let i = 0; i < 12; i++) await notify(pm, null);
+    const all = (await request(dashboard, pm)).body;
+    assert.equal(all.activityGroups[0].items.length, 3);
+    assert.equal(all.activityGroups[0].items[0].href, null);
+    assert.equal(all.activity.length, 5);
+    assert.equal((await request(`${dashboard}?communityId=${communityA.id}`, pm)).body.activityGroups[0].items.length, 10);
   });
 
   it("1. Staff overview: strip has the three platform numbers and needs omit zero-count items", async () => {
@@ -474,10 +691,8 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
       assert.equal(dashRes.body.strip.snow[1].value, "As needed");
       assert.equal(dashRes.body.strip.snow[2].value, "Billed hourly");
 
-      // Needs: only open service, NEVER late/pastWindow items, all actions are "View"
-      assert.equal(dashRes.body.needs.length, 1);
-      assert.equal(dashRes.body.needs[0].title, "Open now service");
-      assert.equal(dashRes.body.needs[0].action.label, "View");
+      assert.deepEqual(dashRes.body.needs, []);
+      assert.deepEqual(dashRes.body.comingUp.map((n: any) => n.text), ["Closed 8 days ago", "Open now service"]);
 
       // Coming up: includes 8-day closed item as "Past its window" (wait), excludes 3-day closed item
       const pastItems = dashRes.body.comingUp.filter((c: any) => c.when === "Past its window");
@@ -488,7 +703,7 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
     }
   });
 
-  it("6. Crew supervisor: tasks only, property picker works, zero schedule items/counts and zero prices or invoices in JSON", async () => {
+  it("6. Crew supervisor: ignores old tasks, property picker works, zero schedule items/counts and zero prices or invoices in JSON", async () => {
     const ute = uteCreekSchedule();
     await saveSchedule(contractA.id, {
       services: [
@@ -521,7 +736,7 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
       status: "draft",
     });
 
-    // Create a task due today assigned to crew
+    // Legacy phone tasks stay accessible but do not feed the dashboard.
     await api.storage.createTask({
       communityId: communityA.id,
       title: "Fix valve box #4",
@@ -535,10 +750,9 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
       const res = await request(url, crew);
       assert.equal(res.status, 200, res.raw);
 
-      // Task due today appears in needs with action "Start"
-      const taskNeed = res.body.needs.find((n: any) => n.title.includes("Fix valve box #4"));
-      assert.ok(taskNeed, `Task due today must appear in crew needs for ${url}`);
-      assert.equal(taskNeed.action.label, "Start");
+      assert.deepEqual(res.body.needs, []);
+      assert.equal(res.body.crewFeaturesOff, true);
+      assert.doesNotMatch(res.raw, /Fix valve/);
 
       // Zero schedule items in needs (no open- keys) or comingUp (no Schedule source)
       assert.ok(!res.body.needs.some((n: any) => String(n.key).startsWith("open-")), `Crew needs must not include open- schedule items: ${res.raw}`);
@@ -622,6 +836,8 @@ describe("D1b role-aware app dashboard API (real routes, isolated PostgreSQL fix
 
     assert.deepEqual(pA1.center, expectedBounds1.center);
     assert.deepEqual(pA1.bounds, expectedBounds1.bounds);
+    const warm = await request(properties, admin);
+    assert.deepEqual(warm.body.properties.find((p: any) => p.id === communityA.id).bounds, expectedBounds1.bounds);
     assert.equal(pB1.center, null);
     assert.equal(pB1.bounds, null);
 
