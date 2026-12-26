@@ -18,11 +18,11 @@ async function load(relative) {
 test("each role has exactly the approved ordered sidebar labels and legacy destinations", async () => {
   const { navFor } = await load("nav.ts");
   const expected = {
-    property_manager: ["Dashboard", "Schedule", "SyncHub", "Tasks", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
-    hoa_admin: ["Dashboard", "Schedule", "SyncHub", "Tasks", "Requests", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
-    hoa_member: ["Dashboard", "Schedule", "SyncHub", "Requests", "Map", "Invoices", "Documents", "Reports", "Contacts"],
-    contractor_manager: ["Dashboard", "Schedule", "SyncHub", "Tasks", "Map"],
-    contractor: ["Dashboard", "My work", "My Tasks", "Map"],
+    property_manager: ["Dashboard", "Schedule", "SyncHub", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
+    hoa_admin: ["Dashboard", "Schedule", "SyncHub", "Map", "Invoices", "Documents", "Reports", "Users", "Contacts"],
+    hoa_member: ["Dashboard", "Schedule", "SyncHub", "Map", "Invoices", "Documents", "Reports", "Contacts"],
+    contractor_manager: ["Dashboard", "Schedule", "SyncHub", "Map"],
+    contractor: ["Dashboard", "My work", "Map"],
     admin: ["Dashboard", "Schedule", "SyncHub", "Communities", "Commercial Clients", "Users", "Contacts", "Contracts", "Invoices", "Reports", "SyncHub reports",
       "Templates", "Asset Types", "Xeriscape Planner", "Data Import", "Exports"],
   };

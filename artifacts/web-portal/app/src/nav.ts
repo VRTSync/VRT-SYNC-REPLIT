@@ -45,20 +45,20 @@ export function navFor(role: string): NavGroup[] {
   switch (role) {
     case "admin": return admin();
     case "property_manager": { const b = "/web/pm"; return [{ items: [dash, schedule, hubCounted,
-      it(b, "Tasks", "check", "/tasks"), it(b, "Map", "map", "/map"), it(b, "Invoices", "dollar", "/invoices"),
+      it(b, "Map", "map", "/map"), it(b, "Invoices", "dollar", "/invoices"),
       it(b, "Documents", "file", "/documents"), it(b, "Reports", "bar", "/reports"), it(b, "Users", "users", "/users"),
       it(b, "Contacts", "contact", "/contacts")] }]; }
     case "hoa_admin": { const b = "/web/hoa"; return [{ items: [dash, schedule, hubCounted,
-      it(b, "Tasks", "check", "/tasks"), it(b, "Requests", "inbox", "/requests"), it(b, "Map", "map", "/map"),
+      it(b, "Map", "map", "/map"),
       it(b, "Invoices", "dollar", "/invoices"), it(b, "Documents", "file", "/documents"), it(b, "Reports", "bar", "/reports"),
       it(b, "Users", "users", "/users"), it(b, "Contacts", "contact", "/contacts")] }]; }
     case "hoa_member": { const b = "/web/hoa"; return [{ items: [dash, schedule, hub,
-      it(b, "Requests", "inbox", "/requests"), it(b, "Map", "map", "/map"), it(b, "Invoices", "dollar", "/invoices"),
+      it(b, "Map", "map", "/map"), it(b, "Invoices", "dollar", "/invoices"),
       it(b, "Documents", "file", "/documents"), it(b, "Reports", "bar", "/reports"), it(b, "Contacts", "contact", "/contacts")] }]; }
     case "contractor_manager": { const b = "/web/contractor"; return [{ items: [dash, schedule, hubCounted,
-      it(b, "Tasks", "check", "/tasks"), it(b, "Map", "map", "/map")] }]; }
+      it(b, "Map", "map", "/map")] }]; }
     case "contractor": { const b = "/web/contractor"; return [{ items: [dash, { ...hubCounted, label: "My work" },
-      it(b, "My Tasks", "check", "/tasks"), it(b, "Map", "map", "/map")] }]; }
+      it(b, "Map", "map", "/map")] }]; }
     default: return [{ items: [dash] }];
   }
 }

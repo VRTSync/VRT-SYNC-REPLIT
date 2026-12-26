@@ -123,7 +123,7 @@ window.PortalTopbar = (function () {
       const sorted = [...unread, ...read];
       body.innerHTML = sorted.map(n => _renderNotifItem(n)).join('');
       body.querySelectorAll('.tb-notif-item').forEach(item => {
-        item.addEventListener('click', () => _onNotifClick(item.dataset.notifId, item.dataset.type, item.dataset.taskId, item.classList.contains('tb-notif-unread')));
+        item.addEventListener('click', () => _onNotifClick(item.dataset.notifId, item.dataset.type, item.dataset.taskId, item.dataset.hubId, item.classList.contains('tb-notif-unread')));
       });
     } catch (e) {
       body.innerHTML = '<div class="tb-notif-empty">Failed to load notifications.</div>';
@@ -135,7 +135,7 @@ window.PortalTopbar = (function () {
     const timeAgo = _timeAgo(n.createdAt);
     const icon = _notifIcon(n.type);
     return `
-      <div class="tb-notif-item ${isUnread ? 'tb-notif-unread' : ''}" data-notif-id="${_esc(n.id)}" data-type="${_esc(n.type || '')}" data-task-id="${_esc(n.relatedTaskId || '')}">
+      <div class="tb-notif-item ${isUnread ? 'tb-notif-unread' : ''}" data-testid="button-notification-${_esc(n.id)}" data-hub-id="${_esc(n.hubItemId || '')}" data-notif-id="${_esc(n.id)}" data-type="${_esc(n.type || '')}" data-task-id="${_esc(n.relatedTaskId || '')}">
         <div class="tb-notif-item-icon">${icon}</div>
         <div class="tb-notif-item-body">
           <div class="tb-notif-item-title">${_esc(n.title)}</div>
@@ -155,7 +155,7 @@ window.PortalTopbar = (function () {
     return svg('<path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>');
   }
 
-  async function _onNotifClick(notifId, type, taskId, wasUnread) {
+  async function _onNotifClick(notifId, type, taskId, hubId, wasUnread) {
     if (!notifId) return;
     try {
       await apiFetch('/api/notifications/' + notifId + '/read', { method: 'PUT' });
@@ -176,7 +176,9 @@ window.PortalTopbar = (function () {
     const router = window.PortalRouter || window.AdminRouter;
     if (!router) return;
 
-    if (taskId) {
+    if (window.PortalRouter && (hubId || taskId)) {
+      window.location.assign(hubId ? '/app/synchub/items/' + encodeURIComponent(hubId) : '/app/synchub');
+    } else if (taskId) {
       window._pendingOpenTaskDetail = taskId;
       router.navigate('tasks', true, {});
     } else if (type && type.includes('invoice')) {
@@ -184,7 +186,8 @@ window.PortalTopbar = (function () {
     } else if (type && type.includes('document')) {
       router.navigate('documents', true, {});
     } else {
-      router.navigate('dashboard', true, {});
+      if (window.PortalRouter) window.location.assign('/app');
+      else router.navigate('dashboard', true, {});
     }
   }
 
@@ -231,7 +234,7 @@ window.PortalTopbar = (function () {
     dd.innerHTML = `
       <div class="tb-menu-header">Switch Community</div>
       ${communities.map(c => `
-        <div class="tb-menu-item ${active && active.id === c.id ? 'tb-menu-item--active' : ''}" data-community-id="${_esc(c.id)}">
+        <div class="tb-menu-item ${active && active.id === c.id ? 'tb-menu-item--active' : ''}" data-community-id="${_esc(c.id)}" data-testid="switch-community-${_esc(c.id)}">
           <span class="tb-menu-item-label">${_esc(c.name)}</span>
           ${active && active.id === c.id ? '<span class="tb-menu-check">\u2713</span>' : ''}
         </div>
@@ -242,6 +245,7 @@ window.PortalTopbar = (function () {
         const id = item.dataset.communityId;
         _closeAllDropdowns();
         if (window.PortalState) window.PortalState.setActiveCommunity(id);
+        if (window.PortalRouter?.getCurrentRoute() === 'communities') window.location.assign('/app');
       });
     });
     return dd;
@@ -298,6 +302,13 @@ window.PortalTopbar = (function () {
   function _initGlobalAddMenu() {
     const btn = document.getElementById('global-add-btn');
     if (!btn) return;
+    if (window.PortalState) {
+      if (!['property_manager', 'hoa_admin', 'contractor_manager'].includes(PortalState.getUser()?.role)) {
+        btn.remove();
+        return;
+      }
+      btn.style.removeProperty('display');
+    }
     btn.disabled = false;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -310,19 +321,17 @@ window.PortalTopbar = (function () {
     const user = state ? state.getUser() : null;
     const role = user ? user.role : '';
 
+    if (window.PortalState) {
+      const menu = document.createElement('div');
+      menu.className = 'tb-menu-dropdown';
+      menu.innerHTML = `
+        <div class="tb-menu-header">Quick Actions</div>
+        <a class="tb-menu-item" data-testid="create-service-request" href="/app/synchub?new=service_request">${_menuIcon('task')} Service Request</a>
+        <a class="tb-menu-item" data-testid="create-extra-work" href="/app/synchub?new=extra_work">${_menuIcon('doc')} Extra Work</a>`;
+      return menu;
+    }
     let items = [];
-    if (role === 'property_manager') {
-      items = [
-        { label: 'Create Task', icon: _menuIcon('task'), action: 'create_task', enabled: true },
-        { label: 'Add User', icon: _menuIcon('user'), action: null, enabled: false },
-        { label: 'Upload Document', icon: _menuIcon('doc'), action: 'documents', enabled: false },
-      ];
-    } else if (role === 'hoa_admin') {
-      items = [
-        { label: 'New Request', icon: _menuIcon('task'), action: 'create_request', enabled: true },
-        { label: 'Upload Document', icon: _menuIcon('doc'), action: 'documents', enabled: false },
-      ];
-    } else if (role === 'admin') {
+    if (role === 'admin') {
       items = [
         { label: 'Create Task', icon: _menuIcon('task'), action: 'create_task', enabled: true },
         { label: 'Add User', icon: _menuIcon('user'), action: 'users', enabled: true },
@@ -354,12 +363,6 @@ window.PortalTopbar = (function () {
           window._pendingOpenCreateTask = true;
           const router = window.PortalRouter || window.AdminRouter;
           if (router) router.navigate('tasks', true, {});
-          return;
-        }
-        if (action === 'create_request') {
-          window._pendingOpenNewRequest = true;
-          const router = window.PortalRouter || window.AdminRouter;
-          if (router) router.navigate('requests', true, {});
           return;
         }
         const router = window.PortalRouter || window.AdminRouter;

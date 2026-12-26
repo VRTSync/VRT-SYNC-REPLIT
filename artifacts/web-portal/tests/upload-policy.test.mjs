@@ -100,7 +100,7 @@ test("all portal shells and /app allow exact storage host in connect-src without
   const cases = [
     { route: "/web/login", user: null },
     { route: "/web/admin/dashboard", user: "admin" },
-    { route: "/web/hoa/dashboard", user: "hoa_admin" },
+    { route: "/web/hoa/documents", user: "hoa_admin" },
     { route: "/web/portfolio/dashboard", user: "client_admin" },
     { route: "/app", user: "admin" },
   ];

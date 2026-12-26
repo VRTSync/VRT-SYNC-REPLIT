@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { api, errorMessage } from "../api";
 import { useCommunity } from "../community";
 import { taskHref } from "../dest";
@@ -36,6 +36,7 @@ export function Notifications({ role }: { role: string }) {
   const c = useCommunity();
   const [, setLocation] = useLocation();
   const [open, setOpen] = useState(false);
+  const [legacyTask, setLegacyTask] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -66,6 +67,7 @@ export function Notifications({ role }: { role: string }) {
 
   const openItem = async (n: Notification, close: (f?: boolean) => void) => {
     setErr(null);
+    setLegacyTask(false);
     setBusyId(n.id);
     try {
       if (!n.readAt) {
@@ -76,6 +78,10 @@ export function Notifications({ role }: { role: string }) {
       let href: string | null = null;
       if (n.hubItemId) {close(false);setLocation("/synchub/items/"+encodeURIComponent(n.hubItemId));return;}
       if (n.relatedTaskId) {
+        if (!isStaff(role)) {
+          setLegacyTask(true);
+          return;
+        }
         const task = await api<{ id: string; communityId: string | null }>("/api/tasks/" + encodeURIComponent(n.relatedTaskId));
         if (!c.persistFor(task.communityId)) throw new Error("That task belongs to a community you can't open from here.");
         href = taskHref(role, task.id, task.communityId);
@@ -107,7 +113,7 @@ export function Notifications({ role }: { role: string }) {
       buttonTestId="button-notifications"
       panelLabel="Notifications"
       panelClassName="tb-notif-panel"
-      onOpenChange={(o) => { setOpen(o); setErr(null); }}
+      onOpenChange={(o) => { setOpen(o); setErr(null); setLegacyTask(false); }}
       buttonContent={
         <>
           <Icon name="bell" />
@@ -131,6 +137,9 @@ export function Notifications({ role }: { role: string }) {
               {markAll.isPending ? "Marking" : "Mark all as read"}
             </button>
           </div>
+          {legacyTask && <div className="vrt-menu-msg" role="status">
+            This is from the old task list. New work is in <Link href="/synchub" onClick={() => close(false)} data-testid="link-old-task-synchub">SyncHub</Link>.
+          </div>}
           {unread.error && <div className="vrt-inline-error" role="alert">Unable to refresh unread notifications.</div>}
           {(err || markAll.error) && <div className="vrt-inline-error" role="alert">{err ?? errorMessage(markAll.error)}</div>}
           <div className="tb-notif-body">
@@ -142,7 +151,7 @@ export function Notifications({ role }: { role: string }) {
                 <button type="button" className="btn btn-sm btn-secondary" onClick={() => void list.refetch()} data-testid="button-retry-notifications">Try again</button>
               </div>
             ) : items.length === 0 ? (
-              <div className="tb-notif-empty">You're all caught up. New task updates and requests will show here.</div>
+              <div className="tb-notif-empty">You're all caught up. New updates show here.</div>
             ) : (
               <ul className="vrt-plain-list">
                 {items.map((n) => (

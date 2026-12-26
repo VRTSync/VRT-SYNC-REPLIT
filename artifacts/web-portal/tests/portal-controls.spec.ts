@@ -88,74 +88,77 @@ test('asset type row actions survive rerenders and retain the deactivation confi
   expect(await page.evaluate(() => (window as any).calls.filter((c: any) => c[2]?.method === 'PATCH').length)).toBe(1);
 });
 
-test('dashboard delegation preserves params, propagation, guards, keyboard and rerenders', async ({ page }) => {
+const route = 'invoices';
+test(`${route} retry delegates exactly once after repeated renders`, async ({ page }) => {
   await harness(page, true);
-  await page.addScriptTag({ url: '/portal-static/pages/dashboard.js' });
-  await page.evaluate(() => {
-    const w = window as any;
-    w.draw = () => {
-      document.querySelector('main')!.innerHTML =
-        w._renderServiceDayWidget([], [], {}) +
-        w._renderWaterUsageWidget([]) +
-        w._renderAttentionRequired([{ id: "task'1", reason: 'Overdue', label: 'Late', color: 'red' }], {}) +
-        w.PortalModules.quickLinksModule({ title: 'Links', links: [{ label: 'Map', route: 'map' }, { label: 'Disabled' }] }) +
-        '<button data-portal-action="new-request">New request</button>';
-      document.querySelector('.cc-widget--water')!.addEventListener('click', () => w.calls.push(['parent']));
-    };
-    w.draw();
-    w.openTaskDetail = (id: string) => w.calls.push(['task', id]);
-  });
-  await page.locator('.cc-widget--service').focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Space');
-  await page.locator('.cc-attn-row').focus();
-  await page.keyboard.press('Space');
-  await page.getByRole('button', { name: 'View Report' }).click();
-  await page.evaluate(() => { delete (window as any).openNewRequestForm; });
-  await page.getByRole('button', { name: 'New request' }).click(); // missing global is guarded
-  await page.evaluate(() => { (window as any).openNewRequestForm = () => (window as any).calls.push(['new']); });
-  await page.getByRole('button', { name: 'New request' }).click();
-  await page.evaluate(() => { for (let i = 0; i < 10; i++) (window as any).draw(); });
-  await page.getByRole('button', { name: 'Map', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Disabled' })).toBeDisabled();
-  expect(await page.evaluate(() => (window as any).calls)).toEqual([
-    ['navigate', 'service-schedule', true, {}], ['navigate', 'service-schedule', true, {}],
-    ['task', "task'1"], ['navigate', 'reports', true, { report: 'water-usage' }],
-    ['new'], ['navigate', 'map', true, {}],
-  ]);
-  // Keyboard role buttons must cancel the browser's Space scroll default.
-  expect(await page.locator('.cc-attn-row').evaluate(el => !el.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })))).toBe(true);
+  await page.addScriptTag({ url: `/portal-static/pages/${route}.js` });
+  await page.evaluate(async route => {
+    for (let i = 0; i < 3; i++) await (window as any).pages[route](document.querySelector('main'));
+  }, route);
+  await page.getByRole('button', { name: 'Retry' }).click();
+  expect(await page.evaluate(() => (window as any).calls)).toEqual([['refresh']]);
 });
 
-test('dashboard request action opens the existing Requests form through its real helper', async ({ page }) => {
-  await harness(page, true);
-  await page.addScriptTag({ url: '/portal-static/pages/requests.js' });
-  await page.evaluate(() => {
-    const w = window as any;
-    w.PortalAPI.apiFetch = async () => [];
-    w.PortalRouter.navigate = (...args: unknown[]) => {
-      w.calls.push(['navigate', ...args]);
-      w.pages.requests(document.querySelector('main'));
-    };
-    document.querySelector('main')!.innerHTML =
-      '<button data-portal-action="new-request">New request</button>';
-  });
-  await page.getByRole('button', { name: 'New request' }).click();
-  await expect(page.locator('#req-form-overlay')).toBeVisible();
-  expect(await page.evaluate(() => (window as any).calls)).toEqual([['navigate', 'requests', true, {}]]);
-  expect(await page.evaluate(() => (window as any)._pendingOpenNewRequest)).toBe(false);
-  await page.locator('#req-cancel').click();
-  await expect(page.locator('#req-form-overlay')).toBeHidden();
-});
-
-for (const route of ['tasks', 'requests', 'invoices']) {
-  test(`${route} retry delegates exactly once after repeated renders`, async ({ page }) => {
-    await harness(page, true);
-    await page.addScriptTag({ url: `/portal-static/pages/${route}.js` });
-    await page.evaluate(async route => {
-      for (let i = 0; i < 3; i++) await (window as any).pages[route](document.querySelector('main'));
-    }, route);
-    await page.getByRole('button', { name: 'Retry' }).click();
-    expect(await page.evaluate(() => (window as any).calls)).toEqual([['refresh']]);
+// Exercise each built customer shell and its real Map and topbar scripts.
+// Keep tiles, the API and destination pages independent of live accounts.
+for (const [role, shell] of Object.entries({
+  property_manager: 'pm', hoa_admin: 'hoa', hoa_member: 'hoa', contractor_manager: 'contractor', contractor: 'contractor',
+})) {
+  test(`Map navigation, quick actions and notifications for ${role}`, async ({ page }) => {
+    const errors: string[] = [];
+    const reads: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    const map = `/web/${shell}/map`;
+    await page.route(map, r => r.fulfill({ path: `dist/templates/${shell}-shell.html` }));
+    await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
+    await page.route('/leaflet-map.html', r => r.fulfill({ contentType: 'text/html', body: '<body></body>' }));
+    await page.route(/\/app(?:[/?]|$)/, r => r.fulfill({ contentType: 'text/html', body: '<main>Destination</main>' }));
+    await page.route('**/api/**', r => {
+      const path = new URL(r.request().url()).pathname;
+      if (path === '/api/drive') return r.fulfill({ json: { folders: [], files: [] } });
+      if (path === '/api/auth/me') return r.fulfill({ json: { user: { id: 'u', role } } });
+      if (path === '/api/communities') return r.fulfill({ json: [{ id: 'a', name: 'First' }] });
+      if (path === '/api/notifications') return r.fulfill({ json: [
+        { id: 'old', relatedTaskId: 't', title: 'Old' }, { id: 'hub', relatedTaskId: 't', hubItemId: 'i', title: 'Work' },
+      ] });
+      if (r.request().method() === 'PUT') reads.push(path);
+      return r.fulfill({ json: [] });
+    });
+    const links = ['dashboard', ...(role === 'contractor' ? ['my-work'] : ['schedule', 'synchub'])];
+    for (const link of links) {
+      await page.goto(map);
+      await expect(page.locator('#map-iframe')).toBeVisible();
+      await expect(page.locator('#nav-links a[href*="/tasks"], #nav-links a[href*="/requests"]')).toHaveCount(0);
+      if (role === 'contractor') await expect(page.getByTestId('link-nav-schedule')).toHaveCount(0);
+      await page.getByTestId('link-nav-' + link).click();
+      const dest = link === 'dashboard' ? '/app' : link === 'schedule' ? '/app/schedule' : '/app/synchub';
+      await expect(page).toHaveURL(dest);
+    }
+    await page.goto(map);
+    await expect(page.locator('#map-iframe')).toBeVisible();
+    if (shell !== 'contractor') {
+      const tools = ['Invoices', 'Documents', 'Reports', 'Contacts'];
+      if (role !== 'hoa_member') tools.push('Users');
+      for (const tool of tools) {
+        await page.getByTestId('link-nav-' + tool.toLowerCase()).click();
+        await expect(page.locator('#page-content h1').first()).toHaveText(tool);
+      }
+    }
+    const create = page.getByTestId('button-create');
+    if (role === 'hoa_member' || role === 'contractor') await expect(create).toHaveCount(0);
+    else {
+      await create.click();
+      await expect(page.getByTestId('create-service-request')).toHaveAttribute('href', '/app/synchub?new=service_request');
+      await expect(page.getByTestId('create-extra-work')).toHaveAttribute('href', '/app/synchub?new=extra_work');
+    }
+    for (const id of ['old', 'hub']) {
+      await page.goto(map);
+      await page.getByTestId('button-notifications').click();
+      await page.getByTestId('button-notification-' + id).click();
+      await expect(page).toHaveURL(id === 'old' ? '/app/synchub' : '/app/synchub/items/i');
+    }
+    expect(reads).toEqual(['/api/notifications/old/read', '/api/notifications/hub/read']);
+    expect(errors).toEqual([]);
   });
 }

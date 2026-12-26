@@ -582,38 +582,29 @@ app.get(/^\/web\/admin\/(?!login).*$/, requireRole(["admin"]), (_req: Request, r
   res.send(adminShell.replace("</head>", `${tokenScript}</head>`));
 });
 
-// Contractor routes
-app.get("/web/contractor", (_req: Request, res: Response) =>
-  res.redirect("/web/contractor/dashboard")
-);
-
-app.get(/^\/web\/contractor\/.*$/, requireRole(["contractor", "contractor_manager"]), (_req: Request, res: Response) => {
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.send(contractorShell);
-});
-
-// HOA routes
-app.get("/web/hoa", (_req: Request, res: Response) =>
-  res.redirect("/web/hoa/dashboard")
-);
-
-app.get(/^\/web\/hoa\/.*$/, requireRole(["hoa_admin", "hoa_member"]), (_req: Request, res: Response) => {
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.send(hoaShell);
-});
-
-// PM routes
-app.get("/web/pm", (_req: Request, res: Response) =>
-  res.redirect("/web/pm/dashboard")
-);
-
-app.get(/^\/web\/pm\/.*$/, requireRole(["property_manager"]), (_req: Request, res: Response) => {
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.send(pmShell);
-});
+// Keep bookmarks and the remaining pages behind exactly the same guard.
+function customerPortal(base: string, roles: string[], shell: string) {
+  const guard = requireRole(roles);
+  const noStore = (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  };
+  app.get([base, base + "/dashboard"], noStore, guard, (_req, res) => res.redirect(302, "/app"));
+  function retireWorkPage(page: string, action: string) {
+    app.get(new RegExp(`^${base}/${page}(?:/.*)?$`), noStore, guard, (req, res) => {
+      res.redirect(302, req.query.action === action ? "/app/synchub?new=service_request" : "/app/synchub");
+    });
+  }
+  retireWorkPage("tasks", "create_task");
+  if (base === "/web/hoa") {
+    retireWorkPage("requests", "create_request");
+    app.get(base + "/service-schedules", noStore, guard, (_req, res) => res.redirect(302, "/app/schedule"));
+  }
+  app.get(new RegExp(`^${base}/.*$`), noStore, guard, (_req, res) => res.type("html").send(shell));
+}
+customerPortal("/web/contractor", ["contractor", "contractor_manager"], contractorShell);
+customerPortal("/web/hoa", ["hoa_admin", "hoa_member"], hoaShell);
+customerPortal("/web/pm", ["property_manager"], pmShell);
 
 // Portfolio routes (client_admin + admin)
 app.get("/web/portfolio", (_req: Request, res: Response) =>

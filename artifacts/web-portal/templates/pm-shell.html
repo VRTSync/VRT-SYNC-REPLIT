@@ -40,10 +40,10 @@
           <div id="community-area"></div>
         </div>
         <div class="topbar-right">
-          <button class="topbar-icon-btn btn-primary-icon" id="global-add-btn" title="New action" disabled>
+          <button class="topbar-icon-btn btn-primary-icon" id="global-add-btn" data-testid="button-create" title="Create" style="display:none" disabled>
             <span style="font-size:20px;font-weight:300;line-height:1;margin-top:-1px;">+</span>
           </button>
-          <button class="topbar-icon-btn" id="notif-btn" title="Notifications" disabled>
+          <button class="topbar-icon-btn" id="notif-btn" data-testid="button-notifications" title="Notifications" disabled>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
               <path d="M13.73 21a2 2 0 01-3.46 0"/>
@@ -77,9 +77,6 @@
   <script src="/portal-static/portal-modules.js"></script>
   <script src="/portal-static/portal-role-copy.js"></script>
   <script src="/portal-static/pages/communities.js"></script>
-  <script src="/portal-static/pages/dashboard.js"></script>
-  <script src="/portal-static/pages/tasks.js"></script>
-  <script src="/portal-static/pages/task-detail.js"></script>
   <script src="/portal-static/pages/map.js"></script>
   <script src="/portal-static/pages/documents.js"></script>
   <script src="/portal-static/pages/invoices.js"></script>
@@ -87,8 +84,7 @@
   <script src="/portal-static/pages/reports.js"></script>
   <script src="/portal-static/pages/contacts.js"></script>
   <script src="/portal-static/pages/account.js"></script>
-  <script src="/portal-static/portal.js"></script>
   <script src="/portal-static/portal-topbar.js"></script>
-  <script>PortalTopbar.init();</script>
+  <script src="/portal-static/portal.js"></script>
 </body>
 </html>

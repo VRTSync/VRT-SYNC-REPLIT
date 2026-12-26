@@ -19,7 +19,7 @@ before(async () => {
   const end = source.indexOf("// ── Routes", start);
   assert.ok(start > 0 && end > start);
   const routeStart = source.indexOf("app.get(/^\\/app");
-  const routeEnd = source.indexOf('app.get("/web/login"', routeStart);
+  const routeEnd = source.indexOf("// Leaflet map", routeStart);
   assert.ok(routeStart > end && routeEnd > routeStart);
   const { outputFiles } = await build({
     stdin: {
@@ -34,11 +34,13 @@ before(async () => {
     async query(sql, [userId]) {
       assert.equal(sql, "SELECT role, is_active, must_change_password FROM users WHERE id = $1");
       if (userId === "missing") return { rows: [] };
-      return { rows: [{ role: userId === "inactive" ? "admin" : userId, is_active: userId !== "inactive", must_change_password: false }] };
+      return { rows: [{ role: userId === "inactive" ? "admin" : userId, is_active: userId !== "inactive", must_change_password: userId === "forced" }] };
     },
   };
   new Function("module", "exports", "require", "pool", "path", "APP_ROOT", "stampHtml",
-    outputFiles[0].text)(module, module.exports, require, pool, path, path.join(root, "dist/app"), x => x);
+    "loginHtml", "choosePasswordHtml", "adminShell", "contractorShell", "hoaShell", "pmShell", "portfolioShell", "MAPBOX_TOKEN",
+    outputFiles[0].text)(module, module.exports, require, pool, path, path.join(root, "dist/app"), x => x,
+    "login", "password", "admin", "contractor", "hoa", "pm", "portfolio", "");
   const app = express();
   app.use((req, _res, next) => {
     req.session = { userId: req.headers["x-fixture-user"] };
@@ -110,4 +112,49 @@ test("every legacy shell loads shared labels first and read-only session provisi
   const labels = await readFile(path.join(root, "dist/public/common/role-labels.js"), "utf8");
   assert.ok(labels.startsWith("window.VRT_ROLE_LABELS = "));
   assert.equal(JSON.parse(labels.slice("window.VRT_ROLE_LABELS = ".length, -1)).hoa_member, "Board Member");
+});
+
+async function get(route, user) {
+  return fetch(base + route, { redirect: 'manual', headers: user ? { 'x-fixture-user': user } : {} });
+}
+
+for (const [portal, allowed] of Object.entries({
+  pm: ['property_manager'], hoa: ['hoa_admin', 'hoa_member'], contractor: ['contractor_manager', 'contractor'],
+})) {
+  test(`${portal} redirects are guarded, no-store, and land in one hop`, async () => {
+    const paths = [['', '/app'], ['/', '/app'], ['/dashboard?task=x', '/app']];
+    if (portal === 'hoa') paths.push(['/service-schedules?old=1', '/app/schedule']);
+    for (const page of portal === 'hoa' ? ['tasks', 'requests'] : ['tasks']) {
+      for (const suffix of ['', '/', '?task=x', '/a/b?task=x', '?action=other']) {
+        paths.push([`/${page}${suffix}`, '/app/synchub']);
+      }
+      paths.push([`/${page}?action=create_${page.slice(0, -1)}&task=x`, '/app/synchub?new=service_request']);
+    }
+    for (const [suffix, target] of paths) {
+      const route = `/web/${portal}${suffix}`;
+      for (const [user, dest] of [...allowed.map(role => [role, target]), ['admin', '/app'],
+        [portal === 'hoa' ? 'contractor' : 'hoa_admin', '/app'], ['forced', '/web/choose-password'],
+        ['client_admin', '/web/portfolio/dashboard'], [undefined, '/web/login']]) {
+        const response = await get(route, user);
+        assert.equal(response.status, 302, `${route} ${user}`);
+        assert.equal(response.headers.get('location'), dest, `${route} ${user}`);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        assert.equal((await get(dest, user)).status, 200, `${dest} ${user}`);
+      }
+    }
+    for (const role of allowed) {
+      const pages = ['map'];
+      if (portal !== 'contractor') pages.push('invoices', 'documents', 'reports', 'contacts');
+      if (role === 'hoa_admin' || role === 'property_manager') pages.push('users');
+      for (const page of pages) assert.equal(await (await get(`/web/${portal}/${page}`, role)).text(), portal);
+    }
+  });
+}
+
+test('staff dashboard and community Tasks still serve the staff shell', async () => {
+  for (const route of ['/web/admin/dashboard', '/web/admin/community/c1/tasks?task=t1']) {
+    assert.equal(await (await get(route, 'admin')).text(), 'admin');
+    assert.equal((await get(route, 'hoa_admin')).headers.get('location'), '/app');
+    assert.equal((await get(route)).headers.get('location'), '/web/login');
+  }
 });

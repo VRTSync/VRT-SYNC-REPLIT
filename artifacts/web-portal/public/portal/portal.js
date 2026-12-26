@@ -15,21 +15,20 @@
   let activeCommunity = null;
 
   /* ─── Nav definitions per role ───────────────────────────────────────────── */
+  const dashboard = { href: '/app', label: 'Dashboard', icon: iconGrid() };
+  const hub = { href: '/app/synchub', label: 'SyncHub', icon: iconCheckSquare() };
+  const appLinks = [dashboard, { href: '/app/schedule', label: 'Schedule', icon: iconCalendar() }, hub];
   const NAV = {
     contractor: [
-      { route: 'dashboard',        label: 'Dashboard',         icon: iconGrid() },
-      { route: 'tasks',            label: 'My Tasks',          icon: iconCheckSquare() },
+      dashboard, { ...hub, label: 'My work' },
       { route: 'map',              label: 'Map',               icon: iconMap() },
     ],
     contractor_manager: [
-      { route: 'dashboard',        label: 'Dashboard',         icon: iconGrid() },
-      { route: 'tasks',            label: 'Tasks',             icon: iconCheckSquare() },
+      ...appLinks,
       { route: 'map',              label: 'Map',               icon: iconMap() },
     ],
     hoa_admin: [
-      { route: 'dashboard',  label: 'Dashboard',       icon: iconGrid() },
-      { route: 'tasks',      label: 'Tasks',           icon: iconCheckSquare() },
-      { route: 'requests',   label: 'Requests',        icon: iconInbox() },
+      ...appLinks,
       { route: 'map',        label: 'Map',             icon: iconMap() },
       { route: 'invoices',   label: 'Invoices',        icon: iconDollar() },
       { route: 'documents',  label: 'Documents',       icon: iconFile() },
@@ -38,8 +37,7 @@
       { route: 'contacts',   label: 'Contacts',        icon: iconUsers() },
     ],
     hoa_member: [
-      { route: 'dashboard',  label: 'Dashboard',       icon: iconGrid() },
-      { route: 'requests',   label: 'Requests',        icon: iconInbox() },
+      ...appLinks,
       { route: 'map',        label: 'Map',             icon: iconMap() },
       { route: 'invoices',   label: 'Invoices',        icon: iconDollar() },
       { route: 'documents',  label: 'Documents',       icon: iconFile() },
@@ -47,8 +45,7 @@
       { route: 'contacts',   label: 'Contacts',        icon: iconUsers() },
     ],
     property_manager: [
-      { route: 'dashboard',  label: 'Dashboard',       icon: iconGrid() },
-      { route: 'tasks',      label: 'Tasks',           icon: iconCheckSquare() },
+      ...appLinks,
       { route: 'map',        label: 'Map',             icon: iconMap() },
       { route: 'invoices',   label: 'Invoices',        icon: iconDollar() },
       { route: 'documents',  label: 'Documents',       icon: iconFile() },
@@ -102,6 +99,7 @@
       /* Render sidebar nav */
       const navItems = NAV[role] || [];
       renderNav(navItems);
+      PortalTopbar.init();
 
       /* Load communities */
       await refreshCommunities();
@@ -141,23 +139,17 @@
         PortalRouter.navigate('communities', false);
       } else {
         const parsed = PortalRouter.parseRoute();
-        // Install the existing one-shot flags before the destination starts rendering.
-        const bootUrl = new URL(window.location.href);
-        if (parsed.route === 'tasks') {
-          if (bootUrl.searchParams.get('action') === 'create_task' && role === 'property_manager') {
-            window._pendingOpenCreateTask = true;
-          }
-          if (bootUrl.searchParams.get('task')) {
-            window._pendingOpenTaskDetail = bootUrl.searchParams.get('task');
-          }
+        const startRoute = parsed.route;
+        if (startRoute === 'dashboard' || (startRoute === 'communities' && communities.length === 1)) {
+          window.location.replace('/app');
+          return;
         }
-        if (parsed.route === 'requests' && role === 'hoa_admin' && bootUrl.searchParams.get('action') === 'create_request') {
-          window._pendingOpenNewRequest = true;
+        if (startRoute === 'tasks' || startRoute === 'requests') {
+          const action = new URLSearchParams(window.location.search).get('action');
+          const create = action === (startRoute === 'tasks' ? 'create_task' : 'create_request');
+          window.location.replace(create ? '/app/synchub?new=service_request' : '/app/synchub');
+          return;
         }
-        /* Avoid sending single-community users to the selector */
-        const startRoute = parsed.route === 'communities' && communities.length <= 1
-          ? 'dashboard'
-          : parsed.route;
         PortalRouter.navigate(startRoute, false, parsed.params);
       }
 
@@ -172,11 +164,11 @@
   function redirectByRole(role) {
     const map = {
       admin:            '/web/admin/dashboard',
-      property_manager: '/web/pm/dashboard',
-      contractor:       '/web/contractor/dashboard',
-      contractor_manager: '/web/contractor/dashboard',
-      hoa_admin:        '/web/hoa/dashboard',
-      hoa_member:       '/web/hoa/dashboard',
+      property_manager: '/app',
+      contractor:       '/app',
+      contractor_manager: '/app',
+      hoa_admin:        '/app',
+      hoa_member:       '/app',
     };
     window.location.href = map[role] || '/web/login';
   }
@@ -187,7 +179,8 @@
     if (!navLinks) return;
     navLinks.innerHTML = items.map(item => `
       <li>
-        <a href="${config.base}/${item.route}" data-route="${item.route}" class="nav-link">
+        <a href="${item.href || config.base + '/' + item.route}" ${item.route ? `data-route="${item.route}"` : ''}
+           data-testid="link-nav-${item.label.toLowerCase().replaceAll(' ', '-')}" class="nav-link">
           ${item.icon}
           ${item.label}
         </a>
@@ -251,7 +244,7 @@
     renderTopbar();
     /* Re-render current page with new context */
     const route = PortalRouter.getCurrentRoute();
-    if (route) PortalRouter.render(route, PortalRouter.getParams());
+    if (route && route !== 'communities') PortalRouter.render(route, PortalRouter.getParams());
   }
 
   async function refreshCommunities() {

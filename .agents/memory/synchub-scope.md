@@ -2,9 +2,9 @@
 name: SyncHub rollout boundaries
 description: Product decisions on legacy data, commercial clients and release order.
 ---
-SyncHub starts fresh. Do not migrate legacy tasks or HOA requests; Tasks, Requests and Inbox continue until the separate retirement phase. Commercial Clients’ Work Orders stay on tasks. Projects wait until after launch.
+SyncHub starts fresh. Do not migrate legacy tasks or HOA requests. For community work on the web, only staff retain the old records through Community detail › Tasks until the phone overhaul. Commercial Clients’ Work Orders stay on tasks. Projects wait until after launch.
 
-**Why:** The Dec 22, 2026 SyncHub specification separates the new workflow from existing product surfaces.
+**Why:** The Dec 22, 2026 SyncHub specification and Dec 25 web retirement decision separate the new workflow from installed phones and commercial clients.
 
 **How to apply:** Merge and test each data/API slice independently before the web and phone phases. Do not enable crew features for any contractor by default, including High Plains; staff opt companies in.
 

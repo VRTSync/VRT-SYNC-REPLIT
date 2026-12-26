@@ -7,7 +7,7 @@ export function taskHref(role: string, taskId: string, communityId: string | nul
     if (!communityId) return null;
     return "/web/admin/community/" + enc(communityId) + "/tasks?task=" + enc(taskId);
   }
-  return webBase(role) + "/tasks?task=" + enc(taskId);
+  return null;
 }
 
 export function assetHref(role: string, communityId: string | null | undefined): string | null {

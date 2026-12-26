@@ -9,7 +9,7 @@ PortalRouter.register('communities', function (container) {
   /* Single-community users should never land here — auto-forward */
   if (ctx.communities.length === 1) {
     PortalState.setActiveCommunity(ctx.communities[0].id);
-    PortalRouter.navigate('dashboard');
+    window.location.assign('/app');
     return;
   }
 
@@ -40,7 +40,7 @@ PortalRouter.register('communities', function (container) {
     card.addEventListener('click', () => {
       const id = card.dataset.communityId;
       PortalState.setActiveCommunity(id);
-      PortalRouter.navigate('dashboard');
+      window.location.assign('/app');
     });
   });
 });
@@ -50,7 +50,7 @@ function communityCard(community, active) {
   const isActive = active && active.id === community.id;
   return `
     <div class="community-card-sel ${isActive ? 'community-card-sel--active' : ''}"
-         data-community-id="${esc(community.id)}"
+         data-community-id="${esc(community.id)}" data-testid="pick-community-${esc(community.id)}"
          role="button" tabindex="0">
       <div class="ccs-icon">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

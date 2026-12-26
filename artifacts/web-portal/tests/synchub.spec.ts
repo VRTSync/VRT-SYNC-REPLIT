@@ -109,15 +109,9 @@ test.beforeAll(() => {
   expect(existsSync(path.join(root, 'dist/app/index.html')), 'build the web portal first').toBe(true);
 });
 
-for (const [role, id, old] of [
-  ['admin', 'synchub', []],
-  ['property_manager', 'synchub', ['tasks']],
-  ['hoa_admin', 'synchub', ['tasks', 'requests']],
-  ['hoa_member', 'synchub', ['requests']],
-  ['contractor_manager', 'synchub', ['tasks']],
-  ['contractor', 'my-work', ['my-tasks']],
-] as [Role, string, string[]][]) {
-  test(`sidebar for ${role}: SyncHub link, old links kept, badge only where something can wait`, async ({ page }) => {
+for (const role of ['admin', 'property_manager', 'hoa_admin', 'hoa_member', 'contractor_manager', 'contractor'] as const) {
+  const id = role === 'contractor' ? 'my-work' : 'synchub';
+  test(`sidebar for ${role}: SyncHub replaces Tasks and Requests, badge only where something can wait`, async ({ page }) => {
     await start(page, { role, needsYou: { total: 1, communities: [{ id: 'villas', count: 1 }] } });
     await go(page, '?filter=open');
     // Staff start on All properties, and never see counts on the picker either.
@@ -126,7 +120,7 @@ for (const [role, id, old] of [
       await page.getByTestId('button-pick-community-villas').click();
     }
     await expect(page.getByTestId('link-nav-' + id)).toHaveAttribute('aria-current', 'page');
-    for (const label of old) await expect(page.getByTestId('link-nav-' + label)).toBeVisible();
+    for (const label of ['tasks', 'my-tasks', 'requests']) await expect(page.getByTestId('link-nav-' + label)).toHaveCount(0);
     await expect(rows(page)).toHaveCount(3);
     const badge = page.getByTestId('badge-nav-synchub');
     if (role === 'admin' || role === 'hoa_member') await expect(badge).toHaveCount(0);
@@ -2262,3 +2256,31 @@ test.describe("L2f", () => {
     await expect(page).toHaveURL(/items\/a$/);
   });
 });
+
+for (const role of ['admin', 'hoa_admin'] as const) {
+  test(`old task notification for ${role} marks read and only staff fetch the task`, async ({page}) => {
+    await start(page, { role });
+    const calls: string[] = [];
+    await page.route('**/api/notifications?*', r => r.fulfill({ json: [{ id: 'old', relatedTaskId: 'task', title: 'Legacy' }] }));
+    await page.route('**/api/notifications/old/read', r => {
+      calls.push(r.request().method());
+      return r.fulfill({ json: {} });
+    });
+    await page.route('**/api/tasks/task', r => {
+      calls.push('task');
+      return r.fulfill({ json: { id: 'task', communityId: 'villas' } });
+    });
+    await page.route('**/web/admin/community/**', r => r.fulfill({ body: 'Staff tasks' }));
+    await go(page, '');
+    await page.getByTestId('button-notifications').click();
+    await page.getByTestId('button-notification-old').click();
+    if (role === 'admin') {
+      await expect(page).toHaveURL(/\/web\/admin\/community\/villas\/tasks\?task=task$/);
+      expect(calls).toEqual(['PUT', 'task']);
+    } else {
+      await expect(page.locator('.tb-notif-panel')).toContainText('This is from the old task list. New work is in SyncHub.');
+      await expect(page.getByTestId('link-old-task-synchub')).toHaveAttribute('href', '/app/synchub');
+      expect(calls).toEqual(['PUT']);
+    }
+  });
+}
