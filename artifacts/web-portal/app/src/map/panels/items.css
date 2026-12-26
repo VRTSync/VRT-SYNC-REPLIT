@@ -1,0 +1,279 @@
+.mpg .mi-actions {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 6px;
+  position: absolute;
+  right: 90px;
+  top: 15px;
+  max-width: calc(100% - 420px);
+  z-index: 3;
+}
+.mpg .mi-actions button {
+  padding: 10px 14px;
+  background: white;
+  color: var(--navy);
+  font-weight: 700;
+  border-radius: 14px;
+  box-shadow: 0 4px 14px #03112044;
+}
+.mi-actions b {
+  background: #7c3aed;
+  color: white;
+  border-radius: 20px;
+  padding: 2px 6px;
+}
+.mpg .md-p header {
+  gap: 12px;
+  border-bottom: 1px solid var(--gray-100);
+  padding-bottom: 12px;
+}
+.mpg .md-p header > div {
+  flex: 1;
+  min-width: 0;
+}
+.mpg .md-p h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+  color: var(--navy);
+}
+.mpg .mic {
+  display: grid;
+  place-items: center;
+  color: white;
+  border-radius: 12px;
+  width: 42px;
+  height: 42px;
+  flex: none;
+}
+.mpg .mic svg {
+  width: 19px;
+  height: 19px;
+}
+.mpg .mdt {
+  display: flex;
+  border-bottom: 1px solid var(--gray-200);
+  flex: none;
+}
+.mpg .mdt button {
+  flex: 1;
+  border: 0;
+  background: none;
+  padding: 12px 3px;
+  font:
+    600 13px Inter,
+    sans-serif;
+  color: var(--gray-500);
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+}
+.mpg .mdt [aria-selected="true"] {
+  color: var(--navy);
+  border-color: var(--teal);
+  font-weight: 700;
+}
+.mpg .mdt span {
+  background: var(--gray-100);
+  color: var(--navy);
+  border-radius: 99px;
+  padding: 1px 5px;
+  font-size: 12px;
+  margin-left: 4px;
+}
+.mpg .mdb {
+  padding: 12px 0;
+  line-height: 1.5;
+}
+.mpg .mdb p {
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+.mpg .mdb article {
+  padding: 12px 0;
+  border-top: 1px solid var(--gray-200);
+}
+.mpg .mdb fieldset {
+  border: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.mpg .mdb legend,
+.mpg .mdb label {
+  font-weight: 700;
+  display: block;
+  margin: 12px 0;
+}
+.mpg .mdb :is(select, input, textarea) {
+  font: inherit;
+  padding: 9px;
+  width: 100%;
+  border: 1px solid var(--gray-300);
+  border-radius: 10px;
+  display: block;
+  background: white;
+  color: var(--navy);
+}
+.mpg .mdb textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+.mpg .mdb [role="alert"] {
+  color: #b91c1c;
+}
+.mpg .mi-missing {
+  background: #fff7e0;
+  padding: 12px;
+  border-radius: 12px;
+}
+.mpg .md-p footer {
+  padding-top: 13px;
+  border-top: 1px solid var(--gray-200);
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.mpg .md-p footer :is(button, a),
+.mpg .mdb button:not(.mp-row) {
+  padding: 9px 8px;
+  background: #edf2f7;
+  color: var(--navy);
+  border-radius: 10px;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+  margin: 4px 0;
+}
+.mpg .md-p :is(footer, .mdb) .mi-primary {
+  display: block;
+  text-align: center;
+  width: 100%;
+  background: linear-gradient(160deg, #2fd3bd, #149483);
+  color: white;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 12px;
+}
+.mpg .md-p button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.mpg .md-p button:not(:disabled):hover {
+  background: var(--navy);
+  color: white;
+}
+.mi-photos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.mi-photos img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.mi-flag {
+  pointer-events: none;
+  z-index: 4;
+}
+.msp {
+  width: 34px;
+  height: 34px;
+  border-radius: 50% 50% 50% 7px;
+  transform: rotate(-45deg);
+  background: #7c3aed;
+  border: 2.5px solid #fff;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.5);
+  margin-bottom: 7px;
+}
+.msp svg {
+  transform: rotate(45deg);
+}
+.msp.r {
+  background: #dc2626;
+}
+@media (max-width: 1099px) {
+  .mpg .mi-actions {
+    max-width: calc(100% - 104px);
+    font-size: 12px;
+    top: 60px;
+  }
+  .mpg .mi-actions button {
+    padding: 8px;
+  }
+}
+@media (max-width: 599px) {
+  .mpg .mi-actions {
+    top: 10px;
+    right: 77px;
+  }
+  .mpg:has(.mp-show) .mi-actions {
+    top: 60px;
+  }
+  .mpg .tall aside.md-p {
+    height: calc(100% - 110px);
+  }
+}
+
+.mpg aside.md-p:has(.mdb) {
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 18px 50px rgba(4, 14, 26, 0.45);
+  padding: 0;
+}
+.mpg .md-p:has(.mdb) header {
+  padding: 15px 16px;
+  margin: 0;
+}
+.mpg .md-p header small {
+  font-size: 12.5px;
+  color: var(--gray-500);
+}
+.mpg .md-p .mdt {
+  padding: 0 10px;
+}
+.mpg .md-p .mdb {
+  padding: 16px;
+}
+.mpg .md-p footer {
+  padding: 13px 16px;
+  gap: 9px;
+}
+.mpg .md-p dl {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 10px 12px;
+  font-size: 13.5px;
+}
+.mpg .md-p dl > div {
+  display: contents;
+}
+.mpg .md-p dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--navy);
+}
+@media (min-width: 600px) {
+  .mpg aside.md-p:has(.mdb) {
+    right: 14px;
+    top: 14px;
+    width: 372px;
+    max-height: calc(100% - 30px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .mpg .md-p .mdb {
+    flex: 0 1 auto;
+    overflow: auto;
+    min-height: 0;
+  }
+}

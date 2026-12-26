@@ -39,7 +39,7 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
 
   // How far Done and closed is opened up. A new choice starts again from the top.
   const item = new URLSearchParams(search).get("item");
-  const listUrl = location + buildQuery(search, { item: null, new:null, followUp:null });
+  const listUrl = location + buildQuery(search, { item: null, new:null, asset:null, followUp:null });
   const view = JSON.stringify(query);
   const [opened, setOpened] = useState(() => {
     try {

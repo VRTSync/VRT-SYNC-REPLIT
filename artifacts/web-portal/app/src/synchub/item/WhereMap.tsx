@@ -3,11 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useMapConfig } from "../../dashboard/useDashboard";
-import { fullMapHref } from "../../dashboard/layers";
+
 import { useCommunity } from "../../community";
 import { Section } from "../../ui/Section";
 import type { HubItem } from "../api";
-export function WhereMap({ item, role }: { item: HubItem; role: string }) {
+export function WhereMap({ item }: { item: HubItem }) {
+  const href = "/app/map?community=" + encodeURIComponent(item.communityId);
   const { lat, lng, text } = item.location;
   const valid = lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
   const token = useMapConfig(valid).data?.mapboxToken;
@@ -43,17 +44,24 @@ export function WhereMap({ item, role }: { item: HubItem; role: string }) {
       )}
       <div className="ib-location">
         <span>
-          {text || (!valid && "Not set")}
+          {item.asset && (
+            <a data-testid="where-asset" href={href + "&item=" + encodeURIComponent(item.asset.id)}>
+              {item.asset.name}
+            </a>
+          )}
+          {item.asset
+            ? text && text !== item.asset.name && <small>{text}</small>
+            : text || (!valid && "Not set")}
           {valid && (!token || failed) && (
             <small>
               {lat}, {lng}
             </small>
           )}
         </span>
-        {valid && token && !failed && (
+        {((valid && token && !failed) || item.asset) && (
           <a
             data-testid="open-map"
-            href={fullMapHref(role, item.communityId)}
+            href={href + "&wo=" + encodeURIComponent(item.id)}
             onClick={() => persistFor(item.communityId)}
           >
             Open in Map

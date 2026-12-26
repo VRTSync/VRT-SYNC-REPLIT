@@ -28,7 +28,7 @@ export const date = (now = new Date()) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Denver" }).format(now);
 export const introKey = (user: string, id: string) => "mp.intro." + user + "." + id;
 export function daily(params: URLSearchParams, last: string | null, simple: boolean, today = date()) {
-  return !simple && today !== last && !["view", "item", "wo"].some((k) => params.has(k));
+  return !simple && today !== last && !["view", "item", "wo", "mine", "suggestions"].some((k) => params.has(k));
 }
 export const simpleKey = "mp.simple";
 export function useSimple() {

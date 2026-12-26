@@ -2284,3 +2284,144 @@ for (const role of ['admin', 'hoa_admin'] as const) {
     }
   });
 }
+
+for (const [layerKey, category] of [
+  ["trees", "tree"],
+  ["irrigation", "irrigation"],
+  ["community", "landscape"],
+])
+  test("MP4 create from " + layerKey, async ({ page }) => {
+    const state = await creation(page, "contractor_manager");
+    const t = by(page);
+    await page.route("**/map-items", (r) =>
+      r.fulfill({
+        json: {
+          items: [
+            { id: "x", name: "Example", layerKey, type: category, subLayerKey: category, lat: 40, lng: -105 },
+          ],
+          layers: [],
+          can: { edit: false },
+        },
+      }),
+    );
+    await go(page, "?new=service_request&asset=x");
+    await expect(t("linked-asset")).toContainText("Example");
+    await expect(t("category-" + category)).toBeChecked();
+    await expect(t("order-title")).toHaveValue("");
+    await t("order-title").fill("Fix this");
+    await t("send-order").click();
+    await expect(t("order-sent")).toBeVisible();
+    expect(state.bodies[0]).toMatchObject({
+      assetId: "x",
+      location: { lat: 40, lng: -105 },
+      locationText: "Example",
+      category,
+    });
+    await go(page, "?new=service_request&asset=x");
+    await t("unlink-asset").click();
+    await expect(t("linked-asset")).toHaveCount(0);
+    await expect(t("order-spot")).toHaveValue("");
+    await go(page, "?new=service_request&asset=wrong");
+    await expect(t("create-panel")).toContainText("That map item couldn't be found.");
+    await expect(t("order-spot")).toHaveValue("");
+  });
+
+test("MP4 switching community clears the linked spot", async ({ page }) => {
+  await creation(page);
+  const t = by(page);
+  await page.addInitScript(() => localStorage.setItem("vrtsync_community_u1", "villas"));
+  await page.route("**/api/communities", (r) =>
+    r.fulfill({
+      json: [
+        { id: "villas", name: "Villas" },
+        { id: "next", name: "Next" },
+      ],
+    }),
+  );
+  await page.route("**/map-items", (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {
+            id: "x",
+            name: "Corner",
+            layerKey: "trees",
+            type: "tree",
+            subLayerKey: "tree",
+            lat: 40,
+            lng: -105,
+          },
+        ],
+        layers: [],
+        can: { edit: false },
+      },
+    }),
+  );
+  await go(page, "?new=service_request&asset=x");
+  await expect(t("linked-asset")).toBeVisible();
+  await t("create-property").selectOption("next");
+  await expect(t("linked-asset")).toHaveCount(0);
+  await expect(t("order-spot")).toHaveValue("");
+  await expect(page).not.toHaveURL(/asset=/);
+});
+test("MP4 Where links target the item and work order separately", async ({ page }) => {
+  await setupOrder(page, "property_manager", { asset: { id: "x", name: "Spruce" } });
+  await page.goto(full);
+  const t = by(page);
+  await expect(t("where-asset")).toHaveAttribute("href", "/app/map?community=villas&item=x");
+  await expect(t("open-map")).toHaveAttribute("href", "/app/map?community=villas&wo=i1052");
+});
+
+test("MP4 follow-up retains the item when the pin moves", async ({ page }) => {
+  const state = await creation(page);
+  const t = by(page);
+  await page.route("**/api/synchub/items/i1052", async (r) =>
+    r.fulfill({
+      json: {
+        ...item(1052),
+        title: "Sprinkler",
+        category: "irrigation",
+        communityId: "villas",
+        asset: { id: "zone", name: "Zone 3" },
+        location: { text: "Zone 3", lat: 40, lng: -105 },
+        actions: [{ key: "follow_up" }],
+      },
+    }),
+  );
+  await page.route("**/map-items", (r) =>
+    r.fulfill({
+      json: {
+        can: { edit: false },
+        layers: [],
+        items: [
+          {
+            id: "zone",
+            name: "Zone 3",
+            layerKey: "irrigation",
+            subLayerKey: "zone",
+            type: "zone",
+            lat: 40,
+            lng: -105,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/app-config/map", (r) => r.fulfill({ json: { mapboxToken: "test-map" } }));
+  await page.route("https://api.mapbox.com/**", (r) =>
+    r.fulfill({
+      contentType: "image/png",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: readFileSync(path.join(root, "public/portal/brand/topo-teal.png")),
+    }),
+  );
+  await go(page, "?new=service_request&followUp=i1052");
+  await expect(t("linked-asset")).toContainText("Zone 3");
+  await expect(t("pin-marker")).toBeVisible();
+  await t("pin-canvas").click({ position: { x: 50, y: 50 } });
+  await expect(t("route-preview")).toContainText("High Plains");
+  await t("send-order").click();
+  await expect(t("order-sent")).toBeVisible();
+  expect(state.bodies[0]).toMatchObject({ assetId: "zone", followUpOfItemId: "i1052" });
+  expect(state.bodies[0].location.lng).not.toBe(-105);
+});

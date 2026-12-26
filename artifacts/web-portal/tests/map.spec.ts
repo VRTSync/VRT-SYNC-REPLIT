@@ -109,7 +109,10 @@ async function open(page: Page, mode = "full", role = "admin", params = "&view=o
           lat: index ? 40 + 0.0004 + (index % 30) * 0.00001 : 40,
           lng: index ? -105 + Math.floor(index / 30) * 0.00001 : -105 + catalog.indexOf(l.id) * 0.0002,
           feature: { layerId: l.id, index },
+          missing: ["brand"],
           props: {
+            valveBoxRef: "hidden-ref",
+            price: "99999",
             controllerKey: String.fromCharCode(65 + index),
             zoneNumber: "2",
             ...(l.id === "zone" ? { controllerFeatureRef: "auto_0" } : {}),
@@ -202,7 +205,13 @@ async function open(page: Page, mode = "full", role = "admin", params = "&view=o
         community: communities[p.endsWith("b/map-items") ? 1 : 0],
         items,
         layers,
-        can: { edit: role === "admin", seeSchedule: rich && role !== "contractor" },
+        can: {
+          createWork: !["contractor", "hoa_member"].includes(role),
+          suggest: true,
+          review: role === "admin",
+          edit: role === "admin",
+          seeSchedule: rich && role !== "contractor",
+        },
       });
     if (p.endsWith("/geojson")) {
       const id = p.split("/").at(-2)!;
@@ -307,6 +316,8 @@ for (const width of [1440, 820, 390])
 test("ordered opening, mask, switches, selection, panel continuity and no repeated drop", async ({
   page,
 }) => {
+  // Keep the work pin in the exposed map after the last controller flight.
+  await page.setViewportSize({ width: 1920, height: 950 });
   await open(page, "full", "admin", "");
   const host = page.locator(".mp-host");
   for (const phase of ["flight", "line", "growth", "ready"])
@@ -318,12 +329,19 @@ test("ordered opening, mask, switches, selection, panel continuity and no repeat
   await page.getByTestId("basemap").click();
   await expect.poll(async () => (await state(page)).mask.at(-1)).toBe(0.3);
   await page.getByTestId("tab-Find").click();
+  let panel;
   for (const [j, type] of catalog.entries()) {
     if (!j) continue;
     await page.getByTestId("map-search").fill(type + " 0");
     await page.getByTestId("find-" + type + "0").click();
     await expect(page.getByTestId("details")).toContainText(type);
+    if (!panel) {
+      panel = await page.getByTestId("details").elementHandle();
+      await expect(page.getByTestId("details")).toHaveCSS("animation-duration", "0.32s");
+    } else expect(await panel!.evaluate((node) => node.isConnected)).toBe(true);
     await expect.poll(async () => (await state(page)).zoom).toBeCloseTo([0, 18.2, 17.3, 18.5, 18.5, 18.4][j]);
+    // Two consecutive picks can have identical zoom but different centers.
+    await expect.poll(() => page.evaluate(() => (window as any).testMap.isMoving())).toBe(false);
     const [x, y] = (await state(page)).center;
     expect(x).toBeCloseTo(-105 + (j === 5 ? 4.5 : j) * 0.0002, 5);
     expect(y).toBeCloseTo(40, 5);
@@ -363,6 +381,7 @@ for (const mode of ["water", "outline", "empty", "partial", "failed", "nogl", "t
       await page.getByTestId("tab-Layers").click();
       await expect(page.getByTestId("toggle-border")).toBeChecked();
     } else if (mode === "partial" || mode === "failed") {
+      await expect(page.getByTestId(mode === "failed" ? "map-retry" : "failed-layers")).toBeVisible();
       s.retry();
       if (mode === "partial") {
         await page.getByTestId("failed-layers").click();
@@ -556,4 +575,283 @@ test("editor saves coverage and retains a type no longer mapped", async ({ page 
   expect((await request).postDataJSON().services[0].covers).toEqual(["native_area", "tree", "zone"]);
   await expect(page.getByTestId("toast-editor")).toContainText("Schedule saved");
   await expect(page.getByTestId("covers-0-zone")).toBeChecked();
+});
+
+test("MP4 independent tabs, retry a refused note without duplication, and delete", async ({ page }) => {
+  await open(page, "views", "admin", "&item=tree0");
+  const el = (id: string) => page.getByTestId(id);
+  let posted: any,
+    saved = false;
+  await page.route("**/api/assets/tree0/**", async (route) => {
+    const req = route.request(),
+      key = req.url().split("/").at(-1);
+    if (req.method() === "POST") {
+      const body = req.postDataJSON();
+      if (!posted) {
+        posted = body;
+        return route.fulfill({ status: 403, json: { error: "Access denied" } });
+      }
+      expect(body.idempotencyKey).toBe(posted.idempotencyKey);
+      saved = true;
+      return route.fulfill({ json: {} });
+    }
+    if (req.method() === "DELETE") {
+      saved = false;
+      return route.fulfill({ json: {} });
+    }
+    const json =
+      key === "work"
+        ? { items: [{ id: "w", number: 1, title: "Trim", status: { label: "New" } }] }
+        : key === "history"
+          ? [{ id: "old", task: { title: "Earlier visit" }, completedAt: new Date() }]
+          : key === "attachments"
+            ? [{ url: "/objects/one", createdAt: new Date() }]
+            : saved
+              ? [
+                  {
+                    id: "n",
+                    creatorName: "Sam",
+                    createdBy: "u",
+                    createdAt: new Date(),
+                    noteText: posted.noteText,
+                  },
+                ]
+              : [];
+    return route.fulfill({ json });
+  });
+  await page.route("**/api/synchub/items/w", (r) =>
+    r.fulfill({ json: { photos: [{ fileId: "file", at: "2020-01-01" }] } }),
+  );
+  await expect(el("add-detail")).toBeVisible();
+  await expect(el("details")).not.toContainText(/hidden-ref|99999/);
+  await el("item-Work").click();
+  await expect(el("details")).toContainText("Trim trees");
+  await expect(el("details")).toContainText("Before SyncHub");
+  await el("item-Photos").click();
+  await expect(el("item-photo-1")).toHaveAttribute("href", "/api/synchub/files/file");
+  await expect(el("item-file")).toBeVisible();
+  await el("item-Notes").click();
+  await expect(el("details")).toContainText("No notes yet");
+  await el("item-note").fill("Check next week");
+  await el("post-note").click();
+  await expect(el("details")).toContainText("Access denied");
+  await expect(el("item-note")).toHaveValue("Check next week");
+  await el("post-note").click();
+  await expect(el("delete-note-n")).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await el("delete-note-n").click();
+  await expect(el("details")).toContainText("No notes yet");
+});
+test("MP4 crew sheet: no legacy or schedule calls, prices, uploads or create", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 840 });
+  const calls: string[] = [];
+  page.on("request", (r) => calls.push(r.url()));
+  await open(page, "views", "contractor", "&item=zone0");
+  const el = (id: string) => page.getByTestId(id);
+  await page.route("**/api/assets/zone0/**", (r) =>
+    r.fulfill({ json: r.request().url().endsWith("/work") ? { items: [] } : [] }),
+  );
+  await expect(el("details")).toBeVisible();
+  await expect(el("item-new")).toHaveCount(0);
+  await expect(el("details")).not.toContainText(/99999|Missing:|hidden-ref/);
+  await el("item-Work").click();
+  await expect(el("details")).toContainText("No work yet");
+  await el("item-Photos").click();
+  await expect(el("details")).toContainText("No photos yet");
+  await expect(el("item-file")).toHaveCount(0);
+  expect(calls.filter((u) => /\/(schedule|history)$/.test(u))).toEqual([]);
+});
+test("MP4 each tab handles failure independently", async ({ page }) => {
+  await open(page, "full", "contractor_manager");
+  await page.route("**/api/assets/**", (r) => r.fulfill({ status: 503, json: {} }));
+  const el = (id: string) => page.getByTestId(id);
+  await el("tab-Find").click();
+  await el("map-search").fill("tree 0");
+  await el("map-search").press("Enter");
+  for (const tab of ["Details", "Notes", "Photos", "Work"]) {
+    await el("item-" + tab).click();
+    await expect(el("panel-retry")).toBeVisible();
+  }
+  await page.unroute("**/api/assets/**");
+  await el("item-Details").click();
+  await el("panel-retry").click();
+  await expect(el("suggest-detail")).toBeVisible();
+});
+for (const kind of ["missing", "moved", "gone", "details"])
+  test("MP4 keyboard suggestion " + kind, async ({ page }) => {
+    await open(page, "full", "hoa_admin", "&item=tree0");
+    const el = (id: string) => page.getByTestId(id);
+    let sent: any;
+    await page.route("**/api/asset-types", (r) => r.fulfill({ json: [{ key: "tree", label: "Tree" }] }));
+    await page.route("**/map-suggestions/mine", (r) =>
+      r.fulfill({ json: sent ? [{ ...sent, id: "mine", status: "open", createdAt: new Date() }] : [] }),
+    );
+    await page.route("**/map-suggestions", (r) => {
+      sent = r.request().postDataJSON();
+      return r.fulfill({ json: sent });
+    });
+    await el("item-suggest").press("Enter");
+    await el("suggest-" + kind).press("Enter");
+    if (kind === "missing") await el("suggest-type").selectOption("other");
+    if (["moved", "missing"].includes(kind)) {
+      await expect(el("use-center")).toBeEnabled();
+      await el("use-center").press("Enter");
+    }
+    if (["details", "missing"].includes(kind)) await expect(el("send-suggestion")).toBeDisabled();
+    await el("suggest-note").pressSequentially("Change here");
+    page.once("dialog", (d) => d.dismiss());
+    await page.keyboard.press("Escape");
+    await expect(el("suggest-note")).toHaveValue("Change here");
+    await el("send-suggestion").press("Enter");
+    await expect(el("details")).toContainText("Thanks.");
+    await expect(el("details")).toContainText("Waiting");
+    expect(sent.kind).toBe(kind);
+    expect(sent.assetId).toBe(kind === "missing" ? undefined : "tree0");
+  });
+test("MP4 staff conflict reload, decline validation and fix", async ({ page }) => {
+  await open(page, "full", "admin");
+  const el = (id: string) => page.getByTestId(id);
+  let status = "open";
+  const row = {
+    kind: "moved",
+    id: "s",
+    itemName: "Spruce",
+    assetId: "tree0",
+    sender: { name: "Example", role: "hoa_admin" },
+    latitude: 40,
+    longitude: -105,
+    createdAt: new Date(),
+  };
+  await page.route("**/map-suggestions?status=open", (r) =>
+    r.fulfill({ json: status === "open" ? [row] : [] }),
+  );
+  await page.route("**/map-suggestions", (r) => r.fulfill({ json: [{ ...row, decidedBy: "other" }] }));
+  await page.route("**/api/users?role=admin", (r) =>
+    r.fulfill({ json: [{ id: "other", displayName: "Another reviewer" }] }),
+  );
+  await page.route("**/s/decide", (r) => {
+    status = r.request().postDataJSON().status;
+    return r.fulfill({ status: status === "declined" ? 409 : 200, json: {} });
+  });
+  await el("map-review").click();
+  await el("review-s").click();
+  await expect(page.locator(".msp")).toHaveCount(2);
+  await expect.poll(async () => (await state(page)).zoom).toBeCloseTo(18.7);
+  await el("decline").click();
+  await expect(el("confirm-decline")).toBeDisabled();
+  await el("decline-reason").fill("Duplicate");
+  await el("confirm-decline").click();
+  await expect(el("details")).toContainText("Another reviewer already decided");
+  await expect(el("review-s")).toHaveCount(0);
+  status = "open";
+  await el("close-details").click();
+  await el("map-review").click();
+  await el("review-s").click();
+  await el("mark-fixed").click();
+  await expect(el("details")).toContainText("Decision sent");
+  expect(status).toBe("fixed");
+});
+
+for (const type of ["map.suggestion", "map.suggestion_fixed", "map.suggestion_declined"])
+  test("MP4 bell " + type, async ({ page }) => {
+    const staff = type === "map.suggestion";
+    await open(page, "full", staff ? "admin" : "hoa_admin");
+    const el = (id: string) => page.getByTestId(id);
+    await page.route("**/api/notifications?limit=20", (r) =>
+      r.fulfill({
+        json: [
+          {
+            id: "notification",
+            communityId: "a",
+            type,
+            title: "Change",
+            body: "Check",
+            createdAt: new Date(),
+            readAt: new Date(),
+          },
+        ],
+      }),
+    );
+    await page.route("**/map-suggestions*", (r) => r.fulfill({ json: [] }));
+    await page.route("**/map-suggestions/mine", (r) => r.fulfill({ json: [] }));
+    await expect(el("tab-Find")).toBeVisible();
+    await el("button-notifications").click();
+    await el("button-notification-notification").click();
+    await expect(el("details")).toContainText(staff ? "No suggestions waiting" : "Your suggestions");
+  });
+
+test("MP4 customer notes and photos respect ownership, browser Back protects draft", async ({ page }) => {
+  await open(page, "full", "hoa_admin", "&item=tree0");
+  const el = (id: string) => page.getByTestId(id);
+  await page.route("**/api/assets/tree0/**", (r) =>
+    r.fulfill({
+      json: r.request().url().endsWith("/work")
+        ? { items: [] }
+        : r.request().url().endsWith("/notes")
+          ? [
+              {
+                createdBy: "other",
+                creatorName: "Pat",
+                id: "n",
+                noteText: "Check sprinkler",
+                createdAt: new Date(),
+              },
+            ]
+          : [{ url: "/objects/photo", createdAt: new Date() }],
+    }),
+  );
+  await page.route("**/members", (r) => r.fulfill({ json: [{ userId: "other", role: "admin" }] }));
+  await page.route("**/map-suggestions/mine", (r) => r.fulfill({ json: [] }));
+  await el("item-Notes").click();
+  await expect(el("details")).toContainText("Check sprinkler");
+  await expect(el("delete-note-n")).toHaveCount(0);
+  await el("item-Photos").click();
+  await expect(el("item-photo-0")).toBeVisible();
+  await expect(el("item-file")).toHaveCount(0);
+  await el("item-suggest").click();
+  await el("suggest-details").click();
+  await el("suggest-note").fill("Keep");
+  page.once("dialog", (d) => d.dismiss());
+  await page.goBack();
+  await expect(el("suggest-note")).toHaveValue("Keep");
+});
+
+test("MP4 staff claim photo and suggestion photo use existing upload URLs", async ({ page }) => {
+  await open(page, "full", "admin", "&item=tree0");
+  const el = (id: string) => page.getByTestId(id);
+  let attached = false,
+    sent = false,
+    puts = 0;
+  await page.route("**/api/objects/upload", (r) =>
+    r.fulfill({ json: { uploadURL: new URL("/put", r.request().url()).href } }),
+  );
+  await page.route("**/put", (r) => {
+    puts++;
+    return r.fulfill({ status: 200 });
+  });
+  await page.route("**/tree0/attachments", (r) => {
+    if (r.request().method() === "POST") {
+      const body = r.request().postDataJSON();
+      attached = !!body.idempotencyKey && body.uploadURL.endsWith("/put");
+    }
+    return r.fulfill({ json: attached ? [{ url: "/objects/new", createdAt: new Date() }] : [] });
+  });
+  await page.route("**/tree0/work", (r) => r.fulfill({ json: { items: [] } }));
+  await page.route("**/map-suggestions/mine", (r) => r.fulfill({ json: [] }));
+  await page.route("**/map-suggestions", (r) => {
+    sent = r.request().postDataJSON().uploadURL.endsWith("/put");
+    return r.fulfill({ json: {} });
+  });
+  const photo = { name: "upload.png", mimeType: "image/png", buffer: Buffer.from("image") };
+  await el("item-Photos").click();
+  await el("item-file").setInputFiles(photo);
+  await el("upload-item").click();
+  await expect(el("item-photo-0")).toHaveAttribute("href", "/objects/new");
+  await el("item-suggest").click();
+  await el("suggest-gone").click();
+  await el("suggest-photo").setInputFiles(photo);
+  await el("send-suggestion").click();
+  await expect(el("details")).toContainText("Thanks.");
+  expect(sent && attached).toBe(true);
+  expect(puts).toBe(2);
 });

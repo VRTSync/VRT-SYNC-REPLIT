@@ -3,7 +3,15 @@ import { groups, label } from "../kinds";
 import type { Entry } from "../state";
 export const title = (a: Entry) => ("title" in a ? `#${a.number} ${a.title}` : a.name);
 export const detail = (a: Entry) => ("title" in a ? a.status.label : label(a.type));
-export function Find({ entries, pick }: { entries: Entry[]; pick: (i: Entry) => void }) {
+export function Find({
+  entries,
+  pick,
+  suggest,
+}: {
+  suggest?: () => void;
+  entries: Entry[];
+  pick: (i: Entry) => void;
+}) {
   const [q, set] = useState(""),
     [idx, setIdx] = useState(-1),
     [type, filter] = useState("");
@@ -85,7 +93,16 @@ export function Find({ entries, pick }: { entries: Entry[]; pick: (i: Entry) => 
           </div>
         ) : null;
       })}
-      {!rows.length && <p>Nothing matches “{q}”</p>}
+      {!rows.length && (
+        <p>
+          Nothing matches “{q}”{" "}
+          {suggest && (
+            <button data-testid="find-suggest" onClick={suggest}>
+              Suggest a change
+            </button>
+          )}
+        </p>
+      )}
       {results.length > 30 && <p>Type to narrow it down.</p>}
     </>
   );

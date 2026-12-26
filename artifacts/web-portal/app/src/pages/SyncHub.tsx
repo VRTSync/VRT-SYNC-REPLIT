@@ -25,7 +25,7 @@ export default function SyncHubPage() {
   const [denied, setDenied] = useState(false);
   const allowed = viewer !== "crew" && viewer !== "board";
   const close = (itemId: string | null = null) =>
-    navigate("/synchub" + buildQuery(search, { new: null, followUp: null, item: itemId }), { replace: true });
+    navigate("/synchub" + buildQuery(search, { new: null, asset:null, followUp: null, item: itemId }), { replace: true });
   useEffect(() => {
     if (!ready || !kind) return;
     if (!allowed) {

@@ -97,6 +97,7 @@ export interface HubItem extends Omit<
   communityId: string;
   communityName: string;
   description: string | null;
+  asset?: { id: string; name: string } | null;
   location: { lat: number | null; lng: number | null; text: string | null };
   requireCompletionPhoto: boolean;
   createdBy: { name: string; roleLabel: string; side: string };

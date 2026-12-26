@@ -1,5 +1,15 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../api";
+import type { Work as MapWork } from "./data";
 import { useViews } from "./useViews";
-import { Water, Zones } from "./views/Water";
+import { CategoryIcon } from "../synchub/CategoryTile";
+import { groups, color } from "./kinds";
+import { ItemPanel } from "./panels/ItemPanel";
+import { SuggestPanel, type Mode } from "./panels/SuggestPanel";
+import { SuggestionsPanel } from "./panels/SuggestionsPanel";
+import type { XY } from "./data";
+import "./panels/items.css";
+import { Water } from "./views/Water";
 import { Trees } from "./views/Trees";
 import { Snow } from "./views/Snow";
 import { Work, WorkCard, Slider, YearPins } from "./views/Work";
@@ -79,16 +89,69 @@ export function Property({
     () => layers || (data && scene ? defaults(data, scene) : new Set<string>()),
     [layers, data, scene],
   );
-  const list = useMemo(
-    () =>
-      work.data?.open.flatMap<Place>((w) => {
-        const p = spot(w);
-        return p ? [{ p, id: w.id, name: title(w), work: w }] : [];
-      }) || [],
-    [work.data],
-  );
+  const orderId = params.get("wo");
+  const currentOrder =
+    orderId &&
+    (work.data?.open.find((w) => w.id === orderId) || work.data?.done.find((w) => w.id === orderId));
+  // Stay within the map's visibility and year limits, including former contractor exclusions.
+  const older = useQuery({
+    queryKey: ["map-order", user.id, id, orderId],
+    enabled: !!orderId && !!work.data && !currentOrder && !work.data.crewFeaturesOff,
+    retry: false,
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      const year = Number(date().slice(0, 4));
+      for (const y of [year - 1, year - 2]) {
+        const response = await api<{ done: MapWork[] }>(
+          `/api/synchub/communities/${encodeURIComponent(id)}/map?year=${y}`,
+          { signal },
+        );
+        const match = response.done.find((w) => w.id === orderId);
+        if (match) return match;
+      }
+      return null;
+    },
+  });
+  const list = useMemo(() => {
+    const pins = work.data?.open.slice() || [];
+    if (selected && "title" in selected && selected.finishedOn && !pins.some((w) => w.id === selected.id))
+      pins.push(selected);
+    return pins.flatMap<Place>((w) => {
+      const p = spot(w);
+      return p ? [{ p, id: w.id, name: title(w), work: w }] : [];
+    });
+  }, [work.data, selected]);
   const ps = scene?.extent.length ? scene.extent : list.map((a) => a.p);
-  const right = !!selected;
+  const [mode, panel] = useState<Mode>();
+  const guard = useRef(() => true),
+    placing = useRef<((p: XY) => void) | null>(null),
+    aside = useRef<HTMLElement>(null);
+  const right = !!selected || !!mode;
+  const item = selected && "props" in selected ? data?.items.find((i) => i.id === selected.id) : undefined;
+  useEffect(() => {
+    if (right) {
+      aside.current?.scrollTo(0, 0);
+      aside.current?.focus({ preventScroll: true });
+    }
+  }, [selected?.id, mode]);
+  function openPanel(next: Mode) {
+    if (!guard.current()) return;
+    v.pause();
+    fill(false);
+    panel(next);
+    if (next === "review" || next === "mine" || !item) select(undefined);
+    const query = new URLSearchParams({ community: id });
+    if (next === "review") query.set("suggestions", "1");
+    else if (next === "mine") query.set("mine", "1");
+    else if (item) query.set("item", item.id);
+    history.replaceState(history.state, "", location.pathname + "?" + query);
+  }
+  function closePanel() {
+    panel(undefined);
+    select(undefined);
+    address(id, undefined, view);
+    fill(false);
+  }
   const visible = left && (!right || innerWidth >= 1100);
   const focus = selected && scene && data ? target(selected, scene, data.items) : undefined;
   function fit(duration: number = m.whole) {
@@ -103,6 +166,8 @@ export function Property({
   }
   function switchView(next: string) {
     if (!data || !scene) return;
+    if (!guard.current()) return;
+    panel(undefined);
     desired.current = undefined;
     v.reset(next);
     select(undefined);
@@ -138,13 +203,15 @@ export function Property({
     } else if (!v.views.includes(view)) switchView("Overview");
   }, [done, scene, map, v.views.join(), view]);
   function pick(i?: Entry, fromMap = false) {
+    if (!guard.current()) return;
+    panel(undefined);
     v.pause();
     setBox(!!(fromMap && i && (scene?.irrigation.boxByZone.get(i.id)?.length || 0) > 1));
     if (i && "props" in i) {
       if (i.subLayerKey === "controller" && selected?.id === i.id) {
         select(undefined);
         address(id, undefined, view);
-        if (map) move(map, ps, m.whole, left, false, simple, m.max, true);
+
         return;
       }
       if (
@@ -209,6 +276,7 @@ export function Property({
       !scene ||
       !done ||
       (!map && !unavailable) ||
+      older.isFetching ||
       (work.isPending && (!ps.length || params.has("wo")))
     )
       return;
@@ -216,14 +284,17 @@ export function Property({
       linked.current = true;
       const entry =
         data.items.find((i) => i.id === params.get("item")) ||
-        work.data?.open.find((w) => w.id === params.get("wo"));
+        currentOrder ||
+        (work.data && !work.data.crewFeaturesOff ? older.data : null);
       if (entry) {
         pick(entry);
         if (entry && target(entry, scene, data.items).ps.length) {
           started.current = map || null;
           return;
         }
-      } else if (!params.has("view")) address(id);
+      } else if (params.has("suggestions") && data.can.review) openPanel("review");
+      else if (params.has("mine") && data.can.suggest) openPanel("mine");
+      else if (!params.has("view")) address(id);
     }
     if (!map || !ps.length || unavailable || simple) {
       if (intro) {
@@ -254,7 +325,7 @@ export function Property({
       setCount(!slow);
       if (slow) animations.change(true);
     });
-  }, [data, scene, done, map, unavailable, simple, work.isPending, intro]);
+  }, [data, scene, done, map, unavailable, simple, work.isPending, older.isFetching, intro]);
   useEffect(() => {
     if (prior.current !== expanded) {
       prior.current = expanded;
@@ -268,7 +339,7 @@ export function Property({
     return () => {
       if (map.getStyle()?.layers) feature(map, selected.id, "selected", false);
     };
-  }, [map, selected]);
+  }, [map, selected, scene]);
   useEffect(() => {
     if (!map || intro || !data) return;
     let current = "";
@@ -301,20 +372,21 @@ export function Property({
       setHover({ entry, x: e.point.x + m.tip[1], y: e.point.y + m.tip[1] });
     };
     const click = (e: MapMouseEvent) => {
+      if (placing.current) {
+        placing.current(e.lngLat.toArray());
+        leave();
+        return;
+      }
       const i = at(e);
       leave();
       pickRef.current(i, true);
     };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") pickRef.current();
-    };
-    document.addEventListener("keydown", esc);
+
     map.on("click", click);
     map.on("mousemove", over);
     map.on("mouseout", leave);
     map.on("movestart", leave);
     return () => {
-      document.removeEventListener("keydown", esc);
       if (current && map.getStyle()?.layers) leave();
       map.off("click", click);
       map.off("mousemove", over);
@@ -340,6 +412,17 @@ export function Property({
       document.removeEventListener("keydown", esc);
     };
   }, [map, intro, key]);
+  useEffect(() => {
+    if (!right) return;
+    function esc(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.stopImmediatePropagation();
+        pickRef.current();
+      }
+    }
+    document.addEventListener("keydown", esc, true);
+    return () => document.removeEventListener("keydown", esc, true);
+  }, [right]);
   if (q.isError) return <Failure retry={q.refetch} />;
   if (!data || !scene) return <Loading />;
   const empty = done && !scene.extent.length && !failed.size;
@@ -437,6 +520,20 @@ export function Property({
           </>
         )}
       </div>
+      {!intro && !right && (
+        <div className="mi-actions">
+          {data.can.review && (
+            <button data-testid="map-review" onClick={() => openPanel("review")}>
+              Suggestions <b>{data.openSuggestions ?? 0}</b>
+            </button>
+          )}
+          {data.can.suggest && (
+            <button data-testid="map-suggest" onClick={() => openPanel("suggest")}>
+              Suggest a change
+            </button>
+          )}
+        </div>
+      )}
       <Tools
         work={view === "Work"}
         {...common}
@@ -455,7 +552,7 @@ export function Property({
                 {data.community.city} · {data.items.length} mapped items
               </small>
             </div>
-            {resize}
+            {!right && resize}
             <button
               aria-label="Hide card"
               data-testid="hide-card"
@@ -468,7 +565,12 @@ export function Property({
             </button>
           </header>
           {back && (
-            <button data-testid="all-properties" onClick={back}>
+            <button
+              data-testid="all-properties"
+              onClick={() => {
+                if (guard.current()) back();
+              }}
+            >
               All properties
             </button>
           )}
@@ -607,7 +709,13 @@ export function Property({
               noSpot={work.data?.noSpot || 0}
             />
           )}
-          {tab === "Find" && <Find entries={[...data.items, ...(work.data?.open || [])]} pick={pick} />}
+          {tab === "Find" && (
+            <Find
+              suggest={data.can.suggest ? () => openPanel("suggest") : undefined}
+              entries={[...data.items, ...(work.data?.open || [])]}
+              pick={pick}
+            />
+          )}
         </aside>
       ) : !right || innerWidth >= 1100 ? (
         <button className="mp-show" data-testid="show-card" onClick={() => setLeft(true)}>
@@ -615,56 +723,75 @@ export function Property({
         </button>
       ) : null}
       {!visible && !right && empty && <Empty edit={edit} />}
-      {selected && (
-        <aside className="md-p in" aria-live="polite" data-testid="details">
+      {right && (
+        <aside className="md-p in" aria-labelledby="mi-title" data-testid="details" ref={aside} tabIndex={-1}>
           <header>
-            <b>{title(selected)}</b>
+            {item && !mode && (
+              <i
+                className="mic"
+                style={{
+                  background:
+                    scene.irrigation.colors.get(clock || "") ||
+                    color(item.subLayerKey, data.layers.find((l) => l.id === data.ids.get(item.id))?.color),
+                }}
+              >
+                <CategoryIcon
+                  category={
+                    item.layerKey === "trees"
+                      ? "tree"
+                      : item.layerKey === "community"
+                        ? "landscape"
+                        : item.layerKey
+                  }
+                />
+              </i>
+            )}
+            <div>
+              <h2 id="mi-title">
+                {mode
+                  ? mode === "review"
+                    ? "Suggestions"
+                    : mode === "mine"
+                      ? "Map changes"
+                      : "Suggest a change"
+                  : selected && title(selected)}
+              </h2>
+              {item && <small>{mode ? item.name : detail(item) + " · " + groups[item.layerKey]}</small>}
+            </div>
             {resize}
             <button data-testid="close-details" aria-label="Close details" onClick={() => pick()}>
               ×
             </button>
           </header>
-          <p>{detail(selected)}</p>
-          {!focus?.anchor && <p>No spot marked</p>}
-          {"props" in selected ? (
-            <dl>
-              {selected.subLayerKey === "controller" &&
-                (!visible || tab !== "Water") &&
-                scene.irrigation.children(selected.id).length > 0 && (
-                  <>
-                    <dt>Zones</dt>
-                    <dd>
-                      <Zones zones={scene.irrigation.children(selected.id)} pick={(i) => pick(i)} />
-                    </dd>
-                  </>
-                )}
-              {box && (
-                <>
-                  <dt>Zones in this valve box</dt>
-                  <dd>
-                    <Zones zones={scene.irrigation.boxByZone.get(selected.id) || []} pick={(i) => pick(i)} />
-                  </dd>
-                </>
-              )}
-              {selected.sqFt != null &&
-                (selected.subLayerKey !== "zone" ||
-                  scene.geometry.get(selected.id)?.type.endsWith("Polygon")) && (
-                  <>
-                    <dt>Size</dt>
-                    <dd>{selected.sqFt.toLocaleString()} sq ft</dd>
-                  </>
-                )}
-              {Object.entries(selected.props)
-                .filter(([k]) => k !== "sqFt" && !/(?:Ref|Color)$/i.test(k))
-                .map(([k, v]) => (
-                  <div key={k}>
-                    <dt>{k.replace(/([A-Z])/g, " $1")}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ))}
-            </dl>
+          {mode === "review" && data.can.review ? (
+            <SuggestionsPanel
+              {...{ data, scene, map, simple, guard }}
+              close={closePanel}
+              work={view === "Work"}
+              left={visible}
+            />
+          ) : mode && data.can.suggest ? (
+            <SuggestPanel
+              key={mode}
+              {...{ mode, id, item, map, guard, placing }}
+              origin={focus?.anchor}
+              close={closePanel}
+            />
+          ) : item ? (
+            <ItemPanel
+              key={item.id}
+              {...{ data, item, user, scene, box, pick }}
+              point={focus?.anchor}
+              suggest={(details) => openPanel(details ? "details" : "suggest")}
+            />
+          ) : selected && "title" in selected ? (
+            <>
+              <p>{detail(selected)}</p>
+              {!focus?.anchor && <p>No spot marked</p>}
+              <WorkCard job={selected} items={data.items} pick={(i) => pick(i)} />
+            </>
           ) : (
-            <WorkCard job={selected} items={data.items} pick={(i) => pick(i)} />
+            <p>That map item couldn't be found.</p>
           )}
         </aside>
       )}

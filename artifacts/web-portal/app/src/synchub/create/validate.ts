@@ -2,6 +2,7 @@ import type { Kind, Category } from "../model";
 import type { PendingPhoto } from "../../schedule/api";
 export type Pin = { lat: number; lng: number };
 export type Draft = {
+  asset?: { id: string; name: string };
   type: Kind;
   category: Category | "";
   title: string;
@@ -28,9 +29,10 @@ export function validate(d: Draft, property: string, priced: boolean, needChoice
   if (!d.title.trim() || d.title.length > 120) errors.title = "Title (1–120 characters)";
   if (d.description.length > 2000) errors.description = "Description (up to 2,000 characters)";
   const n = d.locationText.trim().length;
-  if (!n && (!canPin || !d.location))
+  if (!d.asset && !n && (!canPin || !d.location))
     errors.where = canPin ? "Where (a pin or a description)" : "Where (a description)";
-  else if (n && (n < 3 || n > 200)) errors.where = "Describe the spot in 3–200 characters";
+  else if (d.asset?.name !== d.locationText && n && (n < 3 || n > 200))
+    errors.where = "Describe the spot in 3–200 characters";
   if (d.photos.length > 10 || d.photos.some((p) => !p.file.type.startsWith("image/")))
     errors.photos = "Choose up to 10 images";
   if (priced) {

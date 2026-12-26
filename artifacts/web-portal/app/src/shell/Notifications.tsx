@@ -78,6 +78,12 @@ export function Notifications({ role }: { role: string }) {
       }
       const type = (n.type || "").toLowerCase();
       let href: string | null = null;
+      if (n.communityId && ["map.suggestion","map.suggestion_fixed","map.suggestion_declined"].includes(type)) {
+        if(!c.persistFor(n.communityId)) throw new Error("You can no longer open this property.");
+        close(false);
+        window.location.assign("/app/map?community="+encodeURIComponent(n.communityId)+(type==="map.suggestion"?"&suggestions=1":"&mine=1"));
+        return;
+      }
       if (n.supportRequestId) {
         close(false);
         setLocation((isStaff(role) ? "/support?id=" : "/?help=") + encodeURIComponent(n.supportRequestId));
@@ -171,7 +177,7 @@ export function Notifications({ role }: { role: string }) {
                       aria-busy={busyId === n.id}
                       data-testid={"button-notification-" + n.id}
                     >
-                      <span className="tb-notif-item-icon"><Icon name={n.relatedTaskId ? "check" : (n.type || "").includes("invoice") ? "dollar" : (n.type || "").includes("document") ? "file" : "bell"} size={16} /></span>
+                      <span className="tb-notif-item-icon"><Icon name={n.type?.startsWith("map.suggestion") ? "map" : n.relatedTaskId ? "check" : (n.type || "").includes("invoice") ? "dollar" : (n.type || "").includes("document") ? "file" : "bell"} size={16} /></span>
                       <span className="tb-notif-item-body">
                         <span className="tb-notif-item-title">{n.title}</span>
                         <span className="tb-notif-item-text">{n.body}</span>

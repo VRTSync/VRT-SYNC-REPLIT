@@ -21,3 +21,8 @@ Distinguish application handlers from development-preview injected handlers befo
 **Why:** the preview can inject a devtools script with an HTML `onerror` attribute into map/pin-picker iframes. This triggers the portal's strict `script-src-attr 'none'` even when the application sources and generated map documents contain no inline handlers. Browser violation events may have empty sourceFile/sample fields.
 
 **How to apply:** inspect the affected frame's runtime DOM and capture securitypolicyviolation events. Attribute only warnings whose injected element was actually inspected; do not infer every role's warning has the same origin. Keep the CSP unchanged and separately verify published behavior after user publishing.
+
+## Map lifecycle checks
+Run browser specs against a local production-mode portal build, not the development workflow's assets.
+
+**Why:** React development Strict Mode replays map setup and cleanup, doubling the creation counter even on an untouched map. Do not relax lifecycle assertions. For consecutive selections at equal zoom, wait for the camera to finish before checking its center.

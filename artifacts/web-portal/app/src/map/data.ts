@@ -8,6 +8,7 @@ export type Layer = Omit<MapLayerMeta, "communityId">;
 type Spot = { lat: number | null; lng: number | null };
 export type Item = Spot & {
   id: string;
+  missing?: string[];
   named?: boolean;
   name: string;
   type: string;
@@ -25,7 +26,8 @@ export type Work = Spot & {
 } & Omit<HubRow, "updatedAt" | "unread" | "reopened">;
 export type Inventory = {
   community: { id: string; name: string; city: string };
-  can: { edit: boolean; seeSchedule: boolean };
+  openSuggestions?: number | null;
+  can: { createWork?: boolean; suggest?: boolean; review?: boolean; edit: boolean; seeSchedule: boolean };
   layers: Layer[];
   items: Item[];
 };

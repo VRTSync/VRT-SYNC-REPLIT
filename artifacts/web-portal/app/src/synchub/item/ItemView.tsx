@@ -260,7 +260,7 @@ function ItemView({
         <div className="ib-side">
           <Details item={item} />
           <Suspense fallback={null}>
-            <WhereMap item={item} role={role} />
+            <WhereMap item={item} />
           </Suspense>
           {viewer !== "crew" && (
             <History

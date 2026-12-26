@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, errorMessage } from "../../api";
+import { bounds, coords, features, usable, inventory, spot, type Inventory, type Item } from "../../map/data";
+import type { Feature, FeatureCollection } from "geojson";
+import { api, ApiError, errorMessage } from "../../api";
 import { useCommunity } from "../../community";
 import { useMapConfig } from "../../dashboard/useDashboard";
 import { newPending, type PendingPhoto } from "../../schedule/api";
@@ -39,7 +41,8 @@ export function CreatePanel(props: Props) {
   const [round, reset] = useState(0);
   const source = parent.data;
   const canFollow =
-    source?.actions.some((a) => a.key === "follow_up") && communities.some((c) => c.id === source.communityId);
+    source?.actions.some((a) => a.key === "follow_up") &&
+    communities.some((c) => c.id === source.communityId);
   useEffect(() => {
     if (follow && source && canFollow && source.communityId !== activeId) setActive(source.communityId);
   }, [follow, source, canFollow, activeId, setActive]);
@@ -58,7 +61,63 @@ export function CreatePanel(props: Props) {
         </div>
       </div>
     );
-  return <Editor key={round} {...props} parent={follow ? source : undefined} reset={() => reset(round + 1)} />;
+  return (
+    <Linked key={round} {...props} parent={follow ? source : undefined} reset={() => reset(round + 1)} />
+  );
+}
+type EditorProps = Props & { parent?: HubItem; reset: () => void };
+function Linked(props: EditorProps) {
+  const { activeId } = useCommunity();
+  const search = useSearch();
+  const [initial] = useState(() => ({
+    id: activeId,
+    asset: props.parent ? props.parent.asset?.id : new URLSearchParams(search).get("asset"),
+  }));
+  const [changed, change] = useState(false);
+  useEffect(() => {
+    if (activeId !== initial.id) change(true);
+  }, [activeId, initial]);
+  const lookup = initial.asset != null && !changed && activeId === initial.id;
+  const query = useQuery({
+    queryKey: ["create-map", activeId, initial.asset],
+    enabled: lookup && !!activeId,
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const asset = inventory(
+        await api<Inventory>(`/api/communities/${encodeURIComponent(activeId!)}/map-items`, { signal }),
+      ).items.find((i) => i.id === initial.asset);
+      if (!asset) return null;
+      if (spot(asset) || !asset.feature) return asset;
+      const shape = features(
+        await api<Feature | FeatureCollection>(
+          `/api/map-layers/${encodeURIComponent(asset.feature.layerId)}/geojson`,
+          { signal },
+        ),
+      )[asset.feature.index]?.geometry;
+      if (!usable(shape)) return asset;
+      const [lng, lat] = bounds(coords(shape)).center;
+      return { ...asset, lng, lat };
+    },
+  });
+  if (lookup && activeId && query.isPending)
+    return (
+      <div className="ib-shade">
+        <div className="ib-panel" role="status">
+          Loading map item…{" "}
+          <button data-testid="cancel-map-load" onClick={() => props.close()}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  return (
+    <Editor
+      {...props}
+      linked={lookup ? (query.data ?? undefined) : undefined}
+      missing={lookup && !query.data}
+    />
+  );
 }
 function Heading({ icon, children, note }: { icon: IconName; children: ReactNode; note?: string }) {
   return (
@@ -101,24 +160,56 @@ function Thumbnail({
     </div>
   );
 }
-function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubItem; reset: () => void }) {
+function Editor({
+  kind,
+  viewer,
+  close,
+  parent,
+  reset,
+  linked,
+  missing,
+}: EditorProps & { linked?: Item; missing: boolean }) {
+  const point = linked && spot(linked);
+  const categories: Record<string, Category> = {
+    trees: "tree",
+    community: "landscape",
+    snow: "snow",
+    irrigation: "irrigation",
+  };
   const [, navigate] = useLocation(),
     search = useSearch();
   const cache = useQueryClient();
   const { activeId, active, communities, setActive } = useCommunity();
   const id = activeId ?? "",
     am = viewer === "am";
-  const [picker] = useState(!id);
+  const [picker] = useState(!id || (!!linked && !parent && communities.length > 1));
+  const property = useRef(id);
+  useEffect(() => {
+    if (property.current !== id) {
+      property.current = id;
+      clearAssetParam();
+      set((old) => ({
+        ...old,
+        asset: undefined,
+        location: null,
+        locationText: old.asset ? "" : old.locationText,
+        routeTo: "auto",
+      }));
+    }
+  }, [id]);
   const [d, set] = useState<Draft>(() => ({
     type: (parent?.type as Kind) || kind,
-    category: (parent?.category as Category) || "",
+    asset: linked ? { id: linked.id, name: linked.name } : undefined,
+    category: (parent?.category as Category) || (linked && categories[linked.layerKey]) || "",
     title: parent ? ("Follow-up: " + parent.title).slice(0, 120) : "",
     description: "",
-    locationText: parent?.location.text ?? "",
+    locationText: parent?.location.text ?? linked?.name ?? "",
     location:
       parent?.location.lat != null && parent.location.lng != null
         ? { lat: parent.location.lat, lng: parent.location.lng }
-        : null,
+        : point
+          ? { lng: point[0], lat: point[1] }
+          : null,
     routeTo: "auto",
     safety: false,
     requireCompletionPhoto: true,
@@ -155,6 +246,10 @@ function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubIt
     }
   }
   const trap = useFocusTrap(panel, cancel);
+  function clearAssetParam() {
+    if (new URLSearchParams(search).has("asset"))
+      navigate("/synchub" + buildQuery(search, { asset: null }), { replace: true });
+  }
   function patch(change: Partial<Draft>) {
     mark(true);
     set((old) => ({ ...old, ...change }));
@@ -242,6 +337,9 @@ function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubIt
           : []),
       ])
         void cache.invalidateQueries({ queryKey: ["synchub", ...key] });
+      if (d.asset)
+        for (const key of [["map-work"], ["asset-work", d.asset.id]])
+          void cache.invalidateQueries({ queryKey: key });
       sent(item);
       mark(false);
       navigate(
@@ -313,13 +411,18 @@ function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubIt
           <Sent item={created} open={() => close(created.id)} another={another} />
         ) : (
           <>
+            {missing && <p role="alert">That map item couldn't be found.</p>}
             {parent && <div className="cr-follow">Follow-up to #{parent.number}</div>}
             <div className="cr-body" ref={body}>
               <div ref={notice}>
                 {discard ? (
                   <div className="cr-alert amber" tabIndex={-1} role="alert">
                     <b>Discard this work order?</b>{" "}
-                    <button className="btn btn-secondary" data-testid="keep-editing" onClick={() => ask(false)}>
+                    <button
+                      className="btn btn-secondary"
+                      data-testid="keep-editing"
+                      onClick={() => ask(false)}
+                    >
                       Keep editing
                     </button>
                     <button className="btn" data-testid="discard" onClick={() => close()}>
@@ -373,7 +476,11 @@ function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubIt
                   </>
                 )}
                 {id && list.isError && (
-                  <button className="linkbtn" data-testid="retry-property" onClick={() => void list.refetch()}>
+                  <button
+                    className="linkbtn"
+                    data-testid="retry-property"
+                    onClick={() => void list.refetch()}
+                  >
                     Couldn't load property. Try again
                   </button>
                 )}
@@ -406,7 +513,11 @@ function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubIt
                     ))}
                   </div>
                   <Heading icon="grid">Category *</Heading>
-                  <div className={"cr-radios cats " + bad("category")} role="radiogroup" aria-label="Category">
+                  <div
+                    className={"cr-radios cats " + bad("category")}
+                    role="radiogroup"
+                    aria-label="Category"
+                  >
                     {CATEGORIES.map((c) => (
                       <label key={c}>
                         <input
@@ -442,7 +553,7 @@ function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubIt
                       maxLength={120}
                       value={d.title}
                       onChange={(e) => patch({ title: e.target.value })}
-                      placeholder="What needs doing?"
+                      placeholder={d.asset ? `What's wrong with ${d.asset.name}?` : "What needs doing?"}
                     />
                   </label>
                   {hint("title")}
@@ -472,6 +583,22 @@ function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubIt
                   <Heading icon="map" note={token ? "A pin, a description, or both" : "Description required"}>
                     Where *
                   </Heading>
+                  {d.asset && (
+                    <div data-testid="linked-asset">
+                      On the map: {d.asset.name}{" "}
+                      <button
+                        type="button"
+                        className="linkbtn"
+                        data-testid="unlink-asset"
+                        onClick={() => {
+                          clearAssetParam();
+                          patch({ asset: undefined, location: null, locationText: "" });
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
                   {!token && d.location && (
                     <div>
                       <small>
@@ -543,7 +670,11 @@ function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubIt
                   </div>
                   {hint("photos")}
                   {fileError && (
-                    <button className="linkbtn" data-testid="clear-photo-error" onClick={() => fileWarning("")}>
+                    <button
+                      className="linkbtn"
+                      data-testid="clear-photo-error"
+                      onClick={() => fileWarning("")}
+                    >
                       Keep current photos
                     </button>
                   )}
@@ -572,7 +703,10 @@ function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubIt
                             const n = cents(d.price);
                             if (n && Number.isFinite(n))
                               patch({
-                                price: (n / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }),
+                                price: (n / 100).toLocaleString("en-US", {
+                                  style: "currency",
+                                  currency: "USD",
+                                }),
                               });
                           }}
                         />
@@ -585,7 +719,8 @@ function Editor({ kind, viewer, close, parent, reset }: Props & { parent?: HubIt
                         {d.pdf ? (
                           <div className="cr-file">
                             {d.pdf.file.name} ·{" "}
-                            {(d.pdf.file.size / 1024).toLocaleString("en-US", { maximumFractionDigits: 1 })} KB{" "}
+                            {(d.pdf.file.size / 1024).toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
+                            KB{" "}
                             <button
                               aria-label="Remove PDF"
                               data-testid="remove-pdf"

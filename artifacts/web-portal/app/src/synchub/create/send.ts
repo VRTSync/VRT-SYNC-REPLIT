@@ -40,7 +40,11 @@ export async function send(
     title: d.title.trim(),
     description: d.description.trim() || undefined,
     location: d.location ?? undefined,
-    locationText: d.locationText.trim() || undefined,
+    assetId: d.asset?.id,
+    locationText:
+      d.asset?.name === d.locationText && (d.locationText.trim().length < 3 || d.locationText.length > 200)
+        ? undefined
+        : d.locationText.trim() || undefined,
     requireCompletionPhoto: d.requireCompletionPhoto,
     safety: !am && d.safety,
     routeTo: am ? "auto" : d.routeTo,
