@@ -171,7 +171,7 @@ export function SuggestPanel({
     return (
       <div className="mdb">
         <p>What's wrong? VRTSync Staff check every suggestion before the map changes.</p>
-        {!item && <p>Click the item on the map first.</p>}
+        {!item && <p>Choose the item on the map first.</p>}
         {(Object.keys(kinds) as Kind[]).map((k) => (
           <button
             key={k}

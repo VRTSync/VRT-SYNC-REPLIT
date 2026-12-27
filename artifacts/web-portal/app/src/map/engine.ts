@@ -429,7 +429,7 @@ export function move(
 ) {
   if (!ps.length) return;
   const el = map.getContainer(),
-    pad = padding(innerWidth < 600, left, right, work, present);
+    pad = padding(innerWidth < 600, left, right, work, present, el.clientHeight);
   const { w, e, n, s, center } = bounds(ps);
   const project = (lat: number) => gl.MercatorCoordinate.fromLngLat([0, lat]).y;
   const width = Math.max(

@@ -117,8 +117,10 @@ test("guide sections 1 to 4: camera, timing, shadow and outlines", () => {
     [3, "#25C1AC", 13, 11, 0.8, "#07131f", 14, 16, 0.62, 0.3, 2, 4, 4.5, 3, 0.5, 0.3, 500],
   );
   assert.equal(ease(0.5), 0.875);
-  assert.deepEqual(padding(true, true, false), { top: 70, bottom: 440, left: 10, right: 10 });
-  assert.equal(padding(true, false, false).bottom, 150);
+  assert.deepEqual(padding(true, true, false), { top: 26, bottom: 456, left: 12, right: 12 });
+  assert.equal(padding(true, false, false).bottom, 112);
+  assert.equal(padding(true, false, true).bottom, 300);
+  assert.equal(padding(true, true, false, false, false, 500).bottom, 326);
   assert.deepEqual(padding(false, true, true), { top: 60, bottom: 112, left: 330, right: 400 });
   assert.deepEqual(padding(false, false, false), { top: 60, bottom: 112, left: 30, right: 40 });
 });

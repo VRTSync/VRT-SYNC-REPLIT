@@ -330,8 +330,8 @@ for (const width of [1440, 820, 390])
       await expect(page.getByTestId("map-canvas")).toBeVisible();
       if (width === 820) await page.getByTestId("show-card").click();
       await expect(page.getByTestId("map-logo")).toBeVisible();
-      await expect(page.getByTestId("edit-map")).toHaveCount(role === "admin" ? 1 : 0);
-      await page.getByTestId("tab-Find").click();
+      await expect(page.getByTestId("edit-map")).toHaveCount(role === "admin" && width !== 390 ? 1 : 0);
+      await page.getByTestId(width === 390 ? "phone-find" : "tab-Find").click();
       const input = page.getByTestId("map-search");
       await input.fill("tree 7");
       await input.press("ArrowDown");
@@ -506,12 +506,13 @@ test("failed satellite requests keep real shapes, line and outside shadow render
   await expect(page.getByText("The satellite picture isn't loading.")).toHaveCount(0);
   expect((await state(page)).created).toBe(1);
 });
-for (const width of [1440, 390])
+for (const width of [1440, 820])
   test(`specialist views and persistent shadow at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     await open(page, "views");
     const el = (k: string) => page.getByTestId(k);
     await expect(el("view-Services")).toBeVisible();
+    if (width === 820) await el("show-card").click();
     await el("tile-irrigation").click();
     await expect(page.locator('[data-testid^="clock-"]')).toHaveCount(10);
     await el("clock-controller0").click();
@@ -683,6 +684,7 @@ test("MP4 crew sheet: no legacy or schedule calls, prices, uploads or create", a
   await expect(el("details")).toBeVisible();
   await expect(el("item-new")).toHaveCount(0);
   await expect(el("details")).not.toContainText(/99999|Missing:|hidden-ref/);
+  await el("phone-details").click();
   await el("item-Work").click();
   await expect(el("details")).toContainText("No work yet");
   await el("item-Photos").click();
@@ -952,8 +954,45 @@ test("MP5 keyboard tools, editable history prefill and reload", async ({ page })
   await expect(t("order-description")).toHaveValue("");
   await expect(t("remove-pin")).toHaveCount(0);
 });
-test.describe("MP5 phone", () => {
+test.describe("MP8 phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("one bar, sheets that open when asked, and a small card", async ({ page }) => {
+    await open(page, "views", "admin");
+    const t = (s: string) => page.getByTestId(s);
+    await expect(t("phone-views")).toContainText("Overview");
+    for (const id of ["phone-sheet", "circle", "measure", "present", "edit-map", "zoom-in", "full", "map-review"])
+      await expect(t(id)).toHaveCount(0);
+    await t("phone-views").tap();
+    await t("view-Water").tap();
+    await expect(t("phone-sheet")).toHaveCount(0);
+    await expect(t("phone-views")).toContainText("1 zone");
+    const whole = (await state(page)).zoom;
+    await t("phone-list").tap();
+    await expect(page.locator('[data-testid^="clock-"]')).toHaveCount(10);
+    await expect.poll(async () => (await state(page)).zoom).toBeLessThan(whole);
+    await t("clock-controller0").tap();
+    await expect(t("phone-sheet")).toHaveCount(0);
+    await expect(t("details")).toHaveClass(/pc/);
+    await expect(t("item-new")).toBeVisible();
+    await t("phone-details").tap();
+    await expect(t("item-Notes")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(t("details")).toHaveCount(0);
+    await t("phone-views").tap();
+    await t("view-Snow").tap();
+    await t("phone-list").tap();
+    await expect(t("set-order")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(t("phone-list")).toBeVisible();
+    await t("phone-more").tap();
+    await t("phone-layers").tap();
+    await expect(t("phone-sheet")).toContainText("Show or hide");
+    await t("phone-close").tap();
+    expect((await state(page)).created).toBe(1);
+  });
+});
+test.describe("MP5 tablet", () => {
+  test.use({ hasTouch: true, viewport: { width: 820, height: 1100 } });
   test("touch drawing and both orientations", async ({ page }) => {
     await open(page, "water");
     const t = (s: string) => page.getByTestId(s);
@@ -981,7 +1020,7 @@ test.describe("MP5 phone", () => {
     await t("tool-close").tap();
     await t("present").tap();
     await expect(t("tour")).toContainText("This is your property");
-    await page.setViewportSize({ width: 844, height: 390 });
+    await page.setViewportSize({ width: 1100, height: 820 });
     await t("tour-next").tap();
     await expect(t("tour")).toContainText("How it's watered");
     await expect(t("tour-next")).toHaveText("Finish");

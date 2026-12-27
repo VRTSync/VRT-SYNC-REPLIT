@@ -7,6 +7,7 @@ export const motion = {
   pitch: 0,
   bearing: 0,
   whole: 1100,
+  sheet: 700,
   padX: 0.06,
   padY: 0.04,
   pick: 1300,
@@ -116,11 +117,28 @@ export const motion = {
   present: [2600, 2800, 3000, 18, 600, 34, 17],
   intro: [340, 130, 44, 16],
 } as const;
-export function padding(phone: boolean, left: boolean, right: boolean, work = false, present = false) {
+/** `height` is the map's own: a sheet never covers more than its share of a short screen. */
+export function padding(
+  phone: boolean,
+  left: boolean,
+  right: boolean,
+  work = false,
+  present = false,
+  height = 780,
+) {
   return present
     ? { top: 30, bottom: 130, left: 20, right: 20 }
     : phone
-      ? { top: 70, bottom: left || right ? 440 : 150, left: 10, right: 10 }
+      ? {
+          top: 26,
+          bottom: right
+            ? Math.min(300, Math.round(height * 0.45))
+            : left
+              ? Math.min(440, Math.round(height * 0.62)) + 16
+              : 112,
+          left: 12,
+          right: 12,
+        }
       : { top: 60, bottom: work ? 176 : 112, left: left ? 330 : 30, right: right ? 400 : 40 };
 }
 export const ease = (t: number) => 1 - (1 - t) ** 3;

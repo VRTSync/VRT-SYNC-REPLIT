@@ -15,7 +15,7 @@ Every move uses one function, `flyTo` with `curve: 1.3`, `essential: true`, no p
 | Size | top | bottom | left | right |
 | --- | --- | --- | --- | --- |
 | Desktop | 60 | 112 (176 in Work, for the slider) | 330 with the left card open, 30 closed | 400 with the right panel open, 40 closed |
-| Phone | 70 | 440 with a sheet open, 150 closed | 10 | 10 |
+| Phone | 26 | Sheet open: 62% of the map height, at most 440, plus 16. Item card: 300, at most 45%. Otherwise 112 | 12 | 12 |
 | Present | 30 | 130 | 20 | 20 |
 
 | What happens | Where the camera goes | Time |

@@ -966,50 +966,311 @@
   box-shadow: 0 -10px 14px 4px rgba(255, 255, 255, 0.96);
 }
 
-/* Phone browsers, until the phone layout is replaced. */
+/* Phone browsers: the map, one bar, and sheets that open when asked. */
 @media (max-width: 599px) {
-  .vrt-app .mpg #mleft {
-    top: auto;
-    left: 7px;
-    right: 7px;
-    bottom: 96px;
+  .vrt-app .mpg #mdockw {
+    left: 10px;
+    right: 10px;
+    bottom: 34px;
+    transform: none;
     width: auto;
-    height: min(325px, 42%);
-    max-height: none;
   }
-  .vrt-app .mpg .mp-ui:has(.mtime) #mleft {
-    bottom: 168px;
-    height: min(260px, 36%);
+  .vrt-app .mpg .mpbar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    background: rgba(9, 24, 41, 0.92);
+    backdrop-filter: blur(14px);
+    border-radius: 20px;
+    padding: 7px;
+    box-shadow: 0 14px 40px rgba(4, 14, 26, 0.5);
+    color: #fff;
   }
+  .vrt-app .mpg .mpbar button,
+  .vrt-app .mpg .mpbar .v {
+    position: relative;
+    border: 0;
+    background: none;
+    color: #cfe0ee;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    width: 44px;
+    height: 46px;
+    flex: none;
+  }
+  .vrt-app .mpg .mpbar button:active {
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .vrt-app .mpg .mpbar em {
+    position: absolute;
+    top: 9px;
+    right: 8px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #ef4444;
+    border: 2px solid #0b1a2c;
+    box-sizing: content-box;
+  }
+  .vrt-app .mpg .mpbar .v {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    gap: 10px;
+    text-align: left;
+    justify-content: flex-start;
+    padding: 2px 8px 2px 2px;
+  }
+  .vrt-app .mpg .mpbar .v i {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+    background: linear-gradient(160deg, #2fd3bd, #149483);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .vrt-app .mpg .mpbar .v span {
+    flex: 1;
+    min-width: 0;
+  }
+  .vrt-app .mpg .mpbar b {
+    display: block;
+    font-size: 15px;
+    line-height: 1.25;
+    color: #fff;
+  }
+  .vrt-app .mpg .mpbar small {
+    display: block;
+    font-size: 12px;
+    color: #aac0d4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .vrt-app .mpg .mpfit {
+    pointer-events: auto;
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: 0;
+    background: rgba(255, 255, 255, 0.96);
+    color: var(--navy);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 5px 18px rgba(4, 14, 26, 0.4);
+    z-index: 10;
+  }
+  .vrt-app .mpg #mleft,
   .vrt-app .mpg .tall #mleft,
-  .vrt-app .mpg #mleft.all-full {
-    height: calc(100% - 160px);
+  .vrt-app .mpg #mleft.all-full,
+  .vrt-app .mpg .md-p.in {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: min(62%, 440px);
+    padding: 0;
+    border: 0;
+    border-radius: 22px 22px 0 0;
+    background: #fff;
+    box-shadow: 0 -14px 44px rgba(4, 14, 26, 0.4);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 14;
+    animation: mshup 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
   }
-  .vrt-app .mpg .mact {
-    right: 62px;
-    top: 10px;
-    gap: 6px;
+  .vrt-app .mpg #mleft.all-full,
+  .vrt-app .mpg .tall .md-p.in {
+    max-height: 88%;
   }
-  .vrt-app .mpg .mact > :is(button, a) {
-    padding: 0 12px;
+  .vrt-app .mpg .mpsheet > header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 20px 12px 6px 18px;
+    border: 0;
+    background: none;
+    touch-action: none;
+    flex: none;
   }
-  .vrt-app .mpg .mact b {
+  .vrt-app .mpg .mpsheet .g {
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    margin-left: -19px;
+    width: 38px;
+    height: 4px;
+    border-radius: 9px;
+    background: var(--gray-300);
+  }
+  .vrt-app .mpg .mpsheet h2 {
+    flex: 1;
+    margin: 0;
+    font-size: 17px;
+    font-weight: 750;
+    color: var(--navy);
+  }
+  .vrt-app .mpg .mpsheet > header button,
+  .vrt-app .mpg .md-p header [data-testid="close-details"] {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 13px;
+    background: var(--gray-100);
+    color: var(--gray-600);
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .vrt-app .mpg .mpsheet .mlb {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px 16px 22px;
+  }
+  .vrt-app .mpg .mpviews {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .vrt-app .mpg .mpviews button {
+    border: 1.5px solid var(--gray-200);
+    background: #fff;
+    border-radius: 17px;
+    height: 86px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    align-items: center;
+    justify-content: center;
+    color: var(--navy);
+    font-family: inherit;
+  }
+  .vrt-app .mpg .mpviews svg {
+    width: 24px;
+    height: 24px;
+  }
+  .vrt-app .mpg .mpviews b {
+    font-size: 13.5px;
+  }
+  .vrt-app .mpg .mpviews [aria-pressed="true"] {
+    background: linear-gradient(160deg, #2fd3bd, #149483);
+    color: #fff;
+    border-color: transparent;
+  }
+  .vrt-app .mpg .mpmore button {
+    display: flex;
+    gap: 13px;
+    align-items: center;
+    width: 100%;
+    min-height: 52px;
+    border: 0;
+    border-bottom: 1px solid var(--gray-100);
+    background: none;
+    font: 600 15px Inter, sans-serif;
+    color: var(--navy);
+    text-align: left;
+    padding: 0 6px;
+  }
+  .vrt-app .mpg .mpmore button:last-child {
+    border-bottom: 0;
+  }
+  /* The picture credit has to stay readable, so it moves above an open sheet. */
+  .vrt-app .mpg:has(.mpsheet, .md-p.in:not(.pc), aside#mleft) .mp-credit {
+    top: 8px;
+    bottom: auto;
+  }
+  .vrt-app .mpg .md-p.in > header {
+    touch-action: none;
+  }
+  .vrt-app .mpg .md-p.in:not(.pc) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .vrt-app .mpg .md-p.in:not(.pc) > header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #fff;
+    flex: none;
+    padding: 14px 14px 10px 16px;
+  }
+  .vrt-app .mpg .md-p.in > :is(p, a, button, img) {
+    margin-left: 16px;
+    margin-right: 16px;
+    width: auto;
+    flex: none;
+  }
+  .vrt-app .mpg .md-p.in > img {
+    width: 84px;
+  }
+  .vrt-app .mpg .md-p.in > a:last-child {
+    margin-bottom: 18px;
+  }
+  .vrt-app .mpg .md-p.in.pc {
+    left: 10px;
+    right: 10px;
+    bottom: 34px;
+    border-radius: 22px;
+  }
+  .vrt-app .mpg .md-p.pc > header {
+    padding: 14px 14px 10px;
+    border: 0;
+  }
+  .vrt-app .mpg .md-p.pc > footer {
+    display: flex;
+    gap: 9px;
+    border: 0;
+    padding: 0 14px 14px;
+    margin: 0;
+    flex-wrap: nowrap;
+  }
+  .vrt-app .mpg .md-p.pc > footer > * {
+    flex: 1;
+    min-height: 46px;
+    margin: 0;
+    display: grid;
+    place-items: center;
+    white-space: nowrap;
+    border-radius: 12px;
+    font: 650 14.5px Inter, sans-serif;
+  }
+  .vrt-app .mpg .md-p.pc > footer > button {
+    border: 1px solid var(--gray-200);
+    background: #fff;
+    color: var(--navy);
+  }
+  /* The list of all properties keeps its card; the computer's tools step aside. */
+  .vrt-app .mpg #mtools :is(.mrail.b, [data-testid="full"], .mact) {
     display: none;
   }
-  .vrt-app .mpg .mrail,
-  .vrt-app .mpg .mp-ui:has(.md-p) .mrail {
+  .vrt-app .mpg .mrail {
     right: 10px;
     left: auto;
-    top: 10px;
+    top: 40px;
   }
-  .vrt-app .mpg .mrail.b {
-    display: none;
+  .vrt-app .mpg .mp-credit span {
+    white-space: nowrap;
+    letter-spacing: -0.02em;
   }
-  .vrt-app .mpg #mdockw,
-  .vrt-app .mpg .mp-ui:has(.md-p) #mdockw {
-    left: 7px;
-    right: 7px;
-    bottom: 34px;
+}
+@media (max-width: 379px) {
+  .vrt-app .mpg .mp-credit {
+    font-size: 9px;
   }
 }
 @media (max-height: 550px) {

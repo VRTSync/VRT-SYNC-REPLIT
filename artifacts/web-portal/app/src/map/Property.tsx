@@ -3,6 +3,7 @@ import { Measure } from "./tools/Measure";
 import { Present } from "./Present";
 import { slides } from "./tour";
 import "./tools/styles.css";
+import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import type { Work as MapWork } from "./data";
@@ -38,6 +39,7 @@ import { Find, title, detail } from "./panels/Find";
 import { Loading, Failure, Empty } from "./States";
 import { Tools } from "./Tools";
 import { Dock } from "./Dock";
+import { More, PhoneBar, PhoneSheet, summary, usePhone, usePull, Views, type Sheet } from "./Phone";
 import { MapIcon } from "./icons";
 import { itemCategory, itemColor } from "./panels/Rows";
 
@@ -65,11 +67,15 @@ export function Property({
   schedule,
   back,
 }: Props) {
-  const { map, simple, left, setLeft, street, expanded } = common;
+  const { map, simple, setLeft, street, expanded } = common;
+  const phone = usePhone();
+  const [sheet, setSheet] = useState<Sheet>();
+  // On a phone the card is a sheet that stays shut until it is asked for.
+  const left = phone ? !!sheet : common.left;
   const kind = street ? "street" : "satellite";
   const source = useData(user.id, id),
     { data, q, scene, done, work, failed, save, reload } = source;
-  const v = useViews(common, source, id, user.id),
+  const v = useViews({ ...common, left }, source, id, user.id),
     { view, playing } = v;
   const [box, setBox] = useState(false);
   const [layers, setLayers] = useState<Set<string>>(),
@@ -147,7 +153,7 @@ export function Property({
   function tapTool(e: React.TouchEvent<HTMLButtonElement>) {
     e.preventDefault();
     const touch = e.changedTouches[0];
-    if (document.elementFromPoint(touch.clientX, touch.clientY) === e.currentTarget) e.currentTarget.click();
+    if (e.currentTarget.contains(document.elementFromPoint(touch.clientX, touch.clientY))) e.currentTarget.click();
   }
   function activate(next: typeof tool) {
     map?.stop();
@@ -180,6 +186,7 @@ export function Property({
   }, [tool, map]);
   const [, refresh] = useState(0);
   const right = !!selected || !!mode;
+  const pull = usePull(() => pickRef.current());
   const item = selected && "props" in selected ? data?.items.find((i) => i.id === selected.id) : undefined;
   useEffect(() => {
     if (right) {
@@ -189,6 +196,7 @@ export function Property({
   }, [selected?.id, mode]);
   function openPanel(next: Mode) {
     if (!guard.current()) return;
+    setSheet(undefined);
     v.pause();
     fill(false);
     panel(next);
@@ -210,6 +218,21 @@ export function Property({
   function fit(duration: number = m.whole) {
     if (map) move(map, ps, duration, visible, right, simple, m.max, true, false, view === "Work");
   }
+  function openSheet(next?: Sheet) {
+    if (!guard.current()) return;
+    if (next && next !== "more") setTab(next === "find" ? "Find" : next === "layers" ? "Layers" : view);
+    setSheet(next);
+    // Keep the property in the part of the map that is still showing.
+    if (map && (!next || next === "list"))
+      move(map, ps, m.sheet, !!next, false, simple, m.max, true, false, view === "Work");
+  }
+  // Without a map, the list is all there is.
+  useEffect(() => {
+    if (phone && unavailable && !sheet && !right) setSheet("list");
+  }, [phone, unavailable, sheet, right]);
+  useEffect(() => {
+    if (!phone) setSheet(undefined);
+  }, [phone]);
   function toggle(ids: string[], v: boolean) {
     const next = new Set(on);
     for (const id of ids)
@@ -226,7 +249,8 @@ export function Property({
     select(undefined);
     setBox(false);
     setTab(next);
-    setLeft(true);
+    setSheet(undefined);
+    if (!phone) setLeft(true);
     fill(false);
     address(id, undefined, next);
     const group: Record<string, string> = {
@@ -248,7 +272,7 @@ export function Property({
           ),
     );
     setPins(next === "Overview" || next === "Work");
-    if (map) move(map, ps, m.whole, true, false, simple, m.max, true, false, next === "Work");
+    if (map) move(map, ps, m.whole, !phone, false, simple, m.max, true, false, next === "Work");
   }
   const desired = useRef(params.get("view")?.toLowerCase());
   useEffect(() => {
@@ -285,6 +309,8 @@ export function Property({
     }
 
     select(i);
+    // Tapping something, or nothing, puts the sheet away. The buttons inside it clear the pick first and stay.
+    if (i || fromMap) setSheet(undefined);
     fill(false);
     address(id, i, view);
     if (!i || !scene || !data) return;
@@ -471,6 +497,17 @@ export function Property({
     };
   }, [map, intro, key]);
   useEffect(() => {
+    if (!sheet || right) return;
+    function esc(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.stopImmediatePropagation();
+        setSheet(undefined);
+      }
+    }
+    document.addEventListener("keydown", esc, true);
+    return () => document.removeEventListener("keydown", esc, true);
+  }, [sheet, right]);
+  useEffect(() => {
     if (!right || showing) return;
     function esc(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -499,9 +536,10 @@ export function Property({
     setLayers(new Set(ids));
     setPins(!ids.length);
     pick();
+    if (phone) setSheet(!ids.length && !list.length ? "find" : undefined);
     if (!ids.length && !list.length) setTab("Find");
     else if (map)
-      move(map, ids.length ? ps : list.map((a) => a.p), m.whole, left, false, simple, m.max, true);
+      move(map, ids.length ? ps : list.map((a) => a.p), m.whole, left && !phone, false, simple, m.max, true);
   }
   function begin(fn: () => void) {
     if (playing) {
@@ -511,10 +549,162 @@ export function Property({
     pick();
     fn();
   }
-  const resize = (
+  const small = phone && right && !mode && !full && !!selected;
+  const resize = phone ? null : (
     <button className="mp-size" data-testid="sheet-size" onClick={() => fill(!full)}>
       {full ? "Half" : "Full"}
     </button>
+  );
+  const body = (
+    <>
+      {empty && view === "Overview" && <Empty edit={edit} />}
+      {!!failed.size && tab !== "Layers" && (
+        <button data-testid="failed-layers" onClick={() => (phone ? openSheet("layers") : setTab("Layers"))}>
+          Couldn't load {failed.size} {failed.size === 1 ? "layer" : "layers"}. See Layers
+        </button>
+      )}
+      {work.isError && (
+        <button data-testid="work-retry" onClick={() => work.refetch()}>
+          Couldn't load work orders. Try again
+        </button>
+      )}
+      {v.schedule.isError && data.can.seeSchedule && (
+        <button data-testid="retry-services" onClick={() => v.schedule.refetch()}>
+          Could not load services. Try again
+        </button>
+      )}
+      {tab === "Water" && (
+        <Water
+          items={data.items}
+          model={scene.irrigation}
+          pick={(i) => pick(i)}
+          active={clock}
+          step={v.step}
+          playing={playing}
+          play={(steps) => begin(() => v.water(steps))}
+        />
+      )}
+      {tab === "Trees" && (
+        <Trees
+          model={v.trees}
+          by={v.by}
+          change={(s) => {
+            pick();
+            v.setBy(s);
+            v.setFilter("");
+          }}
+          filter={v.filter}
+          choose={(s) => {
+            pick();
+            v.setFilter(s);
+          }}
+          pick={(i) => pick(i)}
+        />
+      )}
+      {tab === "Snow" && (
+        <Snow
+          totals={v.totals}
+          items={v.snow}
+          staff={data.can.edit && !phone}
+          community={id}
+          pick={(i) => pick(i)}
+          reload={q.refetch}
+          playing={playing}
+          play={() => begin(v.snowPlay)}
+          step={v.index}
+          canPlay={v.canPlay}
+        />
+      )}
+      {tab === "Services" && (
+        <Services
+          contracts={v.contracts}
+          active={v.active?.id}
+          choose={(s) => {
+            pick();
+            v.choose(s);
+          }}
+        />
+      )}
+      {tab === "Work" && work.data && (
+        <>
+          <Work
+            {...work.data}
+            off={work.data.crewFeaturesOff}
+            company={user.companyName || "your company"}
+            pick={(i) => pick(i)}
+            records={v.records}
+            year={v.year}
+            month={v.month}
+            changeYear={(y) => {
+              pick();
+              v.cancel();
+              v.setYear(y);
+            }}
+            years={v.years}
+          />
+          {v.historical.isError && (
+            <button data-testid="retry-visits" onClick={() => v.historical.refetch()}>
+              Could not load previous visits. Try again
+            </button>
+          )}
+          {v.previous.isError && (
+            <button data-testid="retry-year" onClick={() => v.previous.refetch()}>
+              Could not load last year. Try again
+            </button>
+          )}
+        </>
+      )}
+      {tab === "Overview" && (
+        <Overview
+          {...{ data, pick, only, schedule }}
+          unlinkedSnow={[...v.totals.values()].reduce((a, b) => a + b.unlinked, 0)}
+          switchView={switchView}
+          views={v.views}
+          services={v.contracts.reduce((n, c) => n + c.services.length, 0)}
+          animate={count && !simple}
+          work={work.data?.open}
+          crew={user.role === "contractor"}
+          missing={
+            done &&
+            !scene.border.lines.length &&
+            !data.layers.some((l) => failed.has(l.id) && l.layerKey === "outline")
+          }
+        />
+      )}
+      {tab === "Layers" && data.layers.some((l) => l.layerKey === "outline" && failed.has(l.id)) && (
+        <button data-testid="retry-outline" onClick={reload}>
+          Property line: Couldn't load. Try again
+        </button>
+      )}
+      {tab === "Layers" && (
+        <Layers
+          {...{
+            data,
+            scene,
+            failed,
+            on,
+            toggle,
+            save,
+            pins,
+            border,
+            simple,
+            change,
+          }}
+          reduced={animations.reduced}
+          retry={reload}
+          work={work.data?.open.length || 0}
+          noSpot={work.data?.noSpot || 0}
+        />
+      )}
+      {tab === "Find" && (
+        <Find
+          suggest={data.can.suggest ? () => openPanel("suggest") : undefined}
+          entries={[...data.items, ...(work.data?.open || [])]}
+          pick={pick}
+          tint={(i) => itemColor(i, data, scene)}
+        />
+      )}
+    </>
   );
   return (
     <>
@@ -597,97 +787,148 @@ export function Property({
             </>
           )}
         </div>
-        <Tools
-          work={view === "Work"}
-          {...common}
-          left={visible}
-          right={right}
-          edit={tool ? undefined : edit}
-          whole={() => fit()}
-          actions={
-            !tool &&
-            !intro && (
+        {phone && map && !tool && !right && !sheet && !intro && (
+          <button
+            className="mpfit"
+            data-testid="whole"
+            aria-label="Show the whole property"
+            onClick={() => fit()}
+          >
+            <MapIcon name="fit" size={20} />
+          </button>
+        )}
+        {(!phone || tool) && (
+          <Tools
+            work={view === "Work"}
+            {...common}
+            left={visible}
+            right={right}
+            edit={tool ? undefined : edit}
+            whole={() => fit()}
+            actions={
+              !tool &&
+              !intro && (
+                <>
+                  {data.can.review && (
+                    <button data-testid="map-review" onClick={() => openPanel("review")}>
+                      <MapIcon name="flag" size={15} />
+                      <b>Suggestions</b>
+                      {!!data.openSuggestions && <em>{data.openSuggestions}</em>}
+                    </button>
+                  )}
+                  {data.can.suggest && !data.can.review && (
+                    <button data-testid="map-suggest" onClick={() => openPanel("suggest")}>
+                      <MapIcon name="flag" size={15} />
+                      <b>Suggest a change</b>
+                    </button>
+                  )}
+                </>
+              )
+            }
+            present={
+              !tool &&
+              !intro &&
+              done &&
+              map &&
+              deck.length >= 2 && (
+                <button
+                  className="pr"
+                  data-testid="present"
+                  onTouchEnd={tapTool}
+                  onClick={() => {
+                    map?.stop();
+                    v.pause();
+                    present(true);
+                  }}
+                >
+                  <MapIcon name="present" size={15} />
+                  <b>Present</b>
+                </button>
+              )
+            }
+          >
+            {!intro && done && (
               <>
-                {data.can.review && (
-                  <button data-testid="map-review" onClick={() => openPanel("review")}>
-                    <MapIcon name="flag" size={15} />
-                    <b>Suggestions</b>
-                    {!!data.openSuggestions && <em>{data.openSuggestions}</em>}
-                  </button>
-                )}
-                {data.can.suggest && !data.can.review && (
-                  <button data-testid="map-suggest" onClick={() => openPanel("suggest")}>
-                    <MapIcon name="flag" size={15} />
-                    <b>Suggest a change</b>
+                <button
+                  className="mp-tool"
+                  data-testid="circle"
+                  onTouchEnd={tapTool}
+                  title="What's in this area?"
+                  aria-label="What's in this area?"
+                  aria-pressed={tool === "circle"}
+                  onClick={() => activate("circle")}
+                >
+                  <MapIcon name="circle" />
+                </button>
+                <button
+                  className="mp-tool"
+                  data-testid="measure"
+                  onTouchEnd={tapTool}
+                  title="Measure"
+                  aria-label="Measure"
+                  aria-pressed={tool === "measure"}
+                  onClick={() => activate("measure")}
+                >
+                  <MapIcon name="ruler" />
+                </button>
+                {tool && (
+                  <button
+                    className="mp-tool"
+                    onTouchEnd={tapTool}
+                    data-testid="tool-close"
+                    title="Stop using this tool"
+                    aria-label="Stop using this tool"
+                    onClick={() => chooseTool(undefined)}
+                  >
+                    <MapIcon name="close" />
                   </button>
                 )}
               </>
-            )
-          }
-          present={
-            !tool &&
-            !intro &&
-            done &&
-            map &&
-            deck.length >= 2 && (
-              <button
-                className="pr"
-                data-testid="present"
-                onTouchEnd={tapTool}
-                onClick={() => {
-                  map?.stop();
-                  v.pause();
-                  present(true);
-                }}
-              >
-                <MapIcon name="present" size={15} />
-                <b>Present</b>
-              </button>
-            )
-          }
-        >
-          {!intro && done && (
-            <>
-              <button
-                className="mp-tool"
-                data-testid="circle"
-                onTouchEnd={tapTool}
-                title="What's in this area?"
-                aria-label="What's in this area?"
-                aria-pressed={tool === "circle"}
-                onClick={() => activate("circle")}
-              >
-                <MapIcon name="circle" />
-              </button>
-              <button
-                className="mp-tool"
-                data-testid="measure"
-                onTouchEnd={tapTool}
-                title="Measure"
-                aria-label="Measure"
-                aria-pressed={tool === "measure"}
-                onClick={() => activate("measure")}
-              >
-                <MapIcon name="ruler" />
-              </button>
-              {tool && (
-                <button
-                  className="mp-tool"
-                  onTouchEnd={tapTool}
-                  data-testid="tool-close"
-                  title="Stop using this tool"
-                  aria-label="Stop using this tool"
-                  onClick={() => chooseTool(undefined)}
-                >
-                  <MapIcon name="close" />
-                </button>
-              )}
-            </>
-          )}
-        </Tools>
+            )}
+          </Tools>
+        )}
         {!tool && (
           <>
-            {visible ? (
+            {phone ? (
+              sheet &&
+              !right && (
+                <PhoneSheet
+                  key={sheet}
+                  title={
+                    sheet === "views"
+                      ? "What do you want to see?"
+                      : sheet === "list"
+                        ? view
+                        : sheet === "find"
+                          ? "Find"
+                          : sheet === "layers"
+                            ? "Show or hide"
+                            : "More"
+                  }
+                  close={() => openSheet()}
+                >
+                  {sheet === "views" ? (
+                    <Views views={v.views} active={view} select={switchView} />
+                  ) : sheet === "more" ? (
+                    <More
+                      street={street}
+                      toggle={
+                        map &&
+                        (() => {
+                          common.toggle();
+                          setSheet(undefined);
+                        })
+                      }
+                      layers={() => openSheet("layers")}
+                      suggest={data.can.suggest ? () => openPanel("suggest") : undefined}
+                      back={back}
+                    />
+                  ) : (
+                    body
+                  )}
+                </PhoneSheet>
+              )
+            ) : visible ? (
               <aside id="mleft" inert={intro && !allFailed}>
                 <header>
                   <PropertyBadge id={id} name={data.community.name} size={38} />
@@ -736,172 +977,23 @@ export function Property({
                     </button>
                   ))}
                 </nav>
-                <div className="mlb">
-                  {empty && view === "Overview" && <Empty edit={edit} />}
-                  {!!failed.size && tab !== "Layers" && (
-                    <button data-testid="failed-layers" onClick={() => setTab("Layers")}>
-                      Couldn't load {failed.size} {failed.size === 1 ? "layer" : "layers"}. See Layers
-                    </button>
-                  )}
-                  {work.isError && (
-                    <button data-testid="work-retry" onClick={() => work.refetch()}>
-                      Couldn't load work orders. Try again
-                    </button>
-                  )}
-                  {v.schedule.isError && data.can.seeSchedule && (
-                    <button data-testid="retry-services" onClick={() => v.schedule.refetch()}>
-                      Could not load services. Try again
-                    </button>
-                  )}
-                  {tab === "Water" && (
-                    <Water
-                      items={data.items}
-                      model={scene.irrigation}
-                      pick={(i) => pick(i)}
-                      active={clock}
-                      step={v.step}
-                      playing={playing}
-                      play={(steps) => begin(() => v.water(steps))}
-                    />
-                  )}
-                  {tab === "Trees" && (
-                    <Trees
-                      model={v.trees}
-                      by={v.by}
-                      change={(s) => {
-                        pick();
-                        v.setBy(s);
-                        v.setFilter("");
-                      }}
-                      filter={v.filter}
-                      choose={(s) => {
-                        pick();
-                        v.setFilter(s);
-                      }}
-                      pick={(i) => pick(i)}
-                    />
-                  )}
-                  {tab === "Snow" && (
-                    <Snow
-                      totals={v.totals}
-                      items={v.snow}
-                      staff={data.can.edit}
-                      community={id}
-                      pick={(i) => pick(i)}
-                      reload={q.refetch}
-                      playing={playing}
-                      play={() => begin(v.snowPlay)}
-                      step={v.index}
-                      canPlay={v.canPlay}
-                    />
-                  )}
-                  {tab === "Services" && (
-                    <Services
-                      contracts={v.contracts}
-                      active={v.active?.id}
-                      choose={(s) => {
-                        pick();
-                        v.choose(s);
-                      }}
-                    />
-                  )}
-                  {tab === "Work" && work.data && (
-                    <>
-                      <Work
-                        {...work.data}
-                        off={work.data.crewFeaturesOff}
-                        company={user.companyName || "your company"}
-                        pick={(i) => pick(i)}
-                        records={v.records}
-                        year={v.year}
-                        month={v.month}
-                        changeYear={(y) => {
-                          pick();
-                          v.cancel();
-                          v.setYear(y);
-                        }}
-                        years={v.years}
-                      />
-                      {v.historical.isError && (
-                        <button data-testid="retry-visits" onClick={() => v.historical.refetch()}>
-                          Could not load previous visits. Try again
-                        </button>
-                      )}
-                      {v.previous.isError && (
-                        <button data-testid="retry-year" onClick={() => v.previous.refetch()}>
-                          Could not load last year. Try again
-                        </button>
-                      )}
-                    </>
-                  )}
-                  {tab === "Overview" && (
-                    <Overview
-                      {...{ data, pick, only, schedule }}
-                      unlinkedSnow={[...v.totals.values()].reduce((a, b) => a + b.unlinked, 0)}
-                      switchView={switchView}
-                      views={v.views}
-                      services={v.contracts.reduce((n, c) => n + c.services.length, 0)}
-                      animate={count && !simple}
-                      work={work.data?.open}
-                      crew={user.role === "contractor"}
-                      missing={
-                        done &&
-                        !scene.border.lines.length &&
-                        !data.layers.some((l) => failed.has(l.id) && l.layerKey === "outline")
-                      }
-                    />
-                  )}
-                  {tab === "Layers" &&
-                    data.layers.some((l) => l.layerKey === "outline" && failed.has(l.id)) && (
-                      <button data-testid="retry-outline" onClick={reload}>
-                        Property line: Couldn't load. Try again
-                      </button>
-                    )}
-                  {tab === "Layers" && (
-                    <Layers
-                      {...{
-                        data,
-                        scene,
-                        failed,
-                        on,
-                        toggle,
-                        save,
-                        pins,
-                        border,
-                        simple,
-                        change,
-                      }}
-                      reduced={animations.reduced}
-                      retry={reload}
-                      work={work.data?.open.length || 0}
-                      noSpot={work.data?.noSpot || 0}
-                    />
-                  )}
-                  {tab === "Find" && (
-                    <Find
-                      suggest={data.can.suggest ? () => openPanel("suggest") : undefined}
-                      entries={[...data.items, ...(work.data?.open || [])]}
-                      pick={pick}
-                      tint={(i) => itemColor(i, data, scene)}
-                    />
-                  )}
-                </div>
+                <div className="mlb">{body}</div>
               </aside>
             ) : !right || innerWidth >= 1100 ? (
               <button className="mp-show" data-testid="show-card" onClick={() => setLeft(true)}>
                 {data.community.name}
               </button>
             ) : null}
-            {!visible && !right && empty && <Empty edit={edit} />}
+            {!phone && !visible && !right && empty && <Empty edit={edit} />}
             {right && (
               <aside
-                className="md-p in"
+                className={"md-p in" + (small ? " pc" : "")}
                 aria-labelledby="mi-title"
                 data-testid="details"
                 ref={aside}
                 tabIndex={-1}
               >
-                <header>
+                <header {...(phone ? pull : {})}>
                   {item && !mode && (
                     <i
                       className="mic"
@@ -922,6 +1014,12 @@ export function Property({
                             : "Suggest a change"
                         : selected && title(selected)}
                     </h2>
+                    {small && !item && selected && (
+                      <small>
+                        {detail(selected)}
+                        {!focus?.anchor && " · No spot marked"}
+                      </small>
+                    )}
                     {item && <small>{mode ? item.name : detail(item) + " · " + groups[item.layerKey]}</small>}
                   </div>
                   {resize}
@@ -929,7 +1027,32 @@ export function Property({
                     <MapIcon name="close" size={17} />
                   </button>
                 </header>
-                {mode === "review" && data.can.review ? (
+                {small ? (
+                  <footer>
+                    {item
+                      ? data.can.createWork && (
+                          <Link
+                            className="mi-primary"
+                            data-testid="item-new"
+                            href={"/synchub?new=service_request&asset=" + encodeURIComponent(item.id)}
+                          >
+                            New work order here
+                          </Link>
+                        )
+                      : "title" in selected && (
+                          <Link
+                            className="mi-primary"
+                            data-testid="open-work"
+                            href={"/synchub/items/" + encodeURIComponent(selected.id)}
+                          >
+                            Open work order
+                          </Link>
+                        )}
+                    <button data-testid="phone-details" onClick={() => fill(true)}>
+                      Details
+                    </button>
+                  </footer>
+                ) : mode === "review" && data.can.review ? (
                   <SuggestionsPanel
                     {...{ data, scene, map, simple, guard }}
                     close={closePanel}
@@ -964,26 +1087,48 @@ export function Property({
             <div className="mp-sr" role="status">
               {selected ? title(selected) : tab}
             </div>
-            <Dock
-              views={v.views}
-              active={view}
-              select={switchView}
-              slider={
-                v.slider && (
-                  <Slider
-                    month={v.month}
-                    limit={v.limit}
-                    playing={playing}
-                    year={v.year}
-                    play={() => begin(v.yearPlay)}
-                    seek={(n) => {
-                      pick();
-                      v.setMonth(n);
-                    }}
-                  />
-                )
-              }
-            />
+            {phone ? (
+              !sheet &&
+              !right && (
+                <PhoneBar
+                  view={view}
+                  views={v.views.length}
+                  line={
+                    failed.size
+                      ? "Some layers didn't load"
+                      : summary(view, data, {
+                          work: work.data?.open.length,
+                          services: v.contracts.reduce((n, c) => n + c.services.length, 0),
+                          filter: v.filter,
+                          unlinkedSnow: [...v.totals.values()].reduce((a, b) => a + b.unlinked, 0),
+                        })
+                  }
+                  alert={!!failed.size || work.isError}
+                  open={openSheet}
+                />
+              )
+            ) : (
+              <Dock
+                views={v.views}
+                active={view}
+                select={switchView}
+                slider={
+                  v.slider && (
+                    <Slider
+                      month={v.month}
+                      limit={v.limit}
+                      playing={playing}
+                      year={v.year}
+                      play={() => begin(v.yearPlay)}
+                      seek={(n) => {
+                        pick();
+                        v.setMonth(n);
+                      }}
+                    />
+                  )
+                }
+              />
+            )}
           </>
         )}
       </div>
