@@ -1,0 +1,1022 @@
+/* From the approved mockup, docs/mockups/D4-map.html. */
+.vrt-app .mpg .mng {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  border-radius: 14px;
+}
+.vrt-app .mpg .mnu {
+  border: 1px solid var(--gray-200);
+  background: #fff;
+  border-radius: 14px;
+  padding: 11px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: 0.18s;
+}
+.vrt-app .mpg .mnu:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(12, 29, 49, 0.14);
+  border-color: var(--teal);
+}
+.vrt-app .mpg .mnu i {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--c, #0c1d31) 13%, #fff);
+  color: var(--c);
+  margin-bottom: 7px;
+}
+.vrt-app .mpg .mnu b {
+  display: block;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+}
+.vrt-app .mpg .mnu small {
+  font-size: 12px;
+  color: var(--gray-600);
+}
+.vrt-app .mpg .mfh {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gray-500);
+  margin: 14px 4px 4px;
+}
+.vrt-app .mpg .mf {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: none;
+  border-radius: 11px;
+  padding: 8px 6px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+.vrt-app .mpg .mf:hover {
+  background: var(--gray-100);
+}
+.vrt-app .mpg .mf > i {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.vrt-app .mpg .mf .sh-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  flex: none;
+}
+.vrt-app .mpg .mf .pb {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  flex: none;
+}
+.vrt-app .mpg .mf > span:last-child {
+  min-width: 0;
+}
+.vrt-app .mpg .mf b {
+  display: block;
+  font-size: 13px;
+  color: var(--navy);
+  line-height: 1.3;
+}
+.vrt-app .mpg .mf small {
+  font-size: 12px;
+  color: var(--gray-500);
+}
+.vrt-app .mpg .mf em {
+  font-style: normal;
+  color: #b91c1c;
+  font-weight: 700;
+}
+.vrt-app .mpg .mnone {
+  padding: 22px 12px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--gray-500);
+}
+.vrt-app .mpg .mnone b {
+  color: var(--navy);
+}
+.vrt-app .mpg .mhint {
+  margin: 6px 4px;
+  font-size: 12px;
+  color: var(--gray-500);
+}
+.vrt-app .mpg .mct {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  width: 100%;
+  border: 1.5px solid var(--gray-200);
+  border-radius: 14px;
+  background: #fff;
+  padding: 9px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+.vrt-app .mpg .mct:hover,
+.vrt-app .mct[aria-pressed="true"] {
+  border-color: var(--c);
+}
+.vrt-app .mpg .mct i {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--c);
+  color: #fff;
+  font:
+    800 16px Inter,
+    sans-serif;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.vrt-app .mpg .mct b {
+  display: block;
+  font-size: 14px;
+  color: var(--navy);
+}
+.vrt-app .mpg .mct small {
+  font-size: 12px;
+  color: var(--gray-500);
+}
+.vrt-app .mpg .mzr {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 7px 0 14px;
+}
+.vrt-app .mpg .mzr button {
+  border: 0;
+  border-radius: 10px;
+  height: 38px;
+  background: color-mix(in srgb, var(--c) 15%, #fff);
+  color: color-mix(in srgb, var(--c) 60%, #000);
+  font:
+    800 14px Inter,
+    sans-serif;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.vrt-app .mpg .mzr [aria-pressed="true"] {
+  background: var(--c);
+  color: #fff;
+  transform: scale(1.07);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--c) 50%, transparent);
+}
+.vrt-app .mpg .mseg {
+  display: flex;
+  border: 1px solid var(--gray-200);
+  border-radius: 11px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.vrt-app .mpg .mseg button {
+  flex: 1;
+  border: 0;
+  background: #fff;
+  padding: 9px 4px;
+  font:
+    600 12.5px Inter,
+    sans-serif;
+  color: var(--gray-600);
+  cursor: pointer;
+}
+.vrt-app .mpg .mseg [aria-pressed="true"] {
+  background: var(--navy);
+  color: #fff;
+}
+.vrt-app .mpg .mbr {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: none;
+  border-radius: 10px;
+  padding: 7px 6px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.vrt-app .mpg .mbr:hover,
+.vrt-app .mbr[aria-pressed="true"] {
+  background: var(--gray-100);
+}
+.vrt-app .mpg .mbr.dim {
+  opacity: 0.45;
+}
+.vrt-app .mpg .mbr > i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex: none;
+}
+.vrt-app .mpg .mbr span {
+  flex: 1;
+  min-width: 0;
+}
+.vrt-app .mpg .mbr b {
+  font-size: 13px;
+  color: var(--navy);
+}
+.vrt-app .mpg .mbr em {
+  display: block;
+  height: 5px;
+  border-radius: 9px;
+  background: var(--gray-100);
+  margin-top: 4px;
+  overflow: hidden;
+}
+.vrt-app .mpg .mbr u {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  transition: width 0.5s;
+}
+.vrt-app .mpg .mbr small {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--navy);
+}
+.vrt-app .mpg .mse {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  width: 100%;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  background: none;
+  padding: 8px 9px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+.vrt-app .mpg .mse:hover {
+  background: var(--gray-100);
+}
+.vrt-app .mpg .mse[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--c) 12%, #fff);
+  border-color: var(--c);
+}
+.vrt-app .mpg .mse i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--c);
+  flex: none;
+}
+.vrt-app .mpg .mse b {
+  display: block;
+  font-size: 13px;
+  color: var(--navy);
+}
+.vrt-app .mpg .mse small {
+  font-size: 12px;
+  color: var(--gray-600);
+}
+.vrt-app .mpg .mfs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--gray-200);
+  border-radius: 11px;
+  padding: 0 11px;
+  background: #fff;
+  color: var(--gray-400);
+}
+.vrt-app .mpg .mfs input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  padding: 10px 0;
+  font:
+    400 13.5px Inter,
+    sans-serif;
+  background: none;
+  color: var(--navy);
+}
+.vrt-app .mpg .mqk {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0 2px;
+}
+.vrt-app .mpg .mqk button {
+  border: 1px solid var(--gray-200);
+  background: #fff;
+  border-radius: 99px;
+  padding: 5px 11px;
+  font:
+    600 12px Inter,
+    sans-serif;
+  color: var(--gray-600);
+  cursor: pointer;
+}
+.vrt-app .mpg .mact {
+  position: absolute;
+  right: 66px;
+  top: 14px;
+  display: flex;
+  gap: 8px;
+  z-index: 10;
+}
+.vrt-app .mpg .mact > :is(button, a) {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--navy);
+  padding: 0 14px;
+  font:
+    700 13px Inter,
+    sans-serif;
+  box-shadow: 0 5px 18px rgba(4, 14, 26, 0.35);
+  cursor: pointer;
+  transition: 0.15s;
+}
+.vrt-app .mpg .mact > :is(button, a):hover {
+  transform: translateY(-1px);
+}
+.vrt-app .mpg .mact b {
+  font-weight: inherit;
+}
+.vrt-app .mpg .mact em {
+  font-style: normal;
+  background: #7c3aed;
+  color: #fff;
+  border-radius: 99px;
+  padding: 1px 7px;
+  font-size: 12px;
+}
+.vrt-app .mpg .mact .pr {
+  background: linear-gradient(135deg, #25c1ac, #128a7a);
+  color: #fff;
+}
+.vrt-app .mpg .mrail {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 13px;
+  box-shadow: 0 5px 18px rgba(4, 14, 26, 0.35);
+}
+.vrt-app .mpg .mrail.b {
+  top: auto;
+  bottom: 96px;
+}
+.vrt-app .mpg .mrail button {
+  width: 42px;
+  height: 40px;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.vrt-app .mpg .mrail button:hover {
+  background: var(--gray-100);
+}
+.vrt-app .mpg .mrail [aria-pressed="true"] {
+  color: #0f766e;
+  background: #d9f5f0;
+}
+.vrt-app .mpg .mzz button {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--gray-100);
+  background: none;
+  padding: 10px 4px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vrt-app .mpg .mzz button:hover {
+  background: var(--gray-50);
+}
+.vrt-app .mpg .mzz i {
+  width: 11px;
+  height: 11px;
+  border-radius: 4px;
+}
+.vrt-app .mpg .mzz b {
+  font-size: 13.5px;
+  color: var(--navy);
+}
+.vrt-app .mpg .mzz small {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--gray-500);
+}
+.vrt-app .mpg .mct.sm {
+  padding: 6px 8px;
+  margin-bottom: 5px;
+  border-radius: 12px;
+}
+.vrt-app .mpg .mct.sm i {
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+  border-radius: 9px;
+}
+.vrt-app .mpg .mct.sm b {
+  font-size: 13px;
+}
+.vrt-app .mpg .mct.sm + .mzr {
+  margin: 2px 0 8px;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.vrt-app .mpg .mct.sm + .mzr button {
+  height: 30px;
+  font-size: 12px;
+}
+/* Shared look. Every value comes from the approved mockup, docs/mockups/D4-map.html. */
+.vrt-app .mpg p.mp {
+  margin: 2px 2px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--gray-600);
+}
+.vrt-app .mpg .mf > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.vrt-app .mpg .mf em {
+  font-style: normal;
+  color: #b91c1c;
+  font-weight: 700;
+}
+.vrt-app .mpg .mf[aria-pressed="true"] {
+  background: var(--gray-100);
+}
+.vrt-app .mpg :is(.mf, .mnu, .mge) i svg {
+  width: 16px;
+  height: 16px;
+}
+.vrt-app .mpg .mnu small,
+.vrt-app .mpg .mf small,
+.vrt-app .mpg .mct small {
+  margin-top: 2px;
+}
+.vrt-app .mpg div.mnu {
+  cursor: default;
+}
+.vrt-app .mpg .mtile.cat-landscape {
+  background: #eef7e4;
+  color: #3f7315;
+}
+.vrt-app .mpg .mtile.cat-irrigation {
+  background: #e6f1fd;
+  color: #1559a8;
+}
+.vrt-app .mpg .mtile.cat-tree {
+  background: #e5f3e8;
+  color: #256b2a;
+}
+.vrt-app .mpg .mtile.cat-snow {
+  background: #eef1f5;
+  color: #44536a;
+}
+.vrt-app .mpg .mct {
+  padding: 6px 8px;
+  margin-bottom: 5px;
+  border-radius: 12px;
+}
+.vrt-app .mpg .mct i {
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+  border-radius: 9px;
+  font-style: normal;
+}
+.vrt-app .mpg .mct b {
+  font-size: 13px;
+}
+.vrt-app .mpg .mct:hover {
+  background: #fff;
+}
+.vrt-app .mpg .mzr {
+  margin: 2px 0 8px;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.vrt-app .mpg .mzr button {
+  height: 30px;
+  font-size: 12px;
+}
+.vrt-app .mpg .mbr > i,
+.vrt-app .mpg .mse i {
+  display: block;
+}
+.vrt-app .mpg .mbtn {
+  width: 100%;
+  border: 1px solid var(--gray-200);
+  border-radius: 11px;
+  background: #fff;
+  padding: 10px;
+  margin-top: 8px;
+  font:
+    600 13px Inter,
+    sans-serif;
+  color: var(--navy);
+}
+.vrt-app .mpg .mbtn:hover {
+  border-color: var(--teal);
+}
+.vrt-app .mpg .mbtn:disabled {
+  opacity: 0.5;
+}
+.vrt-app .mpg .mlink {
+  padding: 7px 6px;
+  font:
+    600 12.5px Inter,
+    sans-serif;
+  color: #0f766e;
+}
+.vrt-app .mpg aside .mv-action {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  font-size: 13.5px;
+}
+
+/* Left card: the heading and tabs stay put, only the list under them scrolls. */
+.vrt-app .mpg #mleft {
+  left: 14px;
+  top: 14px;
+  width: 296px;
+  max-height: calc(100% - 112px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: 0 14px 44px rgba(4, 14, 26, 0.38);
+  z-index: 12;
+}
+.vrt-app .mpg #mleft header {
+  gap: 11px;
+  padding: 14px 14px 6px;
+  margin: 0;
+  flex: none;
+}
+.vrt-app .mpg #mleft header > div {
+  flex: 1;
+  min-width: 0;
+}
+.vrt-app .mpg #mleft header b {
+  font-size: 16px;
+  line-height: 1.25;
+  color: var(--navy);
+}
+.vrt-app .mpg #mleft header small {
+  margin-top: 1px;
+  color: var(--gray-500);
+  font-weight: 400;
+}
+.vrt-app .mpg #mleft .mhide {
+  border: 0;
+  background: none;
+  color: var(--gray-400);
+  width: 30px;
+  height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+}
+.vrt-app .mpg #mleft .mhide:hover {
+  background: var(--gray-100);
+}
+.vrt-app .mpg #mleft .mall {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 4px;
+  align-items: center;
+  margin: 0 14px;
+  padding: 3px 4px;
+  font:
+    600 12px Inter,
+    sans-serif;
+  color: #0f766e;
+  flex: none;
+}
+.vrt-app .mpg .mtabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  margin: 8px 14px 2px;
+  padding: 4px;
+  background: var(--gray-100);
+  border-radius: 12px;
+  flex: none;
+}
+.vrt-app .mpg .mtabs button {
+  border-radius: 9px;
+  padding: 8px 4px;
+  font:
+    700 12.5px Inter,
+    sans-serif;
+  color: var(--gray-600);
+}
+.vrt-app .mpg .mtabs [aria-pressed="true"] {
+  background: #fff;
+  color: var(--navy);
+  box-shadow: 0 1px 4px rgba(12, 29, 49, 0.16);
+}
+.vrt-app .mpg .mlb {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 12px 14px 16px;
+  min-height: 0;
+  flex: 0 1 auto;
+}
+.vrt-app .mpg .mp-show {
+  left: 14px;
+  top: 14px;
+  border: 0;
+  border-radius: 13px;
+  font:
+    700 13px Inter,
+    sans-serif;
+  padding: 11px 14px;
+  box-shadow: 0 6px 22px rgba(4, 14, 26, 0.35);
+  z-index: 12;
+}
+.vrt-app .mpg .mfs input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  border-radius: 0;
+  padding: 10px 0;
+  font:
+    400 13.5px Inter,
+    sans-serif;
+  background: none;
+  color: var(--navy);
+}
+.vrt-app .mpg .mfs:focus-within {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px rgba(37, 193, 172, 0.18);
+}
+.vrt-app .mpg .mqk [aria-pressed="true"] {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+
+/* Layers */
+.vrt-app .mpg .mg {
+  position: relative;
+  border: 1.5px solid var(--gray-200);
+  border-radius: 14px;
+  margin-bottom: 8px;
+  background: #fff;
+}
+.vrt-app .mpg .mg.on {
+  border-color: color-mix(in srgb, var(--lc, #0c1d31) 55%, #fff);
+}
+.vrt-app .mpg .mg summary,
+.vrt-app .mpg .mg1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 62px 8px 10px;
+  list-style: none;
+  color: var(--gray-400);
+  border-radius: 14px;
+  min-height: 52px;
+  cursor: pointer;
+}
+.vrt-app .mpg .mg summary::-webkit-details-marker {
+  display: none;
+}
+.vrt-app .mpg .mg summary i,
+.vrt-app .mpg .mg1 i {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--gray-100);
+  color: var(--gray-500);
+}
+.vrt-app .mpg .mg summary i svg {
+  width: 17px;
+  height: 17px;
+}
+.vrt-app .mpg .mg.on summary i,
+.vrt-app .mpg .mg1.on i {
+  background: color-mix(in srgb, var(--lc, #0c1d31) 14%, #fff);
+  color: var(--lc, #0c1d31);
+}
+.vrt-app .mpg .mg b {
+  display: block;
+  font-size: 13.5px;
+  color: var(--navy);
+}
+.vrt-app .mpg .mg small {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--gray-500);
+}
+.vrt-app .mpg .mg details[open] summary > svg {
+  transform: rotate(180deg);
+}
+.vrt-app .mpg .mg details[open] .mt1:nth-of-type(1) {
+  border-top: 1px solid var(--gray-100);
+  padding-top: 10px;
+}
+.vrt-app .mpg .mt1 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  font-size: 13.5px;
+  color: var(--navy);
+}
+.vrt-app .mpg .mt1:last-child {
+  padding-bottom: 12px;
+}
+.vrt-app .mpg .mt1 label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+.vrt-app .mpg .mt1 label input {
+  margin: 0;
+}
+.vrt-app .mpg .mt1 > i,
+.vrt-app .mpg .mt1 input[type="color"] {
+  order: -1;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.vrt-app .mpg input.msw[type="checkbox"] {
+  appearance: none;
+  position: absolute;
+  right: 10px;
+  top: 13px;
+  margin: 0;
+  width: 42px;
+  height: 25px;
+  border-radius: 99px;
+  background: var(--gray-300);
+  transition: 0.18s;
+  z-index: 1;
+}
+.vrt-app .mpg input.msw::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: 0.18s;
+}
+.vrt-app .mpg input.msw:checked {
+  background: var(--teal);
+}
+.vrt-app .mpg input.msw:checked::after {
+  left: 20px;
+}
+.vrt-app .mpg input.msw:disabled {
+  opacity: 0.5;
+}
+
+/* Buttons at the top right and the zoom buttons at the bottom right */
+.vrt-app .mpg #mtools {
+  position: static;
+}
+.vrt-app .mpg #mtools :is(.mact, .mrail) {
+  pointer-events: auto;
+}
+.vrt-app .mpg .intro #mtools :is(.mact, .mrail) {
+  pointer-events: none;
+}
+.vrt-app .mpg .mact > a {
+  text-decoration: none;
+}
+.vrt-app .mpg #mtools button {
+  touch-action: manipulation;
+}
+.vrt-app .mpg #mtools svg {
+  pointer-events: none;
+}
+.vrt-app .mpg .mrail button {
+  padding: 0;
+}
+.vrt-app .mpg .mp-ui:has(.md-p) .mrail {
+  right: 400px;
+}
+.vrt-app .mpg .mp-ui:has(.md-p) .mact {
+  right: 452px;
+}
+
+/* Bottom bar */
+.vrt-app .mpg #mdockw {
+  position: absolute;
+  left: 324px;
+  right: 14px;
+  bottom: 28px;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+.vrt-app .mpg .mp-ui:not(:has(#mleft)) #mdockw {
+  left: 14px;
+}
+.vrt-app .mpg .mp-ui:has(.md-p) #mdockw {
+  right: 396px;
+}
+.vrt-app .mpg .mdock svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+.vrt-app .mpg .mp-ui:has(.md-p) .mdock button {
+  min-width: 62px;
+  padding: 9px 9px 8px;
+}
+
+/* Item card */
+.vrt-app .mpg .md-p header [data-testid="close-details"] {
+  margin-left: auto;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 10px;
+  background: var(--gray-100);
+  color: var(--gray-600);
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: flex-start;
+}
+.vrt-app .mpg .md-p footer > button[data-testid="item-suggest"] {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.vrt-app .mpg .md-p footer .mico {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--gray-200);
+  background: #fff;
+  display: grid;
+  place-items: center;
+}
+.vrt-app .mpg .md-p footer .mico:nth-last-of-type(1) {
+  margin-left: 0;
+}
+.vrt-app .mpg .md-p footer a.mico {
+  margin-left: auto;
+}
+.vrt-app .mpg .md-p .mzz button {
+  padding: 10px 4px;
+  margin: 0;
+  background: none;
+  border-radius: 0;
+  font-size: 13.5px;
+}
+.vrt-app .mpg .md-p .mzz button:not(:disabled):hover {
+  background: var(--gray-50);
+  color: var(--navy);
+}
+.vrt-app .mpg .md-p .mzz small {
+  margin: 0 0 0 auto;
+  text-transform: capitalize;
+}
+
+@media (max-width: 1099px) {
+  .vrt-app .mpg .mp-ui:has(.md-p) .mact {
+    display: none;
+  }
+  .vrt-app .mpg .mp-ui:has(.md-p) .mrail {
+    right: auto;
+    left: 14px;
+  }
+  .vrt-app .mpg .mp-ui:has(.md-p) #mdockw {
+    left: 14px;
+  }
+}
+
+.vrt-app .mpg .md-p dt {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--gray-500);
+}
+.vrt-app .mpg .mlb [data-testid="play-water"] {
+  position: sticky;
+  bottom: -16px;
+  margin: 8px 0 0;
+  box-shadow: 0 -10px 14px 4px rgba(255, 255, 255, 0.96);
+}
+
+/* Phone browsers, until the phone layout is replaced. */
+@media (max-width: 599px) {
+  .vrt-app .mpg #mleft {
+    top: auto;
+    left: 7px;
+    right: 7px;
+    bottom: 96px;
+    width: auto;
+    height: min(325px, 42%);
+    max-height: none;
+  }
+  .vrt-app .mpg .mp-ui:has(.mtime) #mleft {
+    bottom: 168px;
+    height: min(260px, 36%);
+  }
+  .vrt-app .mpg .tall #mleft,
+  .vrt-app .mpg #mleft.all-full {
+    height: calc(100% - 160px);
+  }
+  .vrt-app .mpg .mact {
+    right: 62px;
+    top: 10px;
+    gap: 6px;
+  }
+  .vrt-app .mpg .mact > :is(button, a) {
+    padding: 0 12px;
+  }
+  .vrt-app .mpg .mact b {
+    display: none;
+  }
+  .vrt-app .mpg .mrail,
+  .vrt-app .mpg .mp-ui:has(.md-p) .mrail {
+    right: 10px;
+    left: auto;
+    top: 10px;
+  }
+  .vrt-app .mpg .mrail.b {
+    display: none;
+  }
+  .vrt-app .mpg #mdockw,
+  .vrt-app .mpg .mp-ui:has(.md-p) #mdockw {
+    left: 7px;
+    right: 7px;
+    bottom: 34px;
+  }
+}
+@media (max-height: 550px) {
+  .vrt-app .mpg .mrail.b {
+    display: none;
+  }
+  .vrt-app .mpg #mleft {
+    max-width: 260px;
+  }
+}

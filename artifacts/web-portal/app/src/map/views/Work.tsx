@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Map as GL } from "maplibre-gl";
 import { getItem, filePath } from "../../synchub/api";
-import { Row } from "../../synchub/Row";
+import { WorkRow } from "../panels/Rows";
+import { MapIcon } from "../icons";
 import { CrewFeaturesOff } from "../../synchub/States";
 import { CategoryIcon } from "../../synchub/CategoryTile";
 import { Pin } from "../Markers";
@@ -51,7 +52,7 @@ export function Slider({
   return (
     <div className="mtime">
       <button data-testid="play-year" aria-label={playing ? "Stop" : "Play the year"} onClick={play}>
-        {playing ? "Ⅱ" : "▶"}
+        <MapIcon name={playing ? "pause" : "play"} size={16} />
       </button>
       <div>
         <input
@@ -106,32 +107,29 @@ export function Work({
   years: number[];
 }) {
   if (off) return <CrewFeaturesOff company={company} />;
+  const done = records.filter((r) => r.month <= month).length;
   return (
     <>
       {years.length > 1 && (
-        <nav>
+        <div className="mseg">
           {years.map((y) => (
             <button key={y} data-testid={"year-" + y} aria-pressed={year === y} onClick={() => changeYear(y)}>
               {y}
             </button>
           ))}
-        </nav>
+        </div>
       )}
       {month === 12 ? (
         <>
-          <h4>Open now ({open.length})</h4>
-          <div className="vrt-hub d-open">
+          <h4 className="mfh">Open now ({open.length})</h4>
+          <div>
             {[...open]
               .sort((a, b) => Number(b.safety) - Number(a.safety))
               .map((w) => (
-                <Row
-                  key={w.id}
-                  row={{ ...w, unread: 0, updatedAt: w.createdAt, reopened: false }}
-                  onOpen={() => pick(w)}
-                />
+                <WorkRow key={w.id} work={w} pick={() => pick(w)} />
               ))}
           </div>
-          {!open.length && <p>No open work orders right now.</p>}
+          {!open.length && <p className="mhint">No open work orders right now.</p>}
           {noSpot > 0 && (
             <a data-testid="unlocated" href="/app/synchub?filter=open">
               {noSpot} with no spot marked
@@ -140,7 +138,7 @@ export function Work({
         </>
       ) : (
         <>
-          <h4>
+          <h4 className="mfh">
             {months[month]} {year}
           </h4>
           {records
@@ -160,8 +158,10 @@ export function Work({
                 <p key={r.id}>{r.name}</p>
               ),
             )}
-          {!records.some((r) => r.month === month) && <p>Nothing finished this month.</p>}
-          <b>{records.filter((r) => r.month <= month).length} jobs done so far this year</b>
+          {!records.some((r) => r.month === month) && <p className="mhint">Nothing finished this month.</p>}
+          <p className="mhint">
+            {done} {done === 1 ? "job" : "jobs"} done so far this year
+          </p>
         </>
       )}
     </>

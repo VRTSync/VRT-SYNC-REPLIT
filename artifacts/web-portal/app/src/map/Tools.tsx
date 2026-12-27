@@ -3,6 +3,8 @@ import logo from "./mapbox.svg";
 import { move } from "./engine";
 import { motion } from "./motion";
 import { editor } from "./panels/Overview";
+import { Icon } from "../shell/icons";
+import { MapIcon } from "./icons";
 export function Tools({
   map,
   toggle,
@@ -14,8 +16,12 @@ export function Tools({
   left,
   right,
   children,
+  actions,
+  present,
   full,
 }: {
+  actions?: React.ReactNode;
+  present?: React.ReactNode;
   children?: React.ReactNode;
   map?: GL;
   toggle: () => void;
@@ -45,35 +51,51 @@ export function Tools({
   }
   return (
     <div id="mtools">
+      {(actions || edit) && (
+        <div className="mact">
+          {actions}
+          {edit && (
+            <a data-testid="edit-map" href={editor(edit)}>
+              <MapIcon name="edit" size={15} />
+              <b>Edit map</b>
+            </a>
+          )}
+          {present}
+        </div>
+      )}
       {map && (
         <>
-          <button data-testid="basemap" onClick={toggle}>
-            {street ? "Satellite" : "Street"}
-          </button>
-          {children}
-          <button data-testid="full" onClick={full} aria-label="Full screen" title="Full screen">
-            ⛶
-          </button>
-          <button data-testid="zoom-in" aria-label="Zoom in" onClick={() => zoom(1)}>
-            +
-          </button>
-          <button data-testid="zoom-out" aria-label="Zoom out" onClick={() => zoom(-1)}>
-            −
-          </button>
-          <button
-            data-testid="whole"
-            title="Show the whole property"
-            aria-label="Show the whole property"
-            onClick={whole}
-          >
-            ◎
-          </button>
+          <div className="mrail">
+            <button
+              data-testid="basemap"
+              onClick={toggle}
+              title={street ? "Switch to satellite" : "Switch to street map"}
+              aria-label={street ? "Switch to satellite" : "Switch to street map"}
+            >
+              <Icon name="layers" size={18} />
+            </button>
+            {children}
+            <button data-testid="full" onClick={full} aria-label="Full screen" title="Full screen">
+              <MapIcon name="expand" />
+            </button>
+          </div>
+          <div className="mrail b">
+            <button data-testid="zoom-in" aria-label="Zoom in" title="Zoom in" onClick={() => zoom(1)}>
+              <MapIcon name="plus" />
+            </button>
+            <button data-testid="zoom-out" aria-label="Zoom out" title="Zoom out" onClick={() => zoom(-1)}>
+              <MapIcon name="minus" />
+            </button>
+            <button
+              data-testid="whole"
+              title="Show the whole property"
+              aria-label="Show the whole property"
+              onClick={whole}
+            >
+              <MapIcon name="fit" />
+            </button>
+          </div>
         </>
-      )}
-      {edit && (
-        <a data-testid="edit-map" href={editor(edit)}>
-          Edit map
-        </a>
       )}
     </div>
   );

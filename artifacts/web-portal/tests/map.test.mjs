@@ -119,8 +119,8 @@ test("guide sections 1 to 4: camera, timing, shadow and outlines", () => {
   assert.equal(ease(0.5), 0.875);
   assert.deepEqual(padding(true, true, false), { top: 70, bottom: 440, left: 10, right: 10 });
   assert.equal(padding(true, false, false).bottom, 150);
-  assert.deepEqual(padding(false, true, true), { top: 60, bottom: 90, left: 330, right: 400 });
-  assert.deepEqual(padding(false, false, false), { top: 60, bottom: 90, left: 30, right: 40 });
+  assert.deepEqual(padding(false, true, true), { top: 60, bottom: 112, left: 330, right: 400 });
+  assert.deepEqual(padding(false, false, false), { top: 60, bottom: 112, left: 30, right: 40 });
 });
 test("approved badges, trees, rings, drop and marker CSS", () => {
   assert.deepEqual(

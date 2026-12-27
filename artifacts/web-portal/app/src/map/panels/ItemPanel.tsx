@@ -10,6 +10,7 @@ import { roleLabel } from "@workspace/roles";
 import type { Item, Scene, Data, Work, XY } from "../data";
 import { label } from "../kinds";
 import { Zones } from "../views/Water";
+import { MapIcon } from "../icons";
 
 const tabs = ["Details", "Work", "Notes", "Photos"];
 const encode = encodeURIComponent;
@@ -236,8 +237,16 @@ export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, poin
               {!details.length && i.sqFt == null && <p>No other details recorded.</p>}
               {!!zones.length && (
                 <>
-                  <h4>Zones</h4>
-                  <Zones zones={zones} pick={pick} />
+                  <h4 className="mfh">Zones on this controller</h4>
+                  <div className="mzz">
+                    {zones.map((z) => (
+                      <button key={z.id} data-testid={"item-zone-" + z.id} onClick={() => pick(z)}>
+                        <i style={{ background: scene.irrigation.colors.get(i.id) }} />
+                        <b>{z.props.zoneNumber ? "Zone " + z.props.zoneNumber : z.name}</b>
+                        <small>{z.props.zoneType?.replace(/\?+/g, "").replace(/[_-]/g, " ")}</small>
+                      </button>
+                    ))}
+                  </div>
                 </>
               )}
               {controller && (
@@ -443,6 +452,7 @@ export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, poin
         )}
         {data.can.suggest && (
           <button data-testid="item-suggest" onClick={() => suggest()}>
+            <MapIcon name="flag" size={14} />
             Suggest a change
           </button>
         )}
@@ -452,12 +462,18 @@ export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, poin
             href={`https://www.google.com/maps/dir/?api=1&destination=${point[1]},${point[0]}`}
             target="_blank"
             rel="noreferrer"
+            className="mico"
+            title="Directions"
+            aria-label="Directions"
           >
-            Directions
+            <MapIcon name="directions" size={15} />
           </a>
         )}
         <button
           data-testid="copy-item"
+          className="mico"
+          title="Copy link"
+          aria-label="Copy link"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(
@@ -469,7 +485,7 @@ export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, poin
             }
           }}
         >
-          Copy link
+          <MapIcon name="link" size={15} />
         </button>
         <span role="status">{msg}</span>
       </footer>

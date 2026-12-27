@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { ScheduleContract, ScheduleService } from "../../schedule/api";
 import { motion as m } from "../motion";
 export function serviceState(s: ScheduleService) {
@@ -20,11 +21,11 @@ export function Services({
 }) {
   return (
     <>
-      <p>Pick a service to see where it happens.</p>
+      <p className="mp">Pick a service to see where it happens.</p>
       {contracts.map((c) =>
         !c.services.length ? null : (
           <section key={c.id}>
-            {contracts.length > 1 && <h4>{c.company?.name || c.title}</h4>}
+            {contracts.length > 1 && <h4 className="mfh">{c.company?.name || c.title}</h4>}
             {c.summary.countedTotal > 0 && (
               <small>
                 {c.summary.done} of {c.summary.countedTotal} visits done
@@ -35,12 +36,13 @@ export function Services({
               return (
                 <div key={s.id}>
                   <button
-                    className="mv-row"
+                    className="mse"
+                    style={{ "--c": m.states[state] } as CSSProperties}
                     aria-pressed={s.id === active}
                     data-testid={"service-" + s.id}
                     onClick={() => choose(s)}
                   >
-                    <i style={{ background: m.states[state] }} />
+                    <i />
                     <span>
                       <b>{s.name}</b>
                       <small>{state}</small>

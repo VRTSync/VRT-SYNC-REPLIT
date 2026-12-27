@@ -1,6 +1,15 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { groups, color } from "../kinds";
 import type { Data, Layer, Scene } from "../data";
+import { Icon } from "../../shell/icons";
+import { CategoryIcon } from "../../synchub/CategoryTile";
+import { MapIcon } from "../icons";
+const look: Record<string, [string, string]> = {
+  community: ["landscape", "#2E8B57"],
+  irrigation: ["irrigation", "#1767c2"],
+  trees: ["tree", "#5f8a35"],
+  snow: ["snow", "#44536a"],
+};
 export function Layers({
   data,
   scene,
@@ -40,15 +49,22 @@ export function Layers({
         const layers = data.layers.filter(
           (l) =>
             l.layerKey === key &&
-            (scene.counts.has(l.id) || failed.has(l.id) || data.items.some((i) => data.ids.get(i.id) === l.id)),
+            (scene.counts.has(l.id) ||
+              failed.has(l.id) ||
+              data.items.some((i) => data.ids.get(i.id) === l.id)),
         );
         if (!layers.length) return null;
         const ids = layers.map((l) => l.id);
         const n = (l: Layer) =>
           scene.counts.get(l.id) ?? data.items.filter((i) => data.ids.get(i.id) === l.id).length;
         return (
-          <div className="mp-group" key={key}>
+          <div
+            className={"mg" + (ids.some((id) => on.has(id)) ? " on" : "")}
+            style={{ "--lc": look[key]?.[1] || "#0C1D31" } as CSSProperties}
+            key={key}
+          >
             <input
+              className="msw"
               type="checkbox"
               role="switch"
               aria-label={name}
@@ -58,10 +74,17 @@ export function Layers({
             />
             <details>
               <summary data-testid={"expand-" + key}>
-                {name} · {layers.reduce((s, l) => s + n(l), 0)}
+                <i>
+                  <CategoryIcon category={look[key]?.[0] || "landscape"} />
+                </i>
+                <span>
+                  <b>{name}</b>
+                  <small>{layers.reduce((s, l) => s + n(l), 0).toLocaleString("en-US")} items</small>
+                </span>
+                <Icon name="caret" size={14} />
               </summary>
               {layers.map((l) => (
-                <div key={l.id} className="mp-layer">
+                <div key={l.id} className="mt1">
                   <label>
                     <input
                       data-testid={"layer-" + l.id}
@@ -69,9 +92,12 @@ export function Layers({
                       checked={on.has(l.id)}
                       onChange={(e) => toggle([l.id], e.target.checked)}
                     />
-                    {l.displayName} · {n(l)}
-                    {!l.isEnabled && <small>Hidden from customers</small>}
+                    <span>
+                      {l.displayName}
+                      {!l.isEnabled && <small>Hidden from customers</small>}
+                    </span>
                   </label>
+                  <small>{n(l).toLocaleString("en-US")}</small>
                   {data.can.edit && !l.id.startsWith("local:") ? (
                     <input
                       key={String(l.version)}
@@ -106,7 +132,7 @@ export function Layers({
               ))}
             </details>
             {ids.some((id) => failed.has(id)) && (
-              <button data-testid={"retry-" + key} onClick={retry}>
+              <button className="mbtn" data-testid={"retry-" + key} onClick={retry}>
                 Couldn't load. Try again
               </button>
             )}
@@ -114,14 +140,30 @@ export function Layers({
         );
       })}
       {[
-        ["pins", `Open work orders (${work - noSpot} on the map, ${noSpot} with no spot marked)`, pins],
+        [
+          "pins",
+          "Open work orders",
+          pins,
+          `${work - noSpot} on the map${noSpot ? `, ${noSpot} with no spot marked` : ""}`,
+        ],
         ["border", "Property line", border],
         ["animations", "Animations", !simple],
-      ].map(([key, name, v]) =>
+      ].map(([key, name, v, note]) =>
         key === "border" && !scene.border.lines.length ? null : (
-          <label className="mp-layer" key={String(key)}>
-            {name}
+          <label className={"mg mg1" + (v ? " on" : "")} key={String(key)}>
+            <i>
+              {key === "pins" ? (
+                <Icon name="hub" size={18} />
+              ) : (
+                <MapIcon name={key === "border" ? "expand" : "play"} size={16} />
+              )}
+            </i>
+            <span>
+              <b>{name}</b>
+              {note && <small>{note}</small>}
+            </span>
             <input
+              className="msw"
               data-testid={"toggle-" + key}
               type="checkbox"
               role="switch"

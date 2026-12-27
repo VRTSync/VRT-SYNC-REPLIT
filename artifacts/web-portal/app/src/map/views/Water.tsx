@@ -1,8 +1,20 @@
+import type { CSSProperties } from "react";
 import type { Item, Scene } from "../data";
+import { MapIcon } from "../icons";
 import { label } from "../kinds";
-export function Zones({ zones, pick, active }: { zones: Item[]; active?: string; pick: (i: Item) => void }) {
+export function Zones({
+  zones,
+  pick,
+  active,
+  tint = "#0C1D31",
+}: {
+  zones: Item[];
+  active?: string;
+  tint?: string;
+  pick: (i: Item) => void;
+}) {
   return (
-    <div className="mp-chips">
+    <div className="mzr" style={{ "--c": tint } as CSSProperties}>
       {zones.map((z) => (
         <button
           key={z.id}
@@ -23,7 +35,11 @@ function breakdown(list: Item[]) {
       ?.trim()
       .toLowerCase()
       .replace(/[_-]/g, " ")
-      .replace(/^popup$/, "pop up");
+      .replace(/\?+/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^popups?$/, "pop up")
+      .replace(/^(pop up|rotor)s$/, "$1");
     if (t && t !== "not recorded") types.set(t, (types.get(t) || 0) + 1);
   }
   const details = [...types]
@@ -61,37 +77,39 @@ export function Water({
   return (
     <>
       {!!controllers.length && (
-        <p>Each zone has its controller's color. Pick a controller to see its zones.</p>
+        <p className="mp">Each zone has its controller's color. Pick a controller to see its zones.</p>
       )}
       {controllers.map((c) => {
         const zones = children(c.id);
         return (
           <div key={c.id}>
             <button
-              className="mv-row"
+              className="mct"
+              style={{ "--c": colors.get(c.id) } as CSSProperties}
               data-testid={"clock-" + c.id}
               aria-pressed={active === c.id}
               onClick={() => pick(c)}
             >
-              <strong style={{ background: colors.get(c.id) }}>{c.props.controllerKey || c.name[0]}</strong>
+              <i>{c.props.controllerKey || c.name[0]}</i>
               <span>
                 <b>{c.name}</b>
                 <small>{breakdown(zones)}</small>
               </span>
             </button>
-            {active === c.id && <Zones zones={zones} active={step?.id} pick={pick} />}
+            {active === c.id && <Zones zones={zones} active={step?.id} tint={colors.get(c.id)} pick={pick} />}
           </div>
         );
       })}
       {!!steps.length && (
         <button className="mv-action" data-testid="play-water" onClick={() => play(steps)}>
+          <MapIcon name={playing ? "pause" : "play"} size={15} />
           {playing ? "Stop" : single ? "Step through the zones" : "Step through the controllers"}
         </button>
       )}
       {single && step && <p>Zone {step.props.zoneNumber || "?"}</p>}
       {!!children().length && (
         <>
-          <h4>No controller on file</h4>
+          <h4 className="mfh">No controller on file</h4>
           <Zones zones={children()} pick={pick} />
         </>
       )}

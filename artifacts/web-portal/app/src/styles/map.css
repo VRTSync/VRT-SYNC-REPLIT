@@ -360,7 +360,7 @@
   position: absolute;
   inset: 0;
 }
-.mpg .mp-ui > :is(aside, .mp-show, .mp-notice, .mp-empty, #mtools) {
+.mpg .mp-ui > :is(aside, .mp-show, .mp-notice, .mp-empty) {
   pointer-events: auto;
 }
 .mpg button,
@@ -380,7 +380,6 @@
 .mpg aside,
 .mpg .mp-show,
 .mpg .mp-loading,
-.mpg #mtools > *,
 .mpg > .mp-ui > .mp-empty {
   background: rgba(255, 255, 255, 0.97);
   border: 1px solid #fff;
@@ -412,9 +411,6 @@
   width: 370px;
   z-index: 6;
 }
-.mpg:has(.md-p) #mtools {
-  right: 400px;
-}
 .mpg header,
 .mpg .mp-layer,
 .mpg .mp-chips,
@@ -432,19 +428,6 @@
 .mpg aside > button:not(.mp-row),
 .mpg .mp-chips button,
 .mpg summary,
-.mpg aside nav button {
-  font-weight: 600;
-  font-size: 12px;
-  padding: 7px 9px;
-  border-radius: 10px;
-  cursor: pointer;
-}
-.mpg header button:last-child {
-  margin-left: auto;
-  background: #edf2f7;
-  font-size: 19px;
-  line-height: 1;
-}
 .mpg small {
   display: block;
   color: #52677c;
@@ -460,27 +443,9 @@
   flex: none;
   font-weight: 800;
 }
-.mpg aside nav,
-.mpg .mp-chips {
-  gap: 3px;
-  background: #ecf1f6;
-  padding: 4px;
-  border-radius: 13px;
-  margin: 10px 0;
-  flex-wrap: wrap;
-}
 .mpg aside nav button {
   flex: 1;
   padding: 8px 5px;
-}
-.mpg aside button[aria-pressed="true"],
-.mpg aside button:hover,
-.mpg aside .mp-grid button:hover {
-  background: #0c1d31;
-  color: white;
-}
-.mpg aside button:is(:hover, [aria-pressed="true"]) small {
-  color: #cee4f2;
 }
 .mpg .mp-grid {
   display: grid;
@@ -566,8 +531,7 @@
   font: inherit;
   cursor: text;
 }
-.mpg .mp-show,
-.mpg #mtools {
+.mpg .mp-show {
   position: absolute;
   top: 15px;
   z-index: 3;
@@ -577,25 +541,6 @@
   left: 15px;
   padding: 10px 16px;
   max-width: 60%;
-}
-.mpg #mtools {
-  right: 16px;
-  display: grid;
-  gap: 6px;
-  width: 62px;
-  text-align: center;
-}
-.mpg #mtools > * {
-  display: grid;
-  place-items: center;
-  min-height: 42px;
-  font-size: 13px;
-  border-radius: 13px;
-  text-decoration: none;
-  color: var(--navy);
-}
-.mpg #mtools button:not(:first-child) {
-  font-size: 23px;
 }
 .mpg .mp-credit {
   position: absolute;
@@ -702,10 +647,6 @@
   .mpg .md-p {
     max-width: calc(100% - 100px);
   }
-  .mpg:has(.md-p) #mtools {
-    right: auto;
-    left: 12px;
-  }
 }
 @media (max-width: 599px) {
   .mpg aside,
@@ -731,13 +672,6 @@
     animation-name: mshup;
   }
   .mpg #mtools,
-  .mpg:has(.md-p) #mtools {
-    left: auto;
-    right: 9px;
-    top: 10px;
-    width: 58px;
-    gap: 4px;
-  }
   .mpg #mtools > * {
     min-height: 36px;
     font-size: 11px;

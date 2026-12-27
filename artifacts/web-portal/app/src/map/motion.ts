@@ -56,6 +56,7 @@ export const motion = {
   area: 0.3,
   shovel: 0.8,
   plow: 0.5,
+  plowColor: "#7fb0f5",
   route: 0.28,
   other: 0.55,
   layer: 500,
@@ -120,6 +121,6 @@ export function padding(phone: boolean, left: boolean, right: boolean, work = fa
     ? { top: 30, bottom: 130, left: 20, right: 20 }
     : phone
       ? { top: 70, bottom: left || right ? 440 : 150, left: 10, right: 10 }
-      : { top: 60, bottom: work ? 165 : 90, left: left ? 330 : 30, right: right ? 400 : 40 };
+      : { top: 60, bottom: work ? 176 : 112, left: left ? 330 : 30, right: right ? 400 : 40 };
 }
 export const ease = (t: number) => 1 - (1 - t) ** 3;

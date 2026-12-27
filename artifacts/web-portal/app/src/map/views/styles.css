@@ -87,20 +87,6 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
   z-index: 7;
 }
-.mpg #mdockw {
-  position: absolute;
-  bottom: 30px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: center;
-  z-index: 8;
-  max-width: calc(100% - 12px);
-  width: 560px;
-  pointer-events: none;
-}
 .mpg .intro #mdockw > * {
   pointer-events: none;
 }
@@ -196,12 +182,6 @@
 .mpg .mwp.on i {
   background: #149483;
 }
-.mpg .mp-ui:has(#mdockw) aside {
-  max-height: calc(100% - 125px);
-}
-.mpg .mp-ui:has(.mtime) aside {
-  max-height: calc(100% - 198px);
-}
 @media (max-width: 599px) {
   .vrt-app .mpg .mdock {
     max-width: 100%;
@@ -247,9 +227,6 @@
 .mpg aside button.mv-row {
   display: flex;
   text-align: left;
-}
-.vrt-app .mpg .intro #mdockw {
-  transform: translate(-50%, 130px);
 }
 .vrt-app .mpg .mwp.sf.on i {
   background: #149483;

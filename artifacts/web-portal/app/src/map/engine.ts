@@ -113,6 +113,7 @@ export function grow(map: GL, t: number, trees = false) {
 export function draw(map: GL, scene: Scene, data: Data, initial: boolean) {
   for (const source of order) {
     const fs = scene.collections[source];
+    if (source === "points") badges.set(map, fs);
     const first =
       map.getStyle().layers.find((l) => order.indexOf(l.id.split(":")[0]) > order.indexOf(source))?.id ||
       "road";
@@ -258,6 +259,7 @@ export function shadow(map: GL, kind: "street" | "satellite", on: boolean) {
 }
 export function clear(map: GL) {
   treeLayers.delete(map);
+  badges.delete(map);
   map.stop();
   for (const l of map.getStyle().layers) if (order.includes(l.id.split(":")[0])) map.removeLayer(l.id);
   for (const id of [...order, "mask", "outline", "road", "coverage"]) {
@@ -303,6 +305,12 @@ export function show(
                   : m.area
                 : m.other;
         map.setPaintProperty(tag + "-fill", "fill-opacity", opacity(fill));
+        // The default gray for plow areas can't be seen on asphalt, so Snow always draws them blue.
+        if (layer.subLayerKey === "plow") {
+          const c: Expr | string = view === "Snow" ? m.plowColor : ["get", "c"];
+          map.setPaintProperty(tag + "-fill", "fill-color", c);
+          map.setPaintProperty(tag, "line-color", ["case", sel, "#fff", c]);
+        }
       }
       if (source === "trees") {
         const byKind = view === "Trees";
@@ -338,13 +346,47 @@ export function show(
 export function feature(map: GL, id: string, key: string, value: boolean) {
   if (id) for (const source of order) map.setFeatureState({ source, id }, { [key]: value });
 }
+const badges = new WeakMap<GL, Feature[]>();
+const ratio: Record<string, number> = { controller: m.controllerRatio, zone: m.zoneRatio };
+// Badges are found by distance. Asking MapLibre 5.24 about a symbol layer can throw "Out of bounds"
+// after its source has been redrawn, and that error loses every other layer in the same question.
+function badgeAt(map: GL, x: number, y: number, on: Set<string>) {
+  const t = Math.min(1, Math.max(0, (map.getZoom() - m.zoom) / (m.full - m.zoom)));
+  const scale = m.scale + (1 - m.scale) * t;
+  let best: string | undefined,
+    score = Infinity;
+  for (const f of badges.get(map) || []) {
+    const p = f.properties!;
+    if (!on.has(p.layer) || f.geometry.type !== "Point") continue;
+    const q = map.project(f.geometry.coordinates as XY);
+    const d = Math.hypot(q.x - x, q.y - y);
+    if (d > (m.disk / (ratio[p.t] || m.otherRatio) / 2) * scale + m.hit) continue;
+    // A controller is drawn over its zones.
+    const rank = d + (p.t === "controller" ? 0 : 1000);
+    if (rank < score) {
+      score = rank;
+      best = p.id;
+    }
+  }
+  return best;
+}
 export function hit(map: GL, x: number, y: number, on: Set<string>) {
+  const badge = badgeAt(map, x, y, on);
+  if (badge) return badge;
   const h = m.hit;
+  const layers = map
+    .getStyle()
+    .layers.filter((l) => l.type !== "symbol" && order.includes(l.id.split(":")[0]))
+    .map((l) => l.id);
+  if (!layers.length) return;
   return map
-    .queryRenderedFeatures([
-      [x - h, y - h],
-      [x + h, y + h],
-    ])
+    .queryRenderedFeatures(
+      [
+        [x - h, y - h],
+        [x + h, y + h],
+      ],
+      { layers },
+    )
     .filter((f) => f.properties.id && on.has(f.properties.layer))
     .sort(
       (a, b) =>

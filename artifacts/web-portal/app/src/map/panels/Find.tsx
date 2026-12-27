@@ -1,13 +1,18 @@
 import { useState, useRef } from "react";
 import { groups, label } from "../kinds";
 import type { Entry } from "../state";
+import type { Item } from "../data";
+import { Icon } from "../../shell/icons";
+import { ItemRow, WorkRow } from "./Rows";
 export const title = (a: Entry) => ("title" in a ? `#${a.number} ${a.title}` : a.name);
 export const detail = (a: Entry) => ("title" in a ? a.status.label : label(a.type));
 export function Find({
   entries,
   pick,
   suggest,
+  tint,
 }: {
+  tint: (i: Item) => string;
   suggest?: () => void;
   entries: Entry[];
   pick: (i: Entry) => void;
@@ -32,30 +37,34 @@ export function Find({
   const rows = results.slice(0, 30);
   return (
     <>
-      <input
-        ref={input}
-        data-testid="map-search"
-        type="search"
-        aria-label="Find a mapped item or work order"
-        placeholder="Find an item or work order"
-        value={q}
-        onChange={(e) => {
-          set(e.target.value);
-          filter("");
-          setIdx(-1);
-        }}
-        onKeyDown={(e) => {
-          if (!rows.length) return;
-          if (e.key === "Enter") pick(rows[idx] || rows[0]);
-          if (["ArrowDown", "ArrowUp"].includes(e.key)) {
-            e.preventDefault();
-            const n = e.key === "ArrowDown" ? (idx + 1) % rows.length : idx <= 0 ? rows.length - 1 : idx - 1;
-            setIdx(n);
-            document.getElementById("mp-result-" + n)?.scrollIntoView({ block: "nearest" });
-          }
-        }}
-      />
-      <div className="mp-chips">
+      <div className="mfs">
+        <Icon name="search" size={15} />
+        <input
+          ref={input}
+          data-testid="map-search"
+          type="search"
+          aria-label="Find a mapped item or work order"
+          placeholder="Tree, zone, #1052"
+          value={q}
+          onChange={(e) => {
+            set(e.target.value);
+            filter("");
+            setIdx(-1);
+          }}
+          onKeyDown={(e) => {
+            if (!rows.length) return;
+            if (e.key === "Enter") pick(rows[idx] || rows[0]);
+            if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+              e.preventDefault();
+              const n =
+                e.key === "ArrowDown" ? (idx + 1) % rows.length : idx <= 0 ? rows.length - 1 : idx - 1;
+              setIdx(n);
+              document.getElementById("mp-result-" + n)?.scrollIntoView({ block: "nearest" });
+            }
+          }}
+        />
+      </div>
+      <div className="mqk">
         {keys.map((k) => (
           <button
             data-testid={"quick-" + k}
@@ -76,25 +85,25 @@ export function Find({
         const list = rows.filter((i) => ("props" in i ? i.layerKey : "work") === key);
         return list.length ? (
           <div key={key}>
-            <h4>{name}</h4>
-            {list.map((i) => (
-              <button
-                key={i.id}
-                className="mp-row"
-                id={"mp-result-" + rows.indexOf(i)}
-                data-testid={"find-" + i.id}
-                aria-pressed={rows.indexOf(i) === idx}
-                onClick={() => pick(i)}
-              >
-                {title(i)}
-                <small>{detail(i)}</small>
-              </button>
-            ))}
+            <h4 className="mfh">{name}</h4>
+            {list.map((i) => {
+              const row = {
+                id: "mp-result-" + rows.indexOf(i),
+                "data-testid": "find-" + i.id,
+                "aria-pressed": rows.indexOf(i) === idx,
+                pick: () => pick(i),
+              };
+              return "title" in i ? (
+                <WorkRow key={i.id} work={i} {...row} />
+              ) : (
+                <ItemRow key={i.id} item={i} tint={tint(i)} {...row} />
+              );
+            })}
           </div>
         ) : null;
       })}
       {!rows.length && (
-        <p>
+        <p className="mnone">
           Nothing matches “{q}”{" "}
           {suggest && (
             <button data-testid="find-suggest" onClick={suggest}>
@@ -103,7 +112,7 @@ export function Find({
           )}
         </p>
       )}
-      {results.length > 30 && <p>Type to narrow it down.</p>}
+      {results.length > 30 && <p className="mhint">Showing the first 30. Type to narrow it down.</p>}
     </>
   );
 }

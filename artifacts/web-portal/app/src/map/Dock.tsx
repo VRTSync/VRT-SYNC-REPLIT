@@ -22,9 +22,9 @@ export function Dock({
             {["Water", "Snow", "Trees"].includes(v) ? (
               <CategoryIcon category={v === "Water" ? "irrigation" : v === "Trees" ? "tree" : "snow"} />
             ) : (
-              <Icon name={v === "Work" ? "briefcase" : v === "Overview" ? "home" : "calendar"} size={20} />
+              <Icon name={v === "Work" ? "file" : v === "Overview" ? "home" : "calendar"} size={19} />
             )}
-            {v}
+            <span>{v}</span>
           </button>
         ))}
       </nav>

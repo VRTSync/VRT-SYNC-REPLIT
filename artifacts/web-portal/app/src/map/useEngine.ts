@@ -30,12 +30,8 @@ export function useEngine(token: string | undefined, kind: BasemapKind) {
     });
     const ro = new ResizeObserver(() => instance.resize());
     ro.observe(el);
-    const stop = () => instance.stop();
-    el.addEventListener("wheel", stop, true);
-    instance.on("dragstart", stop);
     return () => {
       ro.disconnect();
-      el.removeEventListener("wheel", stop, true);
       instance.off("style.load", init);
       instance.remove();
     };

@@ -12,7 +12,15 @@ export function propertyColor(id: string) {
   return `var(--prop-${(hash % 8) + 1})`;
 }
 
-export function PropertyBadge({ id, name, size = 30 }: { id: string; name: string; size?: 20 | 30 | 46 }) {
+export function PropertyBadge({
+  id,
+  name,
+  size = 30,
+}: {
+  id: string;
+  name: string;
+  size?: 20 | 30 | 38 | 46;
+}) {
   return (
     <span
       aria-hidden="true"

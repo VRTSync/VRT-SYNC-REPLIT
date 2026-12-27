@@ -1030,12 +1030,133 @@ for (const [mode, role] of [
 test("Dashboard water link, item search and work order open their map destinations", async ({ page }) => {
   await open(page, "views", "property_manager", "&view=water");
   await expect(page.getByTestId("view-Water")).toHaveAttribute("aria-pressed", "true");
-  await page.route("**/api/search?**", route => route.fulfill({ json: [
-    { id: "tree0", label: "tree 0", type: "asset", communityId: "a" },
-  ] }));
+  await page.route("**/api/search?**", (route) =>
+    route.fulfill({ json: [{ id: "tree0", label: "tree 0", type: "asset", communityId: "a" }] }),
+  );
   await page.getByLabel("Search work orders and mapped items").fill("tree");
   await page.getByTestId("option-search-asset-tree0").click();
   await expect(page.getByTestId("details")).toContainText("tree 0");
   await page.goto("/app/map?community=a&wo=w");
   await expect(page.getByTestId("details")).toContainText("Safety work");
+});
+
+test.describe("moving the map", () => {
+  const spot = (page: Page) =>
+    page.evaluate(() => {
+      const p = (window as any).testMap.project([-105, 40]);
+      return [p.x, p.y];
+    });
+  const still = (page: Page) =>
+    expect.poll(() => page.evaluate(() => (window as any).testMap.isMoving())).toBe(false);
+  async function drag(page: Page, by: number) {
+    await page.mouse.move(900, 600);
+    await page.mouse.down();
+    for (let i = 1; i <= 20; i++) {
+      await page.mouse.move(900 - (i * by) / 20, 600);
+      await page.waitForTimeout(12);
+    }
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+  }
+  test("a drag follows the pointer and a scroll never jumps back", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page);
+    await page.waitForFunction(() => (window as any).testMap?.getZoom() > 14);
+    await still(page);
+    const before = await spot(page);
+    await drag(page, 300);
+    await still(page);
+    const after = await spot(page);
+    expect(Math.abs(before[0] - after[0] - 300)).toBeLessThan(12);
+    expect(Math.abs(before[1] - after[1])).toBeLessThan(6);
+    let last = (await state(page)).zoom;
+    const first = last;
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.wheel(0, -50);
+      await page.waitForTimeout(35);
+      const zoom = (await state(page)).zoom;
+      expect(zoom).toBeGreaterThanOrEqual(last - 0.001);
+      last = zoom;
+    }
+    await still(page);
+    expect((await state(page)).zoom).toBeGreaterThan(first + 0.5);
+  });
+  test("grabbing the map during a flight takes over", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page);
+    await page.waitForFunction(() => (window as any).testMap?.getZoom() > 14);
+    await page.getByTestId("zoom-out").click();
+    await page.waitForTimeout(150);
+    await drag(page, 120);
+    const zoom = (await state(page)).zoom;
+    await page.waitForTimeout(600);
+    expect((await state(page)).zoom).toBeCloseTo(zoom, 1);
+  });
+});
+for (const [width, height] of [
+  [1920, 1080],
+  [1440, 900],
+  [1280, 720],
+  [1024, 768],
+])
+  test(`nothing is cut off or covered at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, "views");
+    await expect(page.getByTestId("present")).toBeVisible();
+    await expect(page.getByTestId("view-Snow")).toBeVisible();
+    const problems = await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll("#mleft, .mact > *, .mrail, .mdock")].map((e) => ({
+        name: e.className || e.id,
+        r: e.getBoundingClientRect(),
+      }));
+      const out: string[] = [];
+      boxes.forEach(({ name, r }, i) => {
+        if (r.left < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) out.push("cut " + name);
+        for (const other of boxes.slice(i + 1))
+          if (
+            r.left < other.r.right &&
+            other.r.left < r.right &&
+            r.top < other.r.bottom &&
+            other.r.top < r.bottom
+          )
+            out.push(name + " over " + other.name);
+      });
+      const icons = [...document.querySelectorAll(".mdock svg")].map((e) => e.getBoundingClientRect().width);
+      if (new Set(icons).size !== 1) out.push("bottom bar icons differ");
+      return out;
+    });
+    expect(problems).toEqual([]);
+  });
+test("Snow draws plow areas in a color that shows on asphalt", async ({ page }) => {
+  await open(page, "views", "admin", "&view=snow");
+  await page.waitForFunction(
+    () => {
+      const map = (window as any).testMap;
+      return (
+        map?.getLayer("areas:plow-fill") &&
+        map.getPaintProperty("areas:plow-fill", "fill-color") === "#7fb0f5"
+      );
+    },
+    null,
+    { timeout: 15000 },
+  );
+});
+test("badges and shapes can be clicked on the map itself", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "full", "admin", "&view=water");
+  await page.waitForFunction(() => (window as any).testMap?.getZoom() > 14);
+  await expect.poll(() => page.evaluate(() => (window as any).testMap.isMoving())).toBe(false);
+  for (const type of ["controller", "zone"]) {
+    const point = await page.evaluate((n) => {
+      const map = (window as any).testMap,
+        p = map.project([-105 + n * 0.0002, 40]),
+        box = map.getCanvas().getBoundingClientRect();
+      return [box.x + p.x, box.y + p.y];
+    }, catalog.indexOf(type));
+    await page.mouse.click(point[0], point[1]);
+    await expect(page.getByTestId("details")).toContainText(type);
+    await page.getByTestId("close-details").click();
+    await page.getByTestId("whole").click();
+    await expect.poll(() => page.evaluate(() => (window as any).testMap.isMoving())).toBe(false);
+  }
 });

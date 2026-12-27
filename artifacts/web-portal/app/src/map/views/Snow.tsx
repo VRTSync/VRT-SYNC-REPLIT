@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { CategoryIcon } from "../../synchub/CategoryTile";
+import { MapIcon } from "../icons";
 import type { Item } from "../data";
 import { label } from "../kinds";
 import { api } from "../../api";
@@ -35,21 +37,38 @@ export function Snow({
   if (staff && editing) return <Editor {...{ list, items, community, reload }} close={() => edit(false)} />;
   return (
     <>
-      <div className="mp-grid">
-        {[...totals].map(([t, { count, area }]) => {
-          const kind = t === "hand_shovel" ? "shovel" : t === "atv" ? "ATV" : label(t).toLowerCase();
-          return (
-            <div key={t}>
-              <b>{area ? Math.round(area).toLocaleString("en-US") : count}</b>
-              {area ? "sq ft " + (["plow", "shovel"].includes(kind) ? "to " : "") : ""}
-              {kind}
-            </div>
-          );
-        })}
+      <div className="mng">
+        {[...totals]
+          .sort(([a], [b]) => Number(b === "plow") - Number(a === "plow"))
+          .map(([t, { count, area }]) => {
+            const kind = t === "hand_shovel" ? "shovel" : t === "atv" ? "ATV" : label(t).toLowerCase();
+            return (
+              <div key={t} className="mnu">
+                <i
+                  style={
+                    {
+                      "--c": t === "plow" ? "#2563eb" : "#db2777",
+                    } as CSSProperties
+                  }
+                >
+                  {t === "plow" || t === "atv" ? (
+                    <MapIcon name="truck" size={17} />
+                  ) : (
+                    <CategoryIcon category="snow" />
+                  )}
+                </i>
+                <b>{area ? Math.round(area).toLocaleString("en-US") : count}</b>
+                <small>
+                  {area ? "sq ft " + (["plow", "shovel"].includes(kind) ? "to " : "") : ""}
+                  {kind}
+                </small>
+              </div>
+            );
+          })}
       </div>
       {!!list.length && (
         <>
-          <h4>Clearing order</h4>
+          <h4 className="mfh">Clearing order</h4>
           {list.map((i, n) => (
             <button
               key={i.id}
@@ -67,6 +86,7 @@ export function Snow({
           ))}
           {canPlay ? (
             <button className="mv-action" data-testid="play-route" onClick={play}>
+              <MapIcon name={playing ? "pause" : "play"} size={15} />
               {playing ? "Stop" : "Play the route"}
             </button>
           ) : (
@@ -76,11 +96,18 @@ export function Snow({
       )}
       {staff && !playing && (
         <>
-          {!list.length && <p>No clearing order yet</p>}
+          {!list.length && <p className="mhint">No clearing order yet</p>}
           {[...totals.values()].some((t) => t.unlinked > 0) && (
-            <p>Shapes without asset records need to be linked before they can be ordered.</p>
+            <p className="mhint">
+              Shapes without asset records need to be linked before they can be ordered.
+            </p>
           )}
-          <button disabled={!items.length} data-testid="set-order" onClick={() => edit(true)}>
+          <button
+            className="mbtn"
+            disabled={!items.length}
+            data-testid="set-order"
+            onClick={() => edit(true)}
+          >
             Set the order
           </button>
         </>
@@ -89,13 +116,22 @@ export function Snow({
         items
           .filter((i) => !storage.includes(i))
           .map((i) => (
-            <button key={i.id} className="mv-row" data-testid={"snow-" + i.id} onClick={() => pick(i)}>
-              {i.name}
+            <button key={i.id} className="mf" data-testid={"snow-" + i.id} onClick={() => pick(i)}>
+              <i style={{ background: i.subLayerKey === "plow" ? "#2563eb" : "#db2777" }}>
+                <CategoryIcon category="snow" />
+              </i>
+              <span>
+                <b>{i.name}</b>
+                <small>
+                  {label(i.subLayerKey)}
+                  {i.sqFt ? " · " + Math.round(i.sqFt).toLocaleString("en-US") + " sq ft" : ""}
+                </small>
+              </span>
             </button>
           ))}
       {!!storage.length && (
         <>
-          <h4>Good to know</h4>
+          <h4 className="mfh">Good to know</h4>
           {storage.map((i) => (
             <button className="mv-row" key={i.id} data-testid={"storage-" + i.id} onClick={() => pick(i)}>
               <span>
@@ -123,7 +159,10 @@ function Editor({
   reload: () => Promise<unknown>;
   close: () => void;
 }) {
-  const initial = list.map((i) => ({ assetId: i.id, when: i.props.clearWhen || "" }));
+  const initial = list.map((i) => ({
+    assetId: i.id,
+    when: i.props.clearWhen || "",
+  }));
   const [steps, set] = useState(initial),
     [saving, busy] = useState(false),
     [error, warn] = useState("");
@@ -169,7 +208,9 @@ function Editor({
     try {
       await api(`/api/communities/${encodeURIComponent(community)}/snow-order`, {
         method: "PUT",
-        body: { steps: steps.map((s) => ({ ...s, when: s.when.trim() || null })) },
+        body: {
+          steps: steps.map((s) => ({ ...s, when: s.when.trim() || null })),
+        },
       });
       await reload();
       close();

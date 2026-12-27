@@ -1,9 +1,3 @@
-.mpg #mtools button {touch-action: manipulation;}
-.mpg #mtools button.mp-tool {
-  font-size: 12px;
-  padding: 0 3px;
-}
-.mpg #mtools .mp-tool[aria-pressed="true"],
 .mpg .mp-result button.mp-order {
   background: #149483;
   color: white;
@@ -184,9 +178,6 @@
     top: 12px;
     bottom: auto;
   }
-  .mpg:has(.mp-drawing) #mtools > button:not(.mp-tool) {
-    display: none;
-  }
 }
 @media (max-height: 550px) {
   .mp-tour .mpres {
@@ -199,9 +190,5 @@
   .vrt-app .mpg .mp-tour .mttl button {
     top: 12px;
     bottom: auto;
-  }
-  .mpg #mtools {
-    max-height: 85%;
-    overflow: auto;
   }
 }

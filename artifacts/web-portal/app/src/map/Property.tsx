@@ -8,7 +8,7 @@ import { api } from "../api";
 import type { Work as MapWork } from "./data";
 import { useViews } from "./useViews";
 import { CategoryIcon } from "../synchub/CategoryTile";
-import { groups, color } from "./kinds";
+import { groups } from "./kinds";
 import { ItemPanel } from "./panels/ItemPanel";
 import { SuggestPanel, type Mode } from "./panels/SuggestPanel";
 import { SuggestionsPanel } from "./panels/SuggestionsPanel";
@@ -38,6 +38,8 @@ import { Find, title, detail } from "./panels/Find";
 import { Loading, Failure, Empty } from "./States";
 import { Tools } from "./Tools";
 import { Dock } from "./Dock";
+import { MapIcon } from "./icons";
+import { itemCategory, itemColor } from "./panels/Rows";
 
 type Props = {
   common: Common;
@@ -595,20 +597,6 @@ export function Property({
             </>
           )}
         </div>
-        {!tool && !intro && !right && (
-          <div className="mi-actions">
-            {data.can.review && (
-              <button data-testid="map-review" onClick={() => openPanel("review")}>
-                Suggestions <b>{data.openSuggestions ?? 0}</b>
-              </button>
-            )}
-            {data.can.suggest && (
-              <button data-testid="map-suggest" onClick={() => openPanel("suggest")}>
-                Suggest a change
-              </button>
-            )}
-          </div>
-        )}
         <Tools
           work={view === "Work"}
           {...common}
@@ -616,6 +604,47 @@ export function Property({
           right={right}
           edit={tool ? undefined : edit}
           whole={() => fit()}
+          actions={
+            !tool &&
+            !intro && (
+              <>
+                {data.can.review && (
+                  <button data-testid="map-review" onClick={() => openPanel("review")}>
+                    <MapIcon name="flag" size={15} />
+                    <b>Suggestions</b>
+                    {!!data.openSuggestions && <em>{data.openSuggestions}</em>}
+                  </button>
+                )}
+                {data.can.suggest && !data.can.review && (
+                  <button data-testid="map-suggest" onClick={() => openPanel("suggest")}>
+                    <MapIcon name="flag" size={15} />
+                    <b>Suggest a change</b>
+                  </button>
+                )}
+              </>
+            )
+          }
+          present={
+            !tool &&
+            !intro &&
+            done &&
+            map &&
+            deck.length >= 2 && (
+              <button
+                className="pr"
+                data-testid="present"
+                onTouchEnd={tapTool}
+                onClick={() => {
+                  map?.stop();
+                  v.pause();
+                  present(true);
+                }}
+              >
+                <MapIcon name="present" size={15} />
+                <b>Present</b>
+              </button>
+            )
+          }
         >
           {!intro && done && (
             <>
@@ -623,44 +652,35 @@ export function Property({
                 className="mp-tool"
                 data-testid="circle"
                 onTouchEnd={tapTool}
+                title="What's in this area?"
+                aria-label="What's in this area?"
                 aria-pressed={tool === "circle"}
                 onClick={() => activate("circle")}
               >
-                Circle
+                <MapIcon name="circle" />
               </button>
               <button
                 className="mp-tool"
                 data-testid="measure"
                 onTouchEnd={tapTool}
+                title="Measure"
+                aria-label="Measure"
                 aria-pressed={tool === "measure"}
                 onClick={() => activate("measure")}
               >
-                Measure
+                <MapIcon name="ruler" />
               </button>
-              {tool ? (
+              {tool && (
                 <button
                   className="mp-tool"
                   onTouchEnd={tapTool}
                   data-testid="tool-close"
+                  title="Stop using this tool"
+                  aria-label="Stop using this tool"
                   onClick={() => chooseTool(undefined)}
                 >
-                  Close
+                  <MapIcon name="close" />
                 </button>
-              ) : (
-                deck.length >= 2 && (
-                  <button
-                    className="mp-tool"
-                    data-testid="present"
-                    onTouchEnd={tapTool}
-                    onClick={() => {
-                      map?.stop();
-                      v.pause();
-                      present(true);
-                    }}
-                  >
-                    Present
-                  </button>
-                )
               )}
             </>
           )}
@@ -670,36 +690,41 @@ export function Property({
             {visible ? (
               <aside id="mleft" inert={intro && !allFailed}>
                 <header>
-                  <PropertyBadge id={id} name={data.community.name} size={46} />
+                  <PropertyBadge id={id} name={data.community.name} size={38} />
                   <div>
                     <b>{data.community.name}</b>
                     <small>
-                      {data.community.city} · {data.items.length} mapped items
+                      {data.community.city && data.community.city + " · "}
+                      {data.items.length.toLocaleString("en-US")} mapped items
                     </small>
                   </div>
                   {!right && resize}
                   <button
-                    aria-label="Hide card"
+                    className="mhide"
+                    aria-label="Hide this panel"
+                    title="Hide this panel"
                     data-testid="hide-card"
                     onClick={() => {
                       setLeft(false);
                       fill(false);
                     }}
                   >
-                    ×
+                    <MapIcon name="back" size={16} />
                   </button>
                 </header>
                 {back && (
                   <button
+                    className="mall"
                     data-testid="all-properties"
                     onClick={() => {
                       if (guard.current()) back();
                     }}
                   >
+                    <MapIcon name="back" size={13} />
                     All properties
                   </button>
                 )}
-                <nav>
+                <nav className="mtabs">
                   {[view, "Layers", "Find"].map((t) => (
                     <button
                       data-testid={"tab-" + t}
@@ -711,153 +736,156 @@ export function Property({
                     </button>
                   ))}
                 </nav>
-                {empty && view === "Overview" && <Empty edit={edit} />}
-                {!!failed.size && tab !== "Layers" && (
-                  <button data-testid="failed-layers" onClick={() => setTab("Layers")}>
-                    Couldn't load {failed.size} {failed.size === 1 ? "layer" : "layers"}. See Layers
-                  </button>
-                )}
-                {work.isError && (
-                  <button data-testid="work-retry" onClick={() => work.refetch()}>
-                    Couldn't load work orders. Try again
-                  </button>
-                )}
-                {v.schedule.isError && data.can.seeSchedule && (
-                  <button data-testid="retry-services" onClick={() => v.schedule.refetch()}>
-                    Could not load services. Try again
-                  </button>
-                )}
-                {tab === "Water" && (
-                  <Water
-                    items={data.items}
-                    model={scene.irrigation}
-                    pick={(i) => pick(i)}
-                    active={clock}
-                    step={v.step}
-                    playing={playing}
-                    play={(steps) => begin(() => v.water(steps))}
-                  />
-                )}
-                {tab === "Trees" && (
-                  <Trees
-                    model={v.trees}
-                    by={v.by}
-                    change={(s) => {
-                      pick();
-                      v.setBy(s);
-                      v.setFilter("");
-                    }}
-                    filter={v.filter}
-                    choose={(s) => {
-                      pick();
-                      v.setFilter(s);
-                    }}
-                    pick={(i) => pick(i)}
-                  />
-                )}
-                {tab === "Snow" && (
-                  <Snow
-                    totals={v.totals}
-                    items={v.snow}
-                    staff={data.can.edit}
-                    community={id}
-                    pick={(i) => pick(i)}
-                    reload={q.refetch}
-                    playing={playing}
-                    play={() => begin(v.snowPlay)}
-                    step={v.index}
-                    canPlay={v.canPlay}
-                  />
-                )}
-                {tab === "Services" && (
-                  <Services
-                    contracts={v.contracts}
-                    active={v.active?.id}
-                    choose={(s) => {
-                      pick();
-                      v.choose(s);
-                    }}
-                  />
-                )}
-                {tab === "Work" && work.data && (
-                  <>
-                    <Work
-                      {...work.data}
-                      off={work.data.crewFeaturesOff}
-                      company={user.companyName || "your company"}
-                      pick={(i) => pick(i)}
-                      records={v.records}
-                      year={v.year}
-                      month={v.month}
-                      changeYear={(y) => {
-                        pick();
-                        v.cancel();
-                        v.setYear(y);
-                      }}
-                      years={v.years}
-                    />
-                    {v.historical.isError && (
-                      <button data-testid="retry-visits" onClick={() => v.historical.refetch()}>
-                        Could not load previous visits. Try again
-                      </button>
-                    )}
-                    {v.previous.isError && (
-                      <button data-testid="retry-year" onClick={() => v.previous.refetch()}>
-                        Could not load last year. Try again
-                      </button>
-                    )}
-                  </>
-                )}
-                {tab === "Overview" && (
-                  <Overview
-                    {...{ data, pick, only, schedule }}
-                    unlinkedSnow={[...v.totals.values()].reduce((a, b) => a + b.unlinked, 0)}
-                    switchView={switchView}
-                    views={v.views}
-                    services={v.contracts.reduce((n, c) => n + c.services.length, 0)}
-                    animate={count && !simple}
-                    work={work.data?.open}
-                    crew={user.role === "contractor"}
-                    missing={
-                      done &&
-                      !scene.border.lines.length &&
-                      !data.layers.some((l) => failed.has(l.id) && l.layerKey === "outline")
-                    }
-                  />
-                )}
-                {tab === "Layers" &&
-                  data.layers.some((l) => l.layerKey === "outline" && failed.has(l.id)) && (
-                    <button data-testid="retry-outline" onClick={reload}>
-                      Property line: Couldn't load. Try again
+                <div className="mlb">
+                  {empty && view === "Overview" && <Empty edit={edit} />}
+                  {!!failed.size && tab !== "Layers" && (
+                    <button data-testid="failed-layers" onClick={() => setTab("Layers")}>
+                      Couldn't load {failed.size} {failed.size === 1 ? "layer" : "layers"}. See Layers
                     </button>
                   )}
-                {tab === "Layers" && (
-                  <Layers
-                    {...{
-                      data,
-                      scene,
-                      failed,
-                      on,
-                      toggle,
-                      save,
-                      pins,
-                      border,
-                      simple,
-                      change,
-                    }}
-                    reduced={animations.reduced}
-                    retry={reload}
-                    work={work.data?.open.length || 0}
-                    noSpot={work.data?.noSpot || 0}
-                  />
-                )}
-                {tab === "Find" && (
-                  <Find
-                    suggest={data.can.suggest ? () => openPanel("suggest") : undefined}
-                    entries={[...data.items, ...(work.data?.open || [])]}
-                    pick={pick}
-                  />
-                )}
+                  {work.isError && (
+                    <button data-testid="work-retry" onClick={() => work.refetch()}>
+                      Couldn't load work orders. Try again
+                    </button>
+                  )}
+                  {v.schedule.isError && data.can.seeSchedule && (
+                    <button data-testid="retry-services" onClick={() => v.schedule.refetch()}>
+                      Could not load services. Try again
+                    </button>
+                  )}
+                  {tab === "Water" && (
+                    <Water
+                      items={data.items}
+                      model={scene.irrigation}
+                      pick={(i) => pick(i)}
+                      active={clock}
+                      step={v.step}
+                      playing={playing}
+                      play={(steps) => begin(() => v.water(steps))}
+                    />
+                  )}
+                  {tab === "Trees" && (
+                    <Trees
+                      model={v.trees}
+                      by={v.by}
+                      change={(s) => {
+                        pick();
+                        v.setBy(s);
+                        v.setFilter("");
+                      }}
+                      filter={v.filter}
+                      choose={(s) => {
+                        pick();
+                        v.setFilter(s);
+                      }}
+                      pick={(i) => pick(i)}
+                    />
+                  )}
+                  {tab === "Snow" && (
+                    <Snow
+                      totals={v.totals}
+                      items={v.snow}
+                      staff={data.can.edit}
+                      community={id}
+                      pick={(i) => pick(i)}
+                      reload={q.refetch}
+                      playing={playing}
+                      play={() => begin(v.snowPlay)}
+                      step={v.index}
+                      canPlay={v.canPlay}
+                    />
+                  )}
+                  {tab === "Services" && (
+                    <Services
+                      contracts={v.contracts}
+                      active={v.active?.id}
+                      choose={(s) => {
+                        pick();
+                        v.choose(s);
+                      }}
+                    />
+                  )}
+                  {tab === "Work" && work.data && (
+                    <>
+                      <Work
+                        {...work.data}
+                        off={work.data.crewFeaturesOff}
+                        company={user.companyName || "your company"}
+                        pick={(i) => pick(i)}
+                        records={v.records}
+                        year={v.year}
+                        month={v.month}
+                        changeYear={(y) => {
+                          pick();
+                          v.cancel();
+                          v.setYear(y);
+                        }}
+                        years={v.years}
+                      />
+                      {v.historical.isError && (
+                        <button data-testid="retry-visits" onClick={() => v.historical.refetch()}>
+                          Could not load previous visits. Try again
+                        </button>
+                      )}
+                      {v.previous.isError && (
+                        <button data-testid="retry-year" onClick={() => v.previous.refetch()}>
+                          Could not load last year. Try again
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {tab === "Overview" && (
+                    <Overview
+                      {...{ data, pick, only, schedule }}
+                      unlinkedSnow={[...v.totals.values()].reduce((a, b) => a + b.unlinked, 0)}
+                      switchView={switchView}
+                      views={v.views}
+                      services={v.contracts.reduce((n, c) => n + c.services.length, 0)}
+                      animate={count && !simple}
+                      work={work.data?.open}
+                      crew={user.role === "contractor"}
+                      missing={
+                        done &&
+                        !scene.border.lines.length &&
+                        !data.layers.some((l) => failed.has(l.id) && l.layerKey === "outline")
+                      }
+                    />
+                  )}
+                  {tab === "Layers" &&
+                    data.layers.some((l) => l.layerKey === "outline" && failed.has(l.id)) && (
+                      <button data-testid="retry-outline" onClick={reload}>
+                        Property line: Couldn't load. Try again
+                      </button>
+                    )}
+                  {tab === "Layers" && (
+                    <Layers
+                      {...{
+                        data,
+                        scene,
+                        failed,
+                        on,
+                        toggle,
+                        save,
+                        pins,
+                        border,
+                        simple,
+                        change,
+                      }}
+                      reduced={animations.reduced}
+                      retry={reload}
+                      work={work.data?.open.length || 0}
+                      noSpot={work.data?.noSpot || 0}
+                    />
+                  )}
+                  {tab === "Find" && (
+                    <Find
+                      suggest={data.can.suggest ? () => openPanel("suggest") : undefined}
+                      entries={[...data.items, ...(work.data?.open || [])]}
+                      pick={pick}
+                      tint={(i) => itemColor(i, data, scene)}
+                    />
+                  )}
+                </div>
               </aside>
             ) : !right || innerWidth >= 1100 ? (
               <button className="mp-show" data-testid="show-card" onClick={() => setLeft(true)}>
@@ -878,23 +906,10 @@ export function Property({
                     <i
                       className="mic"
                       style={{
-                        background:
-                          scene.irrigation.colors.get(clock || "") ||
-                          color(
-                            item.subLayerKey,
-                            data.layers.find((l) => l.id === data.ids.get(item.id))?.color,
-                          ),
+                        background: itemColor(item, data, scene),
                       }}
                     >
-                      <CategoryIcon
-                        category={
-                          item.layerKey === "trees"
-                            ? "tree"
-                            : item.layerKey === "community"
-                              ? "landscape"
-                              : item.layerKey
-                        }
-                      />
+                      <CategoryIcon category={itemCategory(item)} />
                     </i>
                   )}
                   <div>
@@ -911,7 +926,7 @@ export function Property({
                   </div>
                   {resize}
                   <button data-testid="close-details" aria-label="Close details" onClick={() => pick()}>
-                    ×
+                    <MapIcon name="close" size={17} />
                   </button>
                 </header>
                 {mode === "review" && data.can.review ? (

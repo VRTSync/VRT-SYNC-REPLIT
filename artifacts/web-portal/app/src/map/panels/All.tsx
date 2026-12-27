@@ -5,6 +5,8 @@ import { Markers, type Place } from "../Markers";
 import { motion } from "../motion";
 import { move } from "../engine";
 import { Tools } from "../Tools";
+import { Icon } from "../../shell/icons";
+import { MapIcon } from "../icons";
 import type { Common } from "../../pages/Map";
 export function All({
   properties,
@@ -32,7 +34,14 @@ export function All({
     () =>
       rows.flatMap<Place>((p) =>
         p.center
-          ? [{ id: p.id, name: p.name, count: staff ? undefined : p.work?.open, p: [p.center[1], p.center[0]] }]
+          ? [
+              {
+                id: p.id,
+                name: p.name,
+                count: staff ? undefined : p.work?.open,
+                p: [p.center[1], p.center[0]],
+              },
+            ]
           : [],
       ),
     [rows, staff],
@@ -66,33 +75,50 @@ export function All({
       {left ? (
         <aside id="mleft" className={full ? "all-full" : ""}>
           <header>
-            <b>All properties</b>
+            <div>
+              <b>All properties</b>
+              <small>{properties.length} properties</small>
+            </div>
             <button className="mp-size" data-testid="all-size" onClick={() => fill(!full)}>
               {full ? "Half" : "Full"}
             </button>
-            <button data-testid="hide-all" onClick={() => setLeft(false)}>
-              Close
+            <button
+              className="mhide"
+              data-testid="hide-all"
+              aria-label="Hide this panel"
+              title="Hide this panel"
+              onClick={() => setLeft(false)}
+            >
+              <MapIcon name="back" size={16} />
             </button>
           </header>
-          <input
-            type="search"
-            data-testid="search-properties"
-            placeholder="Find a property"
-            aria-label="Find a property"
-            value={q}
-            onChange={(e) => set(e.target.value)}
-          />
-          {rows.map((p) => (
-            <button key={p.id} className="mp-row" data-testid={"property-" + p.id} onClick={() => select(p.id)}>
-              <PropertyBadge {...p} />
-              {p.name}
-              <small>
-                {p.city} · {p.assetCount || p.layerCount ? p.assetCount + " mapped items" : "Not mapped yet"}
-                {!staff && p.work ? " · " + p.work.open + " open work orders" : ""}
-              </small>
-            </button>
-          ))}
-          {!rows.length && <p>Nothing matches “{q}”</p>}
+          <div className="mlb">
+            <div className="mfs">
+              <Icon name="search" size={15} />
+              <input
+                type="search"
+                data-testid="search-properties"
+                placeholder="Find a property"
+                aria-label="Find a property"
+                value={q}
+                onChange={(e) => set(e.target.value)}
+              />
+            </div>
+            {rows.map((p) => (
+              <button key={p.id} className="mf" data-testid={"property-" + p.id} onClick={() => select(p.id)}>
+                <PropertyBadge {...p} />
+                <span>
+                  <b>{p.name}</b>
+                  <small>
+                    {p.city && p.city + " · "}
+                    {p.assetCount || p.layerCount ? p.assetCount + " mapped items" : "Not mapped yet"}
+                    {!staff && p.work ? " · " + p.work.open + " open work orders" : ""}
+                  </small>
+                </span>
+              </button>
+            ))}
+            {!rows.length && <p className="mnone">Nothing matches “{q}”</p>}
+          </div>
         </aside>
       ) : (
         <button className="mp-show" data-testid="show-all" onClick={() => setLeft(true)}>
