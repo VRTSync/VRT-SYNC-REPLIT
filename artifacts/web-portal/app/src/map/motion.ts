@@ -55,6 +55,7 @@ export const motion = {
   panel: [40, 60, 320, 0.2, 0.9, 0.3, 1],
   bed: 0.5,
   area: 0.3,
+  solid: 0.6,
   shovel: 0.8,
   plow: 0.5,
   plowColor: "#7fb0f5",

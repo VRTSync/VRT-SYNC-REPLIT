@@ -1,6 +1,7 @@
 import type { Category } from "../synchub/model";
 export type DashboardTone = "safety" | "overdue" | "open" | "wait" | "done" | "count" | "count2" | "neutral";
-export type LayerGroup = "community" | "irrigation" | "trees" | "snow";
+export type { LayerGroupKey as LayerGroup } from "@workspace/layer-colors";
+import type { LayerGroupKey as LayerGroup } from "@workspace/layer-colors";
 
 export interface DashboardStripItem {
   key: string;

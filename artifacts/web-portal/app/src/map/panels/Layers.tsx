@@ -1,15 +1,11 @@
 import { useState, type CSSProperties } from "react";
-import { groups, color } from "../kinds";
+import { LAYER_GROUPS } from "@workspace/layer-colors";
+import { color, group, layerName } from "../kinds";
 import type { Data, Layer, Scene } from "../data";
 import { Icon } from "../../shell/icons";
 import { CategoryIcon } from "../../synchub/CategoryTile";
 import { MapIcon } from "../icons";
-const look: Record<string, [string, string]> = {
-  community: ["landscape", "#2E8B57"],
-  irrigation: ["irrigation", "#1767c2"],
-  trees: ["tree", "#5f8a35"],
-  snow: ["snow", "#44536a"],
-};
+import { LayerTypes } from "./LayerTypes";
 export function Layers({
   data,
   scene,
@@ -42,17 +38,22 @@ export function Layers({
   change: (key: string, v: boolean) => void;
 }) {
   const [msg, set] = useState(""),
-    [busy, wait] = useState(false);
+    [busy, wait] = useState(false),
+    [managing, manage] = useState(false);
+  const order = (l: Layer) => data.types?.findIndex((t) => t.subLayerKey === l.subLayerKey) ?? 0;
   return (
     <>
-      {Object.entries(groups).map(([key, name]) => {
-        const layers = data.layers.filter(
-          (l) =>
-            l.layerKey === key &&
-            (scene.counts.has(l.id) ||
-              failed.has(l.id) ||
-              data.items.some((i) => data.ids.get(i.id) === l.id)),
-        );
+      {LAYER_GROUPS.map(({ key, label: name, category, color: tone }) => {
+        const layers = data.layers
+          .filter(
+            (l) =>
+              l.layerKey !== "outline" &&
+              group(l).key === key &&
+              (scene.counts.has(l.id) ||
+                failed.has(l.id) ||
+                data.items.some((i) => data.ids.get(i.id) === l.id)),
+          )
+          .sort((a, b) => order(a) - order(b));
         if (!layers.length) return null;
         const ids = layers.map((l) => l.id);
         const n = (l: Layer) =>
@@ -60,7 +61,7 @@ export function Layers({
         return (
           <div
             className={"mg" + (ids.some((id) => on.has(id)) ? " on" : "")}
-            style={{ "--lc": look[key]?.[1] || "#0C1D31" } as CSSProperties}
+            style={{ "--lc": tone } as CSSProperties}
             key={key}
           >
             <input
@@ -75,7 +76,7 @@ export function Layers({
             <details>
               <summary data-testid={"expand-" + key}>
                 <i>
-                  <CategoryIcon category={look[key]?.[0] || "landscape"} />
+                  <CategoryIcon category={category} />
                 </i>
                 <span>
                   <b>{name}</b>
@@ -93,7 +94,7 @@ export function Layers({
                       onChange={(e) => toggle([l.id], e.target.checked)}
                     />
                     <span>
-                      {l.displayName}
+                      {layerName(l.subLayerKey)}
                       {!l.isEnabled && <small>Hidden from customers</small>}
                     </span>
                   </label>
@@ -103,7 +104,7 @@ export function Layers({
                       key={String(l.version)}
                       type="color"
                       disabled={busy}
-                      aria-label={"Color for " + l.displayName}
+                      aria-label={"Color for " + layerName(l.subLayerKey)}
                       data-testid={"color-" + l.id}
                       defaultValue={color(l.subLayerKey, l.color)}
                       ref={(input) => {
@@ -139,10 +140,11 @@ export function Layers({
           </div>
         );
       })}
+      <h4 className="mfh">Also on the map</h4>
       {[
         [
           "pins",
-          "Open work orders",
+          "Work orders",
           pins,
           `${work - noSpot} on the map${noSpot ? `, ${noSpot} with no spot marked` : ""}`,
         ],
@@ -174,6 +176,12 @@ export function Layers({
           </label>
         ),
       )}
+      {data.can.edit && (
+        <button className="mbtn mlt" data-testid="layer-types" onClick={() => manage(true)}>
+          <MapIcon name="edit" size={15} /> Layer types
+        </button>
+      )}
+      {managing && <LayerTypes close={() => manage(false)} />}
       <p role="alert">{msg}</p>
     </>
   );

@@ -1047,7 +1047,7 @@ test("MP5 tour hides unsafe text and restores selection and full screen", async 
     await expect(t("tour")).not.toContainText(/Safety|\$|99999|Secret/);
     await page.keyboard.press("ArrowRight");
   }
-  await expect(t("tour")).toContainText("Tree #77");
+  await expect(t("tour")).toContainText("Trees #77");
   await expect(t("tour-next")).toHaveText("Finish");
   await page.keyboard.press("ArrowLeft");
   await expect(t("tour")).toContainText("What got done this year");

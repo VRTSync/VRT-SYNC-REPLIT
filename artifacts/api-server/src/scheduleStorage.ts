@@ -5,6 +5,7 @@ import {
   contractCompletionPhotos as photos, contractRates as rates,
   replaceContractScheduleSchema, completeContractServiceSchema, contractCompletionPhotoSchema,
   type Contract, type ReplaceContractSchedule, type ContractServiceCompletion,
+  serviceCategoryEnum,
 } from "@workspace/db";
 import { db } from "./db";
 import * as policy from "./policy";
@@ -418,7 +419,7 @@ export async function listCompletionPhotos(completionId: string, actor: Actor) {
     .map(p => ({ id: p.id, url: p.objectPath }));
 }
 
-export type ScheduleCategory = "landscape" | "irrigation" | "tree" | "snow";
+export type ScheduleCategory = (typeof serviceCategoryEnum.enumValues)[number];
 
 export type CategoryScheduleCounts = {
   overdue: number;
@@ -440,17 +441,14 @@ export function emptyCategoryCounts(): CategoryScheduleCounts {
 export function emptyScheduleCounts(): ScheduleCounts {
   return {
     ...emptyCategoryCounts(),
-    byCategory: {
-      landscape: emptyCategoryCounts(),
-      irrigation: emptyCategoryCounts(),
-      tree: emptyCategoryCounts(),
-      snow: emptyCategoryCounts(),
-    },
+    byCategory: Object.fromEntries(
+      serviceCategoryEnum.enumValues.map((c) => [c, emptyCategoryCounts()]),
+    ) as Record<ScheduleCategory, CategoryScheduleCounts>,
   };
 }
 
 function isScheduleCategory(value: string): value is ScheduleCategory {
-  return value === "landscape" || value === "irrigation" || value === "tree" || value === "snow";
+  return (serviceCategoryEnum.enumValues as readonly string[]).includes(value);
 }
 
 function weekRangeDays(today: string): { weekStart: number; weekEnd: number } {

@@ -1,4 +1,5 @@
 /* Pure date and layout helpers. Dates are YYYY-MM-DD strings; all math in UTC. */
+import { CATEGORY_LABELS, WORK_CATEGORIES } from "@workspace/layer-colors";
 import type { ScheduleService, ScheduleWindow, WindowState } from "./api";
 
 const DAY = 864e5;
@@ -55,9 +56,9 @@ export function yearMonths(startDate: string): string[] {
   return Array.from({ length: 12 }, (_, i) => addMonths(s, i));
 }
 
-export const CATEGORIES = ["landscape", "irrigation", "tree", "snow"] as const;
-export const CAT_LABEL: Record<string, string> = { landscape: "Landscape", irrigation: "Irrigation", tree: "Tree", snow: "Snow" };
-export const CAT_COLOR: Record<string, string> = { landscape: "#10b981", irrigation: "#3b82f6", tree: "#a16207", snow: "#64748b" };
+export const CATEGORIES = WORK_CATEGORIES;
+export const CAT_LABEL: Record<string, string> = CATEGORY_LABELS;
+export const CAT_COLOR: Record<string, string> = { landscape: "#10b981", irrigation: "#3b82f6", tree: "#a16207", snow: "#64748b", buildings: "#b45309", pavement: "#475569", amenities: "#0891b2", site: "#be185d" };
 export const catLabel = (c: string) => CAT_LABEL[c] ?? c;
 export const catColor = (c: string) => CAT_COLOR[c] ?? "#64748b";
 

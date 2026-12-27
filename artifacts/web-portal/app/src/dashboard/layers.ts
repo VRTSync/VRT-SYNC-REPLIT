@@ -1,3 +1,4 @@
+import { groupOf, LAYER_GROUPS } from "@workspace/layer-colors";
 import { isStaff } from "../session";
 import type { LayerGroup, PropertyScheduleCounts } from "./types";
 
@@ -7,19 +8,9 @@ export interface LayerDef {
   color: string;
 }
 
-export const LAYER_DEFS: readonly LayerDef[] = [
-  { key: "community", label: "Community", color: "#8bc34a" },
-  { key: "irrigation", label: "Irrigation", color: "#1e88e5" },
-  { key: "trees", label: "Trees", color: "#2e7d32" },
-  { key: "snow", label: "Snow", color: "#64748b" },
-];
+export const LAYER_DEFS: readonly LayerDef[] = LAYER_GROUPS;
 
-export const LAYER_BY_KEY: Record<LayerGroup, LayerDef> = {
-  community: LAYER_DEFS[0],
-  irrigation: LAYER_DEFS[1],
-  trees: LAYER_DEFS[2],
-  snow: LAYER_DEFS[3],
-};
+export const LAYER_BY_KEY = Object.fromEntries(LAYER_DEFS.map((l) => [l.key, l])) as Record<LayerGroup, LayerDef>;
 
 export type PinTone = "red" | "amber" | "teal" | "navy";
 
@@ -31,7 +22,7 @@ export const PIN_COLORS: Record<PinTone, string> = {
 };
 
 export function isLayerGroup(value: string | null | undefined): value is LayerGroup {
-  return value === "community" || value === "irrigation" || value === "trees" || value === "snow";
+  return LAYER_DEFS.some((l) => l.key === value);
 }
 
 export function dashboardLayerKey(userId: string): string {
@@ -91,12 +82,12 @@ export function openTarget(
   return cid;
 }
 
-const mapView = { community: "overview", irrigation: "water", trees: "trees", snow: "snow" };
+const mapView: Partial<Record<LayerGroup, string>> = { irrigation: "water", trees: "trees", snow: "snow" };
 
 export function fullMapHref(_role: string, communityId: string | null, layer?: LayerGroup | null): string {
   if (!communityId) return "/app/map";
   const query = new URLSearchParams({ community: communityId });
-  if (layer) query.set("view", mapView[layer]);
+  if (layer) query.set("view", mapView[layer] ?? "overview");
   return `/app/map?${query}`;
 }
 
@@ -104,6 +95,10 @@ export type WorkPin = {id:string;number:number;title:string;safety:boolean;latit
 export function located(pin:WorkPin):pin is WorkPin & {latitude:number;longitude:number} {
   return pin.latitude!==null && pin.longitude!==null && Number.isFinite(pin.latitude) && Number.isFinite(pin.longitude) && Math.abs(pin.latitude)<=90 && Math.abs(pin.longitude)<=180;
 }
-export function selectedMapLayers<T extends {isEnabled:boolean;layerKey:string}>(layers:T[],selected:LayerGroup|null,multiple?:LayerGroup[]) {
-  return layers.filter(l=> l.isEnabled && isLayerGroup(l.layerKey) && (multiple ? multiple.includes(l.layerKey) : l.layerKey===selected));
+export function selectedMapLayers<T extends {isEnabled:boolean;layerKey:string;subLayerKey?:string}>(layers:T[],selected:LayerGroup|null,multiple?:LayerGroup[]) {
+  return layers.filter(l=> {
+    if (!l.isEnabled || !isLayerGroup(l.layerKey)) return false;
+    const { key } = groupOf(l.layerKey, l.subLayerKey);
+    return multiple ? multiple.includes(key) : key===selected;
+  });
 }

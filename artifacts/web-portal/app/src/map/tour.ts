@@ -1,13 +1,9 @@
+import { CATEGORY_LABELS } from "@workspace/layer-colors";
 import { spot, coords, type Data, type Scene, type Work, type XY } from "./data";
 import { treeGroups, names } from "./trees";
 import { clipped, nf } from "./geometry";
 import { calendar, jobs } from "./year";
-const categories = new Map([
-  ["tree", "Tree"],
-  ["landscape", "Landscape"],
-  ["irrigation", "Irrigation"],
-  ["snow", "Snow"],
-]);
+const categories = new Map<string, string>(Object.entries(CATEGORY_LABELS));
 function publicJob(w: Work) {
   return {
     ...w,

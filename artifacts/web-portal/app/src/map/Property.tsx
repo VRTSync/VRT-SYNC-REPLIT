@@ -9,7 +9,7 @@ import { api } from "../api";
 import type { Work as MapWork } from "./data";
 import { useViews } from "./useViews";
 import { CategoryIcon } from "../synchub/CategoryTile";
-import { groups } from "./kinds";
+import { group } from "./kinds";
 import { ItemPanel } from "./panels/ItemPanel";
 import { SuggestPanel, type Mode } from "./panels/SuggestPanel";
 import { SuggestionsPanel } from "./panels/SuggestionsPanel";
@@ -283,6 +283,7 @@ export function Property({
       if (next !== "Overview" && !params.has("item") && !params.has("wo")) switchView(next);
     } else if (!v.views.includes(view)) switchView("Overview");
   }, [done, scene, map, v.views.join(), view]);
+  const [unit, setUnit] = useState<string>();
   function pick(i?: Entry, fromMap = false) {
     chooseTool(undefined);
     if (!guard.current()) return;
@@ -700,7 +701,10 @@ export function Property({
         <Find
           suggest={data.can.suggest ? () => openPanel("suggest") : undefined}
           entries={[...data.items, ...(work.data?.open || [])]}
-          pick={pick}
+          pick={(i, unit) => {
+            setUnit(unit);
+            pick(i);
+          }}
           tint={(i) => itemColor(i, data, scene)}
         />
       )}
@@ -1020,7 +1024,7 @@ export function Property({
                         {!focus?.anchor && " · No spot marked"}
                       </small>
                     )}
-                    {item && <small>{mode ? item.name : detail(item) + " · " + groups[item.layerKey]}</small>}
+                    {item && <small>{mode ? item.name : detail(item) + " · " + group(item).label}</small>}
                   </div>
                   {resize}
                   <button data-testid="close-details" aria-label="Close details" onClick={() => pick()}>
@@ -1070,6 +1074,7 @@ export function Property({
                   <ItemPanel
                     key={item.id}
                     {...{ data, item, user, scene, box, pick }}
+                    find={unit}
                     point={focus?.anchor}
                     suggest={(details) => openPanel(details ? "details" : "suggest")}
                   />

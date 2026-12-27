@@ -260,6 +260,13 @@
       "when": 1798257882509,
       "tag": "0036_map",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798257882510,
+      "tag": "0037_layer_groups",
+      "breakpoints": true
     }
   ]
 }

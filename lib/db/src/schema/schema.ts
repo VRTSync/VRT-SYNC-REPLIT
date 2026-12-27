@@ -266,6 +266,7 @@ export const assetTypes = pgTable("asset_types", {
   optionalKeys: jsonb("optional_keys").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
   sortOrder: integer("sort_order").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
+  color: text("color"),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => [
   index("asset_types_layer_sub_idx").on(table.layerKey, table.subLayerKey),
@@ -376,6 +377,7 @@ export const offlinePacks = pgTable("offline_packs", {
   uniqueIndex("offline_packs_community_version_idx").on(table.communityId, table.packVersion),
 ]);
 
+/** The groups onboarding asks every property for. The full list is LAYER_GROUPS in @workspace/layer-colors. */
 export const LAYER_KEYS = ["community", "irrigation", "snow", "trees"] as const;
 
 export const mapLayers = pgTable("map_layers", {
@@ -1311,7 +1313,7 @@ export const updateContractSchema = z.object({
 });
 
 export const contractServiceKindEnum = pgEnum("contract_service_kind", ["counted", "repeating", "as_needed", "on_request"]);
-export const serviceCategoryEnum = pgEnum("service_category", ["landscape", "irrigation", "tree", "snow"]);
+export const serviceCategoryEnum = pgEnum("service_category", ["landscape", "irrigation", "tree", "snow", "buildings", "pavement", "amenities", "site"]);
 
 export const contractServices = pgTable("contract_services", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

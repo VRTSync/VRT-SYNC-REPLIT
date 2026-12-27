@@ -5,8 +5,8 @@ import * as storage from "../storage";
 import * as policy from "../policy";
 import { insertAssetSchema, updateAssetSchema, upsertAssetPropertiesSchema, insertAssetNoteSchema } from "@workspace/db";
 import { getMissingRequiredKeys } from "../assetSync";
-import { getAssetTypeCache } from "../assetTypeCache";
-import { getDefaultLayerColor, CONTROLLER_COLORS } from "@workspace/layer-colors";
+import { defaultColor, getAssetTypeCache } from "../assetTypeCache";
+import { CONTROLLER_COLORS } from "@workspace/layer-colors";
 import { ObjectStorageService, ObjectNotFoundError, ObjectForbiddenError, parseUploadURL } from "../objectStorage";
 import { buildCommunityAclPolicy } from "../objectAcl";
 import { route } from "./handler";
@@ -326,7 +326,7 @@ export function registerAssetRoutes(app: Express): void {
 
         if (!layer) {
           isNewLayer = true;
-          const color = getDefaultLayerColor(layerDef.subLayerKey, allLayers.length);
+          const color = await defaultColor(layerDef.layerKey, layerDef.subLayerKey, allLayers.length);
           layer = await storage.createMapLayer({
             communityId,
             layerKey: layerDef.layerKey,

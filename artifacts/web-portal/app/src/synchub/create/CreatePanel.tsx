@@ -24,6 +24,8 @@ import {
   type Category,
   type ViewerKind,
 } from "../model";
+import { groupOf } from "@workspace/layer-colors";
+import { CategoryIcon } from "../CategoryTile";
 import { Row } from "../Row";
 import { RoutePreview } from "./RoutePreview";
 import { cents, validate, type Draft } from "./validate";
@@ -173,12 +175,6 @@ function Editor({
   missing,
 }: EditorProps & { linked?: Item; missing: boolean }) {
   const point = linked && spot(linked);
-  const categories: Record<string, Category> = {
-    trees: "tree",
-    community: "landscape",
-    snow: "snow",
-    irrigation: "irrigation",
-  };
   const [, navigate] = useLocation(),
     search = useSearch();
   const cache = useQueryClient();
@@ -216,7 +212,7 @@ function Editor({
   const [d, set] = useState<Draft>(() => ({
     type: (parent?.type as Kind) || kind,
     asset: linked ? { id: linked.id, name: linked.name } : undefined,
-    category: (parent?.category as Category) || (linked && categories[linked.layerKey]) || "",
+    category: (parent?.category as Category) || (linked && groupOf(linked.layerKey, linked.subLayerKey).category) || "",
     title: parent ? ("Follow-up: " + parent.title).slice(0, 120) : "",
     description: area?.description ?? "",
     locationText: parent?.location.text ?? linked?.name ?? "",
@@ -577,6 +573,9 @@ function Editor({
                           checked={d.category === c}
                           onChange={() => patch({ category: c, routeTo: "auto" })}
                         />
+                        <i className={"cat-" + c} aria-hidden="true">
+                          <CategoryIcon category={c} />
+                        </i>
                         <span>{CATEGORY_LABEL[c]}</span>
                       </label>
                     ))}

@@ -1,3 +1,4 @@
+import { groupOf } from "@workspace/layer-colors";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { roleLabel } from "@workspace/roles";
@@ -14,7 +15,7 @@ import {
   useMapConfig,
   usePropertyMapLayers,
 } from "../../dashboard/useDashboard";
-import { LAYER_DEFS, located } from "../../dashboard/layers";
+import { LAYER_DEFS, located, selectedMapLayers } from "../../dashboard/layers";
 import type {
   DashboardProperty,
   LayerGroup,
@@ -44,11 +45,11 @@ async function standaloneAssets(id: string, signal: AbortSignal) {
     api<Asset[]>(`/api/communities/${encodeURIComponent(id)}/assets`, {
       signal,
     }),
-    api<{ key: string; layerKey: string }[]>("/api/asset-types?all=true", {
+    api<{ key: string; layerKey: string; subLayerKey: string }[]>("/api/asset-types?all=true", {
       signal,
     }),
   ]);
-  const keys = new Map(types.map((t) => [t.key, t.layerKey]));
+  const keys = new Map(types.map((t) => [t.key, groupOf(t.layerKey, t.subLayerKey).key]));
   const layers: MapLayerMeta[] = [];
   for (const { key, label, color } of LAYER_DEFS) {
     const features = assets.flatMap((a) => {
@@ -137,6 +138,10 @@ export function CommunityMap({
     () => [...(layers.data ?? []), ...(assets.data ?? [])],
     [layers.data, assets.data],
   );
+  // Everyone knows the first four groups. The others show once something is mapped in them.
+  const groups = LAYER_DEFS.filter(
+    ({ key }, i) => i < 4 || selectedMapLayers(all, key).length,
+  );
   const empty =
     !all.some((l) => l.isEnabled) && !pins.length && !row.mappedItems;
   return (
@@ -167,7 +172,7 @@ export function CommunityMap({
       ) : (
         <>
           <div className="cv-actions cv-toggles">
-            {LAYER_DEFS.map(({ key, label, color }) => (
+            {groups.map(({ key, label, color }) => (
               <button
                 key={key}
                 data-testid={"layer-" + key}
@@ -179,7 +184,7 @@ export function CommunityMap({
                 }
               >
                 <i style={{ background: color }} />
-                {key === "community" ? "Landscape" : label}
+                {label}
               </button>
             ))}
             <button

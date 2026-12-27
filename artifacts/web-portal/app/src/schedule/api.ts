@@ -4,7 +4,8 @@ import { api, ApiError } from "../api";
 export class ClaimError extends ApiError {}
 
 /* Response types copied from api-server scheduleStorage.ts / scheduleDates.ts (SC1). */
-export type Category = "landscape" | "irrigation" | "tree" | "snow";
+export type { WorkCategory as Category } from "@workspace/layer-colors";
+import type { WorkCategory as Category } from "@workspace/layer-colors";
 export type Kind = "counted" | "repeating" | "as_needed" | "on_request";
 export type WindowState = "done" | "upcoming" | "open" | "overdue" | "in_season" | "past";
 

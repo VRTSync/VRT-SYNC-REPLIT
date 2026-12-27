@@ -1,8 +1,7 @@
 import { CategoryIcon } from "../../synchub/CategoryTile";
-import { color, label } from "../kinds";
+import { color, group, label } from "../kinds";
 import type { Data, Item, Scene, Work } from "../data";
-export const itemCategory = (i: Item) =>
-  i.layerKey === "trees" ? "tree" : i.layerKey === "community" ? "landscape" : i.layerKey;
+export const itemCategory = (i: Item) => group(i).category;
 export function itemColor(i: Item, data: Data, scene: Scene) {
   const clock = scene.clocks.get(i.id);
   return (

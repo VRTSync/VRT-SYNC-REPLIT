@@ -2,7 +2,7 @@ import gl, { type Map as GL, type GeoJSONSource, type ExpressionSpecification as
 import type { Feature, FeatureCollection } from "geojson";
 import { motion as m, padding } from "./motion";
 import { badge } from "./kinds";
-import { bounds, coords, spot, type Item, type Work, type Scene, type Data, type XY } from "./data";
+import { bounds, coords, rank, spot, type Item, type Work, type Scene, type Data, type XY } from "./data";
 const fc = (features: Feature[] = []): FeatureCollection => ({ type: "FeatureCollection", features });
 export function create(el: HTMLElement) {
   const map = new gl.Map({
@@ -110,7 +110,18 @@ export function grow(map: GL, t: number, trees = false) {
     map.setPaintProperty(id, "circle-stroke-width", (trees ? m.treesStroke : m.stroke) * t);
   }
 }
+/** Layers load one at a time, so each one is placed under the first that should cover it. */
+function above(map: GL, source: string, mine: number, height: (id: string) => number) {
+  return map
+    .getStyle()
+    .layers.find(
+      (l) =>
+        l.id.startsWith(source + ":") && height(l.id.slice(source.length + 1).replace(/-fill$/, "")) > mine,
+    )?.id;
+}
 export function draw(map: GL, scene: Scene, data: Data, initial: boolean) {
+  const kinds = new Map(data.layers.map((l) => [l.id, rank(l.subLayerKey)]));
+  const height = (id: string) => kinds.get(id) ?? 0;
   for (const source of order) {
     const fs = scene.collections[source];
     if (source === "points") badges.set(map, fs);
@@ -134,7 +145,9 @@ export function draw(map: GL, scene: Scene, data: Data, initial: boolean) {
           ? data.layers
               .map((l) => (l.subLayerKey === "controller" ? "points:" + l.id : ""))
               .find((k) => k && map.getLayer(k)) || first
-          : first;
+          : source === "areas" || source === "lines"
+            ? above(map, source, height(id), height) || first
+            : first;
       if (source === "areas")
         map.addLayer(
           {
@@ -300,9 +313,11 @@ export function show(
                 ? m.route
                 : m.plow
               : ["Overview", "Work"].includes(view)
-                ? layer.subLayerKey === "landscape_bed"
+                ? ["landscape_bed", "annual_bed"].includes(layer.subLayerKey)
                   ? m.bed
-                  : m.area
+                  : ["buildings", "amenities", "site"].includes(layer.layerKey)
+                    ? m.solid
+                    : m.area
                 : m.other;
         map.setPaintProperty(tag + "-fill", "fill-opacity", opacity(fill));
         // The default gray for plow areas can't be seen on asphalt, so Snow always draws them blue.

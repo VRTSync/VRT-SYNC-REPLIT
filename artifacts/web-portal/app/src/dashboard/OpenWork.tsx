@@ -62,7 +62,7 @@ export function OpenWork({ id, userId, board, work, unavailable, retry }: Props)
     >
       {!board && work && (
         <div className="d-categories">
-          {CATEGORIES.map((c) => (
+          {CATEGORIES.filter((c, i) => i < 4 || work.byCategory[c] || category === c).map((c) => (
             <button
               key={c}
               data-testid={"filter-" + c}

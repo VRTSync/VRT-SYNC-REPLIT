@@ -2,7 +2,7 @@ import { water } from "./water";
 import type { Feature, Geometry, Position, FeatureCollection } from "geojson";
 import type { HubRow } from "../synchub/api";
 import type { MapLayerMeta } from "../dashboard/types";
-import { color, label } from "./kinds";
+import { color, label, learn, type Kind } from "./kinds";
 export type XY = [number, number];
 export type Layer = Omit<MapLayerMeta, "communityId">;
 type Spot = { lat: number | null; lng: number | null };
@@ -37,6 +37,7 @@ export type Inventory = {
   };
   layers: Layer[];
   items: Item[];
+  types?: Kind[];
 };
 export function valid(p: unknown): p is XY {
   return (
@@ -128,8 +129,45 @@ export function outline(gs: Geometry[]) {
   }
   return { lines, holes };
 }
-export const preferred = ["bluegrass_area", "native_area", "landscape_bed", "tree", "pet_station"];
+/** Flat shapes from the ground up, so a building never hides under the drive beside it. */
+const stack = [
+  "asphalt",
+  "sidewalk",
+  "curb",
+  "bluegrass_area",
+  "native_area",
+  "landscape_bed",
+  "annual_bed",
+  "",
+  "court",
+  "playground",
+  "garage",
+  "building",
+  "clubhouse",
+  "pool",
+  "storage_area",
+  "snow_area",
+  "plow",
+  "atv",
+  "slicer",
+  "hand_shovel",
+  "ice_melt",
+];
+export const rank = (type = "") => stack.indexOf(stack.includes(type) ? type : "");
+export const preferred = ["bluegrass_area", "native_area", "landscape_bed", "annual_bed", "tree"];
+/** Unit numbers inside a building, as typed: "201-208, 301". */
+export function units(i: Item): string[] {
+  const list = (i.props.units ?? "").split(/[,;\n]+/).flatMap((part) => {
+    const range = part.trim().match(/^(\d{1,5})\s*(?:-|to)\s*(\d{1,5})$/i);
+    if (!range) return part.trim() ? [part.trim()] : [];
+    const [a, b] = [Number(range[1]), Number(range[2])];
+    if (b < a || b - a > 300) return [part.trim()];
+    return Array.from({ length: b - a + 1 }, (_, n) => String(a + n).padStart(range[1].length, "0"));
+  });
+  return [...new Set(list)];
+}
 export function inventory(data: Inventory) {
+  learn(data.types);
   const layers = data.layers.filter((l) => l.isEnabled || data.can.edit);
   const items = data.items.filter((i) =>
     i.feature

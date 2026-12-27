@@ -69,7 +69,7 @@ test("only safe decisions and current year, at most three decisions", () => {
     done: [w, w, bad],
   });
   assert.equal(deck.length, 5);
-  assert.equal(deck[2].text, "Tree #55");
+  assert.equal(deck[2].text, "Trees #55");
   assert.doesNotMatch(JSON.stringify(deck), /Private|400|#66/);
   assert.equal(slides(data, scene, { open: [], done: [w, w, w, bad] })[2].records.length, 3);
   assert.equal(contents(data, scene, [w], center, 10).entries.length, 2);

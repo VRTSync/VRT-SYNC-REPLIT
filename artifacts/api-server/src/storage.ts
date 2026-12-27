@@ -6056,10 +6056,14 @@ export async function getPortfolioAnalytics(orgId: string) {
   return { locations, groupSets: groupSetsData, assetTypes };
 }
 const MAP_LAYER_DISPLAY: Record<string, { name: string; color: string; assetTypes: readonly string[] }> = {
-  community:  { name: 'Landscape',  color: '#2E8B57', assetTypes: ['bluegrass_area','native_area','landscape_bed','pet_station'] },
+  community:  { name: 'Landscape',  color: '#2E8B57', assetTypes: ['bluegrass_area','native_area','landscape_bed','annual_bed','pet_station'] },
   irrigation: { name: 'Irrigation', color: '#3498db', assetTypes: ['backflow','controller','zone','master_valve','flow_meter','qc_iso_valve','isolation_valve','quick_connect','wire_splice'] },
   snow:       { name: 'Snow',       color: '#64748b', assetTypes: ['plow','atv','hand_shovel','ice_melt','slicer','storage_area'] },
   trees:      { name: 'Trees',      color: '#7c9a3f', assetTypes: ['tree'] },
+  buildings:  { name: 'Buildings',  color: '#b45309', assetTypes: ['building','garage'] },
+  pavement:   { name: 'Pavement',   color: '#475569', assetTypes: ['asphalt','sidewalk','curb'] },
+  amenities:  { name: 'Amenities',  color: '#0891b2', assetTypes: ['pool','clubhouse','playground','court'] },
+  site:       { name: 'Site items', color: '#be185d', assetTypes: ['dumpster','mailbox','light','sign'] },
 };
 
 // Reverse lookup: assetType → layerKey (built once at module load)

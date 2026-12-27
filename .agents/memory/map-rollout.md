@@ -15,3 +15,10 @@ All properties may zoom below 10 only as far as needed to fit all pins. Restore 
 Use matched imported feature properties when an older property lacks stored irrigation details, never for staff order or access decisions. **Why:** At Miramonte the asset details alone miss most recorded zone references; the matched GeoJSON has them. Some snow shapes have no asset record, so they can contribute measured area but cannot be submitted as order steps.
 
 Present uses category and number for decision slides and year markers, not work order titles. **Why:** The owner chose privacy over showing unrestricted free text, which can contain names or prices.
+
+## Map and work category decisions
+Use the same eight groups for maps, work orders and contracts. Pool work stays under Amenities. A building is one shape with its unit numbers inside. Annual beds are areas and single planters may be points.
+
+**Why:** The owner expects pool, asphalt and building contractors to use VRTSync. Staff define types once globally; actual mapped features belong to the property.
+
+**How to apply:** Do not infer new shapes from surrounding features without a separate request. Keep native phone groups unchanged until the phone overhaul. Keep pet stations stored under the legacy community key for phone compatibility even when presented as Site items.

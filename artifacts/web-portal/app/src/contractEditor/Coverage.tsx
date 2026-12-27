@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { inventory, type Inventory } from "../map/data";
-import { groups, label } from "../map/kinds";
+import { group, label } from "../map/kinds";
 export function Coverage({
   communityId,
   index,
@@ -25,7 +25,7 @@ export function Coverage({
   for (const i of q.data?.items || []) {
     if (!i.feature && (i.lat == null || i.lng == null)) continue;
     counts.set(i.type, {
-      group: groups[i.layerKey] || label(i.layerKey),
+      group: group(i).label,
       n: (counts.get(i.type)?.n || 0) + 1,
     });
   }

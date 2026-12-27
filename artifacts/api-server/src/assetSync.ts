@@ -36,8 +36,14 @@ function extractLabel(feature: any, assetType: string, index: number): string {
     const label = candidate === undefined || candidate === null ? "" : String(candidate).trim();
     if (label && label.toLowerCase() !== "untitled polygon") return label;
   }
-  const typeLabel = assetType.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+  const typeLabel = assetType === "native_area" ? "Native Grass" : assetType.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
   return `${typeLabel} ${index + 1}`;
+}
+
+/** Unit numbers in the file fill in a building that has none. Numbers typed in the app always win. */
+async function saveUnits(feature: any, assetId: string) {
+  const units = String(feature?.properties?.units ?? "").trim().slice(0, 2000);
+  if (units) await db.insert(assetProperties).values({ assetId, key: "units", value: units }).onConflictDoNothing();
 }
 
 function hasUsableFeatureLabel(feature: any): boolean {
@@ -188,6 +194,7 @@ export async function syncAssetsFromLayer(
             });
         }
 
+        await saveUnits(feature, existing.id);
         updated++;
       } else {
         const [inserted] = await db.insert(assets).values({
@@ -214,6 +221,7 @@ export async function syncAssetsFromLayer(
             });
         }
 
+        await saveUnits(feature, inserted.id);
         created++;
       }
     } catch (err: any) {

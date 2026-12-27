@@ -13,7 +13,16 @@ const upload = z.object({
 const photos = z.array(upload).max(10).default([]),
   quotePdf = upload.nullish();
 export type HubUpload = z.infer<typeof upload>;
-export const hubCategory = z.enum(["landscape", "tree", "irrigation", "snow"]);
+export const hubCategory = z.enum([
+  "landscape",
+  "irrigation",
+  "tree",
+  "snow",
+  "buildings",
+  "pavement",
+  "amenities",
+  "site",
+]);
 export const hubCreate = z
   .object({
     type: z.enum(["service_request", "extra_work"]),

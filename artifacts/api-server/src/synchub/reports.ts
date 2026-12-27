@@ -1,3 +1,4 @@
+import { CATEGORY_LABELS } from "@workspace/layer-colors";
 import { and, between, desc, eq, sql, type Column } from "drizzle-orm";
 import { z } from "zod/v4";
 import { communities, companies, hubItems, hubOverrides, users } from "@workspace/db";
@@ -99,7 +100,7 @@ export async function handledOutside(a: Actor, query: unknown) {
     communityId: i.communityId,
     community,
     title: i.title,
-    category: capital(i.category),
+    category: CATEGORY_LABELS[i.category],
     type: i.type === "extra_work" ? "Extra Work" : "Service Request",
     reasonCode: i.outsideReason,
     reason: capital(reasonLabel(i.outsideReason) || "other"),

@@ -1,3 +1,4 @@
+import { groupOf } from "@workspace/layer-colors";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ApiError } from "../api";
@@ -18,6 +19,7 @@ import {
   dashboardLayerKey,
   fullMapHref,
   getVisibleLayers,
+  isLayerGroup,
   LAYER_BY_KEY,
   resolveStartingLayer,
 } from "../dashboard/layers";
@@ -107,7 +109,7 @@ export default function Dashboard() {
   const enabledLayerKeys = useMemo(() => {
     const keys = new Set<string>();
     for (const l of mapLayers) {
-      if (l.isEnabled) keys.add(l.layerKey);
+      if (l.isEnabled && isLayerGroup(l.layerKey)) keys.add(groupOf(l.layerKey, l.subLayerKey).key);
     }
     return keys;
   }, [mapLayers]);

@@ -1883,7 +1883,7 @@ lines','2026-05-02'),
     assert(markedAt);
     assert.deepEqual(top, {
       itemId: "o1", number: 8001, communityId: "home", community: "Villas", title: '=SUM(A1), "big"',
-      category: "Tree", type: "Extra Work", reasonCode: "board_picked", reason: "Board picked a vendor",
+      category: "Trees", type: "Extra Work", reasonCode: "board_picked", reason: "Board picked a vendor",
       outsideCompany: "Joe's Trees", note: "Two\nlines", doneOn: "2026-05-02",
       markedBy: { name: "pm", role: "Property Manager" }, contractor: "High Plains",
     });

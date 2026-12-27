@@ -89,7 +89,7 @@ export function clipped(g: Geometry, c: XY, r: number) {
 export const nf = (n: number) => Math.round(n).toLocaleString("en-US");
 export const areas = new Map([
   ["bluegrass_area", "Lawn"],
-  ["native_area", "Native area"],
+  ["native_area", "Native grass"],
   ["landscape_bed", "Beds"],
   ["plow", "Plow"],
   ["hand_shovel", "Hand shovel"],

@@ -1,15 +1,16 @@
 /* Pure helpers for the SyncHub list: URL state, dates, tones and wording. */
+import { CATEGORY_LABELS, WORK_CATEGORIES, type WorkCategory } from "@workspace/layer-colors";
 import type { HubCounts, HubRow, HubItem, HubEvent } from "./api";
 
 export const FILTERS = ["needs_me", "open", "unread", "done"] as const;
 export const FINISHED = ["all", "completed", "outside", "cancelled", "declined"] as const;
-export const CATEGORIES = ["landscape", "irrigation", "tree", "snow"] as const;
+export const CATEGORIES = WORK_CATEGORIES;
 export const KINDS = ["service_request", "extra_work"] as const;
 export const SORTS = ["needs_me", "recent", "newest", "oldest"] as const;
 
 export type Filter = (typeof FILTERS)[number];
 export type Finished = (typeof FINISHED)[number];
-export type Category = (typeof CATEGORIES)[number];
+export type Category = WorkCategory;
 export type Kind = (typeof KINDS)[number];
 export type Sort = (typeof SORTS)[number];
 
@@ -17,7 +18,7 @@ export const FILTER_LABEL: Record<Filter, string> = { needs_me: "Needs me", open
 export const FINISHED_LABEL: Record<Finished, string> = {
   all: "All finished", completed: "Completed or closed", outside: "Handled outside VRTSync", cancelled: "Cancelled", declined: "Declined",
 };
-export const CATEGORY_LABEL: Record<Category, string> = { landscape: "Landscape", irrigation: "Irrigation", tree: "Tree", snow: "Snow" };
+export const CATEGORY_LABEL = CATEGORY_LABELS;
 export const KIND_LABEL: Record<Kind, string> = { service_request: "Service Request", extra_work: "Extra Work" };
 export const SORT_LABEL: Record<Sort, string> = { needs_me: "Needs me first", recent: "Latest activity", newest: "Newest first", oldest: "Oldest first" };
 

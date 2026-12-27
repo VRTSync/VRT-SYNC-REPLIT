@@ -150,7 +150,7 @@ export function tiles(d: Data, unlinkedSnow = 0) {
   return [
     ["bluegrass_area", "Lawn"],
     ["landscape_bed", "Beds"],
-    ["native_area", "Native area"],
+    ["native_area", "Native grass"],
     ["trees", "Trees"],
     ["irrigation", "Irrigation items"],
     ["snow", "Snow areas"],

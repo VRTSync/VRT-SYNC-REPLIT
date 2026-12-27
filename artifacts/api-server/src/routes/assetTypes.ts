@@ -5,6 +5,7 @@ import * as storage from "../storage";
 import * as policy from "../policy";
 import { db } from "../db";
 import { assetTypes as assetTypesTable } from "@workspace/db";
+import { LAYER_GROUP_KEYS } from "@workspace/layer-colors";
 import { eq } from "drizzle-orm";
 import { getAssetTypeCache, invalidateAssetTypeCache } from "../assetTypeCache";
 import { route } from "./handler";
@@ -25,26 +26,30 @@ export function registerAssetTypeRoutes(app: Express): void {
     }
   }));
 
+  const layerKeySchema = z.enum([...LAYER_GROUP_KEYS, "outline"], { message: "Choose one of the layer groups" });
+  const colorSchema = z.string().regex(/^#[0-9a-f]{6}$/i, "color must look like #22d3ee").nullable();
   const createAssetTypeSchema = z.object({
     key:             z.string().regex(/^[a-z][a-z0-9_]*$/, "key must be lowercase letters, digits, underscores (e.g. parking_sweep)"),
     label:           z.string().min(1).max(120),
-    layerKey:        z.string().regex(/^[a-z][a-z0-9_]*$/, "layerKey must be lowercase letters, digits, underscores"),
+    layerKey:        layerKeySchema,
     subLayerKey:     z.string().regex(/^[a-z][a-z0-9_]*$/, "subLayerKey must be lowercase letters, digits, underscores"),
     allowedGeometry: z.array(z.string()).nullable().optional(),
     requiredKeys:    z.array(z.string()).optional(),
     optionalKeys:    z.array(z.string()).optional(),
     sortOrder:       z.number().int().min(0).optional(),
+    color:           colorSchema.optional(),
   });
 
   const patchAssetTypeSchema = z.object({
     label:           z.string().min(1).max(120).optional(),
-    layerKey:        z.string().regex(/^[a-z][a-z0-9_]*$/).optional(),
+    layerKey:        layerKeySchema.optional(),
     subLayerKey:     z.string().regex(/^[a-z][a-z0-9_]*$/).optional(),
     allowedGeometry: z.array(z.string()).nullable().optional(),
     requiredKeys:    z.array(z.string()).optional(),
     optionalKeys:    z.array(z.string()).optional(),
     sortOrder:       z.number().int().min(0).optional(),
     isActive:        z.boolean().optional(),
+    color:           colorSchema.optional(),
   });
 
   app.post("/api/asset-types", requireAdmin, route(async (req: Request, res: Response) => {
@@ -53,7 +58,7 @@ export function registerAssetTypeRoutes(app: Express): void {
       if (!parsed.success) {
         return void res.status(400).json({ error: "Invalid input", details: parsed.error.flatten() });
       }
-      const { key, label, layerKey, subLayerKey, allowedGeometry, requiredKeys, optionalKeys, sortOrder } = parsed.data;
+      const { key, label, layerKey, subLayerKey, allowedGeometry, requiredKeys, optionalKeys, sortOrder, color } = parsed.data;
       const [row] = await db.insert(assetTypesTable).values({
         key, label, layerKey, subLayerKey,
         allowedGeometry: allowedGeometry ?? null,
@@ -61,6 +66,7 @@ export function registerAssetTypeRoutes(app: Express): void {
         optionalKeys: optionalKeys ?? [],
         sortOrder: sortOrder ?? 0,
         isActive: true,
+        color: color ?? null,
       }).returning();
       invalidateAssetTypeCache();
       res.status(201).json(row);
@@ -81,7 +87,7 @@ export function registerAssetTypeRoutes(app: Express): void {
       if (!parsed.success) {
         return void res.status(400).json({ error: "Invalid input", details: parsed.error.flatten() });
       }
-      const { label, layerKey, subLayerKey, allowedGeometry, requiredKeys, optionalKeys, sortOrder, isActive } = parsed.data;
+      const { label, layerKey, subLayerKey, allowedGeometry, requiredKeys, optionalKeys, sortOrder, isActive, color } = parsed.data;
       const updates: Record<string, any> = { updatedAt: new Date() };
       if (label !== undefined) updates.label = label;
       if (layerKey !== undefined) updates.layerKey = layerKey;
@@ -91,6 +97,7 @@ export function registerAssetTypeRoutes(app: Express): void {
       if (optionalKeys !== undefined) updates.optionalKeys = optionalKeys;
       if (sortOrder !== undefined) updates.sortOrder = sortOrder;
       if (isActive !== undefined) updates.isActive = isActive;
+      if (color !== undefined) updates.color = color;
       const [row] = await db.update(assetTypesTable).set(updates).where(eq(assetTypesTable.key, key)).returning();
       if (!row) return void res.status(404).json({ error: "Asset type not found" });
       invalidateAssetTypeCache();

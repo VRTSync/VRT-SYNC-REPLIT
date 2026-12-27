@@ -67,6 +67,22 @@
   background: #eef1f5;
   color: #44536a;
 }
+.mdn.cat-buildings {
+  background: #fdf0e3;
+  color: #b45309;
+}
+.mdn.cat-pavement {
+  background: #e9edf2;
+  color: #475569;
+}
+.mdn.cat-amenities {
+  background: #e2f6fa;
+  color: #0e7490;
+}
+.mdn.cat-site {
+  background: #fce8f1;
+  color: #be185d;
+}
 .mdn.pop {
   animation: mpop 0.5s cubic-bezier(0.3, 1.7, 0.5, 1);
 }

@@ -18,10 +18,14 @@ AdminRouter.register('asset-types', async function(container) {
         <input class="form-input" id="search-input" placeholder="Search by key or label…" style="max-width:220px" />
         <select class="form-select" id="layer-filter">
           <option value="">All layers</option>
-          <option value="community">Community</option>
+          <option value="community">Landscape</option>
+          <option value="trees">Trees</option>
           <option value="irrigation">Irrigation</option>
           <option value="snow">Snow</option>
-          <option value="trees">Trees</option>
+          <option value="buildings">Buildings</option>
+          <option value="pavement">Pavement</option>
+          <option value="amenities">Amenities</option>
+          <option value="site">Site items</option>
         </select>
         <select class="form-select" id="status-filter">
           <option value="active">Active only</option>
@@ -68,7 +72,16 @@ AdminRouter.register('asset-types', async function(container) {
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                 <div>
                   <label class="form-label">Layer Key <span style="color:#e53e3e">*</span></label>
-                  <input class="form-input" id="field-layer-key" placeholder="e.g. snow" required />
+                  <select class="form-select" id="field-layer-key" required>
+          <option value="community">Landscape</option>
+          <option value="trees">Trees</option>
+          <option value="irrigation">Irrigation</option>
+          <option value="snow">Snow</option>
+          <option value="buildings">Buildings</option>
+          <option value="pavement">Pavement</option>
+          <option value="amenities">Amenities</option>
+          <option value="site">Site items</option>
+                  </select>
                 </div>
                 <div>
                   <label class="form-label">Sub-Layer Key <span style="color:#e53e3e">*</span></label>

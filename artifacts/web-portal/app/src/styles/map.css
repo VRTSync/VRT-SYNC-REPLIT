@@ -185,6 +185,8 @@
   transition: 0.18s;
 }
 .vrt-app .mpg .mwp i svg {
+  width: 17px;
+  height: 17px;
   transform: rotate(45deg);
 }
 .vrt-app .mpg .mwp.sf i {

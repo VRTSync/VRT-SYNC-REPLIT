@@ -4,7 +4,7 @@ import * as storage from "../storage";
 import * as policy from "../policy";
 import { insertMapLayerSchema, updateMapLayerSchema } from "@workspace/db";
 import { syncAssetsFromLayer, syncIrrigationAssets, previewSyncFromLayer, getUnlinkedFeatures, getGeoJsonCollisions, resolveAssetType, extractFeatureId, extractLabel, resolveGeometry, computeAreaSqFt } from "../assetSync";
-import { getAssetTypeCache, validateLayerKeysFromCatalogue } from "../assetTypeCache";
+import { defaultColor, getAssetTypeCache, validateLayerKeysFromCatalogue } from "../assetTypeCache";
 import { parseIrrigationKml } from "../kmlIrrigationParser";
 import { validateLayerGeoJSON } from "../layerValidation";
 import { CANONICAL_LAYER_HIERARCHY } from "../layerKeys";
@@ -133,7 +133,7 @@ export function registerMapLayerRoutes(app: Express): void {
 
       if (!parsed.data.color) {
         const count = (await storage.getMapLayersByCommunity(parsed.data.communityId, parsed.data.layerKey)).length;
-        parsed.data.color = getDefaultLayerColor(parsed.data.subLayerKey, count);
+        parsed.data.color = await defaultColor(parsed.data.layerKey, parsed.data.subLayerKey, count);
       }
 
       let featureCount = 0;
@@ -346,7 +346,7 @@ export function registerMapLayerRoutes(app: Express): void {
 
       // --- No existing layer: standard insert ---
       const uploadCount = (await storage.getMapLayersByCommunity(communityId, layerKey)).length;
-      const autoColor = getDefaultLayerColor(subLayerKey, uploadCount);
+      const autoColor = await defaultColor(layerKey, subLayerKey, uploadCount);
       const layer = await storage.createMapLayer({
         communityId,
         layerKey,

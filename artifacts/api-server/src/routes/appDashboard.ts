@@ -1,3 +1,4 @@
+import { groupOf, LAYER_GROUP_KEYS, LAYER_GROUPS, type LayerGroupKey, type WorkCategory } from "@workspace/layer-colors";
 import type { Express, Request, Response } from "express";
 import { and, eq, inArray, sql, desc, isNull } from "drizzle-orm";
 import { assets, assetTypes, mapLayers, notifications, type Community, type HubItem } from "@workspace/db";
@@ -19,7 +20,7 @@ import { getCachedAdminDashboard } from "./adminOverview";
 import { route } from "./handler";
 
 type Tone = "safety" | "overdue" | "open" | "wait" | "done" | "count" | "count2" | "neutral";
-type LayerGroup = "community" | "irrigation" | "trees" | "snow";
+type LayerGroup = LayerGroupKey;
 
 type StripItem = {
   key: string;
@@ -80,8 +81,8 @@ function formatDollars(amount: number): string {
   return `$${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function isLayerGroup(value: string | null): value is LayerGroup {
-  return value === "community" || value === "irrigation" || value === "trees" || value === "snow";
+function emptyViews(): Record<LayerGroup, number> {
+  return Object.fromEntries(LAYER_GROUP_KEYS.map((k) => [k, 0])) as Record<LayerGroup, number>;
 }
 
 function isSnowSeason(today: string): boolean {
@@ -116,7 +117,7 @@ async function getVisibleCommunities(actor: policy.Actor): Promise<Community[]> 
 async function getAssetSummariesByCommunity(communityIds: string[]): Promise<Map<string, AssetSummary>> {
   const map = new Map<string, AssetSummary>();
   for (const id of communityIds) {
-    map.set(id, { assetCount: 0, views: { community: 0, irrigation: 0, trees: 0, snow: 0 } });
+    map.set(id, { assetCount: 0, views: emptyViews() });
   }
   if (communityIds.length === 0) return map;
 
@@ -124,19 +125,20 @@ async function getAssetSummariesByCommunity(communityIds: string[]): Promise<Map
     .select({
       communityId: assets.communityId,
       layerKey: assetTypes.layerKey,
+      subLayerKey: assetTypes.subLayerKey,
       count: sql<number>`count(*)::int`,
     })
     .from(assets)
     .leftJoin(assetTypes, eq(assets.assetType, assetTypes.key))
     .where(and(inArray(assets.communityId, communityIds), eq(assets.isArchived, false)))
-    .groupBy(assets.communityId, assetTypes.layerKey);
+    .groupBy(assets.communityId, assetTypes.layerKey, assetTypes.subLayerKey);
 
   for (const row of rows) {
     const entry = map.get(row.communityId);
     if (!entry) continue;
     entry.assetCount += row.count;
-    if (isLayerGroup(row.layerKey)) {
-      entry.views[row.layerKey] += row.count;
+    if (row.layerKey && (LAYER_GROUP_KEYS as readonly string[]).includes(row.layerKey)) {
+      entry.views[groupOf(row.layerKey, row.subLayerKey ?? undefined).key] += row.count;
     }
   }
   return map;
@@ -209,7 +211,7 @@ function buildPropertyLayerStrip(
   hasSnowService: boolean,
   hasSnowRate: boolean,
 ): Record<LayerGroup, StripItem[]> {
-  const buildCategoryStrip = (category: "landscape" | "irrigation" | "tree"): StripItem[] => {
+  const buildCategoryStrip = (category: WorkCategory): StripItem[] => {
     const cat = counts.byCategory[category];
     const lateItem: StripItem = wording === "pastWindow"
       ? { key: "pastWindow", value: String(cat.pastWindow), label: "Past its window", tone: "wait", href: "/schedule" }
@@ -244,12 +246,9 @@ function buildPropertyLayerStrip(
     );
   }
 
-  return {
-    community: buildCategoryStrip("landscape"),
-    irrigation: buildCategoryStrip("irrigation"),
-    trees: buildCategoryStrip("tree"),
-    snow: snowStrip,
-  };
+  return Object.fromEntries(
+    LAYER_GROUPS.map((g) => [g.key, g.key === "snow" ? snowStrip : buildCategoryStrip(g.category)]),
+  ) as Record<LayerGroup, StripItem[]>;
 }
 
 function groupByCommunity(items: DashboardScheduleWindow[]): Map<string, DashboardScheduleWindow[]> {

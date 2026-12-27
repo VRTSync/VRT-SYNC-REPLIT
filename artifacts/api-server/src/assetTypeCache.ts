@@ -12,6 +12,7 @@
  * enum is preserved by the migration, so reverting the column type is safe.
  */
 
+import { getDefaultLayerColor } from "@workspace/layer-colors";
 import { db } from "./db";
 import { assetTypes } from "@workspace/db";
 
@@ -25,6 +26,7 @@ export type AssetTypeRow = {
   optionalKeys: string[];
   sortOrder: number;
   isActive: boolean;
+  color: string | null;
   updatedAt: Date;
 };
 
@@ -118,4 +120,10 @@ export async function getAssetTypeTemplate(
     requiredKeys: (match.requiredKeys as string[]) ?? [],
     optionalKeys: (match.optionalKeys as string[]) ?? [],
   };
+}
+
+/** A type's own color when it has one, so a type added by staff looks the same on every property. */
+export async function defaultColor(layerKey: string, subLayerKey: string, count: number) {
+  const type = (await getAssetTypeCache()).find((t) => t.layerKey === layerKey && t.subLayerKey === subLayerKey);
+  return type?.color || getDefaultLayerColor(subLayerKey, count);
 }

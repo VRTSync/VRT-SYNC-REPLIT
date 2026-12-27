@@ -1,4 +1,5 @@
 import { alias } from "drizzle-orm/pg-core";
+import { CATEGORY_LABELS, WORK_CATEGORIES, type WorkCategory } from "@workspace/layer-colors";
 import { containsPrice } from "./priceGuard";
 import { and, or, eq, desc, asc, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -48,7 +49,7 @@ const listQuery = z.object({
   type: z.literal("work_orders").optional(),
   filter: z.enum(["needs_me", "open", "unread", "done"]).optional(),
   finished: z.enum(["all", "completed", "outside", "cancelled", "declined"]).optional(),
-  category: z.enum(["landscape", "irrigation", "tree", "snow"]).optional(),
+  category: hubCategory.optional(),
   kind: z.enum(["service_request", "extra_work"]).optional(),
   q: z.string().trim().optional(),
   sort: z.enum(["needs_me", "recent", "newest", "oldest"]).optional(),
@@ -409,7 +410,7 @@ function neededWork(visible: VisibleWork) {
 }
 
 export function emptyWork() {
-  return { needsYou: 0, safety: 0, open: 0, byCategory: { landscape: 0, irrigation: 0, tree: 0, snow: 0 } };
+  return { needsYou: 0, safety: 0, open: 0, byCategory: Object.fromEntries(WORK_CATEGORIES.map((c) => [c, 0])) as Record<WorkCategory, number> };
 }
 export async function dashboardWork(a: Actor, communityIds: string[]) {
   const byCommunity: Record<string, ReturnType<typeof emptyWork>> = Object.create(null);
@@ -583,7 +584,7 @@ async function namesFor(
     company,
     management,
     contractor: company(i.contractorCompanyId),
-    category: i.category[0].toUpperCase() + i.category.slice(1),
+    category: CATEGORY_LABELS[i.category],
     authorized: new Map(overrides.map((o) => [o.id, o.authorizedByUserId])),
     mentioned: new Set(),
   };
@@ -1754,7 +1755,7 @@ async function pageSteps(tx: Tx, c: Conversation, before?: string) {
     const names: Names = {
       management: c.ctx.management,
       contractor: r.company ?? "Contractor",
-      category: category[0].toUpperCase() + category.slice(1),
+      category: CATEGORY_LABELS[category],
       mentioned,
       authorized: new Map([[String(e.data.overrideId), r.authId ?? ""]]),
       company: (id) => (id === e.data.fromCompanyId ? r.from : r.to) ?? "Contractor",

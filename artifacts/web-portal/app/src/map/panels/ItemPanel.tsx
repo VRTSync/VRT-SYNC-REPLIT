@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage } from "../../api";
 import { getSchedule, uploadToStorage } from "../../schedule/api";
 import { getItem, filePath } from "../../synchub/api";
 import { viewerKind } from "../../synchub/model";
 import type { MeUser } from "../../session";
 import { roleLabel } from "@workspace/roles";
-import type { Item, Scene, Data, Work, XY } from "../data";
+import { units, type Item, type Scene, type Data, type Work, type XY } from "../data";
 import { label } from "../kinds";
 import { Zones } from "../views/Water";
 import { MapIcon } from "../icons";
@@ -26,6 +26,49 @@ export function Retry({ retry }: { retry: () => void }) {
     </p>
   );
 }
+function UnitNumbers({ item, value, saved }: { item: Item; value: string; saved: () => void }) {
+  const [text, type] = useState(value),
+    [msg, say] = useState(""),
+    [busy, wait] = useState(false);
+  async function save() {
+    wait(true);
+    say("");
+    try {
+      await api("/api/assets/" + encode(item.id) + "/properties", {
+        method: "PUT",
+        body: { properties: [{ key: "units", value: text.trim() }] },
+      });
+      saved();
+    } catch (e) {
+      say(errorMessage(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="mue">
+      <label>
+        Unit numbers
+        <input
+          data-testid="unit-numbers"
+          placeholder="201-208, 301"
+          value={text}
+          maxLength={2000}
+          onChange={(e) => type(e.target.value)}
+        />
+      </label>
+      <button
+        className="mbtn"
+        data-testid="save-units"
+        disabled={busy || text.trim() === value}
+        onClick={save}
+      >
+        Save
+      </button>
+      {msg && <p role="alert">{msg}</p>}
+    </div>
+  );
+}
 type Props = {
   data: Data;
   item: Item;
@@ -35,11 +78,18 @@ type Props = {
   pick: (i: Item) => void;
   suggest: (details?: boolean) => void;
   point?: XY;
+  /** The unit someone just searched for. */
+  find?: string;
 };
-export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, point }: Props) {
+export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, point, find }: Props) {
   const [tab, set] = useState(0),
     [seen, visit] = useState([0]),
     [msg, notify] = useState("");
+  const cache = useQueryClient();
+  const refresh = () => {
+    void record.refetch();
+    void cache.invalidateQueries({ queryKey: ["map-items"] });
+  };
   const staff = data.can.edit,
     crew = viewerKind(user.role) === "crew",
     community = data.community.id;
@@ -59,7 +109,10 @@ export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, poin
       /^(sqFt|clearOrder|controllerColor|zoneColor|id)$|(?:Ref|Id|ID|_id)$/.test(k) ||
       /price|cost|amount|rateCents/i.test(k)
     );
-  const details = Object.entries(properties).filter(([k, v]) => v && visible(k) && !/^\s*\$\s*\d/.test(v));
+  const doors = units({ ...i, props: properties });
+  const details = Object.entries(properties).filter(
+    ([k, v]) => v && !(k === "units" && doors.length > 1) && visible(k) && !/^\s*\$\s*\d/.test(v),
+  );
   const controller =
     i.subLayerKey === "zone" && scene.irrigation.controllers.find((c) => c.id === scene.clocks.get(i.id));
   const zones = i.subLayerKey === "controller" ? scene.irrigation.children(i.id) : [];
@@ -234,7 +287,22 @@ export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, poin
                   </div>
                 ))}
               </dl>
-              {!details.length && i.sqFt == null && <p>No other details recorded.</p>}
+              {!details.length && !doors.length && i.sqFt == null && <p>No other details recorded.</p>}
+              {doors.length > 1 && (
+                <>
+                  <h4 className="mfh">Units in this building</h4>
+                  <div className="mun" data-testid="item-units">
+                    {doors.map((u) => (
+                      <span key={u} className={find?.toLowerCase() === u.toLowerCase() ? "on" : undefined}>
+                        {u}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
+              {staff && ["building", "garage", "mailbox"].includes(i.type) && record.data && (
+                <UnitNumbers key={properties.units} item={i} value={properties.units || ""} saved={refresh} />
+              )}
               {!!zones.length && (
                 <>
                   <h4 className="mfh">Zones on this controller</h4>

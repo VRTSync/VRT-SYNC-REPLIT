@@ -92,6 +92,10 @@ export function validateLayerGeoJSON(
       ? options.allowedGeometry
       : (EXPECTED_GEOMETRY[assetType] || null);
 
+  // The catalogue says "polygon"; GeoJSON says "Polygon" or "MultiPolygon". They mean the same shape.
+  const shapeOf = (t: string) => t.toLowerCase().replace(/^multi/, "").replace(/string$/, "");
+  const allowedShapes = expectedGeomTypes && new Set(expectedGeomTypes.map(shapeOf));
+
   const idCounts = new Map<string, number>();
 
   for (let i = 0; i < features.length; i++) {
@@ -151,7 +155,7 @@ export function validateLayerGeoJSON(
         }
       }
 
-      if (expectedGeomTypes && !expectedGeomTypes.includes(gType)) {
+      if (expectedGeomTypes && allowedShapes && !allowedShapes.has(shapeOf(gType))) {
         result.warnings.push(
           `Feature ${featureId || `#${i}`}: geometry "${gType}" is unexpected for ${assetType} (expected ${expectedGeomTypes.join("/")})`
         );

@@ -28,3 +28,10 @@ Run browser specs against a local production-mode portal build, not the developm
 **Why:** React development Strict Mode replays map setup and cleanup, doubling the creation counter even on an untouched map. Do not relax lifecycle assertions. For consecutive selections at equal zoom, wait for the camera to finish before checking its center.
 
 On mobile, verify the first tap immediately after dragging, not just isolated taps. **Why:** In the managed Chromium touch environment the first tap after a captured drag delivered pointerdown, pointerup and touchend to the correct button but no click, even with touch-action manipulation.
+
+## Map instance counts require the production build
+The portal workflow rebuilds in development mode on restart. React StrictMode then mounts the map twice even in browser fixtures reading dist.
+
+**Why:** The same map-count tests observed two instances with the development bundle and one with the production bundle, without source changes.
+
+**How to apply:** After restarting the portal, build the web bundle with NODE_ENV=production before running the map browser suite. Do not weaken the one-instance assertions.

@@ -41,7 +41,7 @@ export async function namedAssets(database: Pick<typeof db, "select">, community
       const n = (counts.get(r.type) ?? 0) + 1;
       counts.set(r.type, n);
       const prefix =
-        r.type === "bluegrass_area" ? "Lawn" : r.type === "landscape_bed" ? "Landscape bed" : typeLabel;
+        r.type === "bluegrass_area" ? "Lawn" : r.type === "landscape_bed" ? "Landscape bed" : r.type === "annual_bed" ? "Annual bed" : typeLabel;
       const named = !!label.trim() && !/^untitled/i.test(label.trim());
       return [r.id, { ...r, named, name: named ? label.trim() : `${prefix} ${n}` }];
     }),
@@ -167,7 +167,18 @@ export async function mapItems(a: policy.Actor, id: string) {
               .where(and(eq(mapSuggestions.communityId, id), eq(mapSuggestions.status, "open")))
           )[0].n
         : null;
-      return { community, layers, items, can, openSuggestions };
+      // Names and colors for every kind of thing, so a new kind needs no change to the map itself.
+      const types = await tx
+        .select({
+          key: assetTypes.key,
+          label: assetTypes.label,
+          layerKey: assetTypes.layerKey,
+          subLayerKey: assetTypes.subLayerKey,
+          color: assetTypes.color,
+        })
+        .from(assetTypes)
+        .orderBy(assetTypes.sortOrder, assetTypes.key);
+      return { community, layers, items, types, can, openSuggestions };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );

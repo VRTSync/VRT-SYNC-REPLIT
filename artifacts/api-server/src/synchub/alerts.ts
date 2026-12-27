@@ -12,6 +12,7 @@ import {
   type HubItem,
   type HubMessage,
 } from "@workspace/db";
+import { CATEGORY_LABELS } from "@workspace/layer-colors";
 import { db } from "../db";
 import * as policy from "../policy";
 import type { HubViewer } from "../policy";
@@ -211,7 +212,7 @@ export async function onEvents(events: HubEvent[], item: HubItem, deps = default
   const hoaAdmins = idsWhere((v) => v.kind === "hoa_admin");
   const ams = (companyId: unknown) => idsWhere((v) => v.kind === "am" && !!companyId && v.companyId === companyId);
   const contractor = ams(item.contractorCompanyId);
-  const category = item.category[0].toUpperCase() + item.category.slice(1);
+  const category = CATEGORY_LABELS[item.category];
   const moneyOf = (cents: unknown) => money(Number(cents));
 
   type Send = { to: string[]; body: string; push?: boolean; title?: string };

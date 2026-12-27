@@ -303,7 +303,7 @@ describe("D2a role-aware app dashboard API (real routes, isolated PostgreSQL fix
     assert.deepEqual((await request(dashboard, boardMember)).body.needs, []);
     const prop = (await request(properties, boardMember)).body.properties[0];
     assert.equal(prop.city, null);
-    assert.deepEqual(prop.work, { open: 1, safety: 0, needsYou: 0, byCategory: { landscape: 0, tree: 1, irrigation: 0, snow: 0 } });
+    assert.deepEqual(prop.work, { open: 1, safety: 0, needsYou: 0, byCategory: { landscape: 0, tree: 1, irrigation: 0, snow: 0, buildings: 0, pavement: 0, amenities: 0, site: 0 } });
   });
   it("splits invoices, groups notifications and excludes inaccessible work and old task alerts", async () => {
     for (const p of [communityA, communityB, communityB]) await draft(p);
@@ -843,7 +843,7 @@ describe("D2a role-aware app dashboard API (real routes, isolated PostgreSQL fix
 
     // Asset counts: 2 comm + 1 irr + 1 tree + 1 snow + 1 unknown = 6 active (archived excluded)
     assert.equal(pA1.assetCount, 6);
-    assert.deepEqual(pA1.views, { community: 2, irrigation: 1, trees: 1, snow: 1 });
+    assert.deepEqual(pA1.views, { community: 2, irrigation: 1, trees: 1, snow: 1, buildings: 0, pavement: 0, amenities: 0, site: 0 });
     assert.equal(pA1.layerCount, 1);
 
     // Update the layer via PATCH /api/map-layers/:id -> must invalidate bounds cache!

@@ -238,7 +238,7 @@ test('rows show the unread dot, tags and meta line; opening one sets the item', 
   await expect(page.getByTestId('tag-safety-1052')).toBeVisible();
   await expect(page.getByTestId('tag-reopened-1045')).toBeVisible();
   await expect(page.getByTestId('tag-reopened-1052')).toHaveCount(0);
-  await expect(page.getByTestId('text-meta-1052')).toHaveText(/#1052\s*Extra Work\s*Tree\s*· Ridge Ct walkway\s*· 3 photos/);
+  await expect(page.getByTestId('text-meta-1052')).toHaveText(/#1052\s*Extra Work\s*Trees\s*· Ridge Ct walkway\s*· 3 photos/);
   await expect(page.getByTestId('text-meta-1045')).toContainText('1 photo');
   await expect(page.getByTestId('text-meta-1053')).not.toContainText('photo');
   await row(page, 1045).click();

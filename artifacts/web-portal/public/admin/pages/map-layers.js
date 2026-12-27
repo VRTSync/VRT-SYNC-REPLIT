@@ -9,12 +9,23 @@ window._renderMapLayers = async function(container, communityId) {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
   }
 
-  const LAYER_HIERARCHY = {
-    community: ["bluegrass_area", "native_area", "landscape_bed", "pet_station"],
-    irrigation: ["backflow", "controller", "zone", "master_valve", "flow_meter", "qc_iso_valve", "isolation_valve", "quick_connect", "wire_splice"],
-    snow: ["plow", "atv", "hand_shovel", "ice_melt", "slicer", "storage_area"],
-    trees: ["tree"],
+  // Groups and types come from the shared catalogue, so a type added on the Map can be uploaded here right away.
+  const GROUP_LABELS = {
+    community: 'Landscape', trees: 'Trees', irrigation: 'Irrigation', snow: 'Snow',
+    buildings: 'Buildings', pavement: 'Pavement', amenities: 'Amenities', site: 'Site items',
   };
+  const LAYER_HIERARCHY = {};
+  const TYPE_LABELS = {};
+  try {
+    const types = await apiFetch('/api/asset-types');
+    for (const group of Object.keys(GROUP_LABELS)) {
+      const list = types.filter(t => t.layerKey === group).sort((a, b) => a.sortOrder - b.sortOrder);
+      if (list.length) LAYER_HIERARCHY[group] = list.map(t => t.subLayerKey);
+      for (const t of list) TYPE_LABELS[t.subLayerKey] = t.label;
+    }
+  } catch (err) {
+    showToast('Could not load the layer types. Refresh to try again.', 'error');
+  }
 
   container.innerHTML = `
     <div class="page-header" style="margin-top:16px">
@@ -1038,16 +1049,16 @@ window._renderMapLayers = async function(container, communityId) {
           </div>
           <div class="flex gap-4">
             <div class="form-group" style="flex:1">
-              <label>Layer Key</label>
+              <label>Group</label>
               <select class="form-input" id="ul-layerKey">
                 <option value="">-- Select --</option>
-                ${Object.keys(LAYER_HIERARCHY).map(k => `<option value="${k}">${k}</option>`).join('')}
+                ${Object.keys(LAYER_HIERARCHY).map(k => `<option value="${k}">${GROUP_LABELS[k]}</option>`).join('')}
               </select>
             </div>
             <div class="form-group" style="flex:1">
-              <label>Sub Layer Key</label>
+              <label>Type</label>
               <select class="form-input" id="ul-subLayerKey" disabled>
-                <option value="">-- Select layer key first --</option>
+                <option value="">-- Choose a group first --</option>
               </select>
             </div>
           </div>
@@ -1095,10 +1106,10 @@ window._renderMapLayers = async function(container, communityId) {
       if (key && LAYER_HIERARCHY[key]) {
         subLayerKeySelect.disabled = false;
         subLayerKeySelect.innerHTML = '<option value="">-- Select --</option>' +
-          LAYER_HIERARCHY[key].map(s => `<option value="${s}">${s}</option>`).join('');
+          LAYER_HIERARCHY[key].map(s => `<option value="${s}">${esc(TYPE_LABELS[s] || s)}</option>`).join('');
       } else {
         subLayerKeySelect.disabled = true;
-        subLayerKeySelect.innerHTML = '<option value="">-- Select layer key first --</option>';
+        subLayerKeySelect.innerHTML = '<option value="">-- Choose a group first --</option>';
       }
       runClientValidation();
     });
@@ -1489,17 +1500,17 @@ window._renderMapLayers = async function(container, communityId) {
           </div>
           <div class="flex gap-4">
             <div class="form-group" style="flex:1">
-              <label>Layer Key</label>
+              <label>Group</label>
               <select class="form-input" id="ml-layerKey">
                 <option value="">-- Select --</option>
-                ${Object.keys(LAYER_HIERARCHY).map(k => `<option value="${k}" ${layer?.layerKey === k ? 'selected' : ''}>${k}</option>`).join('')}
+                ${Object.keys(LAYER_HIERARCHY).map(k => `<option value="${k}" ${layer?.layerKey === k ? 'selected' : ''}>${GROUP_LABELS[k]}</option>`).join('')}
               </select>
             </div>
             <div class="form-group" style="flex:1">
-              <label>Sub Layer Key</label>
+              <label>Type</label>
               <select class="form-input" id="ml-subLayerKey">
-                <option value="">-- Select layer key first --</option>
-                ${layer?.layerKey && LAYER_HIERARCHY[layer.layerKey] ? LAYER_HIERARCHY[layer.layerKey].map(s => `<option value="${s}" ${layer?.subLayerKey === s ? 'selected' : ''}>${s}</option>`).join('') : ''}
+                <option value="">-- Choose a group first --</option>
+                ${layer?.layerKey && LAYER_HIERARCHY[layer.layerKey] ? LAYER_HIERARCHY[layer.layerKey].map(s => `<option value="${s}" ${layer?.subLayerKey === s ? 'selected' : ''}>${esc(TYPE_LABELS[s] || s)}</option>`).join('') : ''}
               </select>
             </div>
           </div>
@@ -1536,10 +1547,10 @@ window._renderMapLayers = async function(container, communityId) {
       if (key && LAYER_HIERARCHY[key]) {
         subLayerKeySelect.disabled = false;
         subLayerKeySelect.innerHTML = '<option value="">-- Select --</option>' +
-          LAYER_HIERARCHY[key].map(s => `<option value="${s}">${s}</option>`).join('');
+          LAYER_HIERARCHY[key].map(s => `<option value="${s}">${esc(TYPE_LABELS[s] || s)}</option>`).join('');
       } else {
         subLayerKeySelect.disabled = true;
-        subLayerKeySelect.innerHTML = '<option value="">-- Select layer key first --</option>';
+        subLayerKeySelect.innerHTML = '<option value="">-- Choose a group first --</option>';
       }
     });
 
