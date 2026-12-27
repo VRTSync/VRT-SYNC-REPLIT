@@ -72,7 +72,7 @@ export function Conversation({
       : [...new Set(management)].join(", ");
   const who =
     active === "everyone"
-      ? `Everyone on this item: ${pm || "the Property Manager"}, the HOA Admin and Board${item.contractor ? ", " + item.contractor.name : ""}. Not crews.`
+      ? `Everyone on this work order: ${pm || "the Property Manager"}, the HOA Admin and Board${item.contractor ? ", " + item.contractor.name : ""}. Not crews.`
       : active === "board"
         ? "The HOA Admin and Board Members, plus VRTSync staff for support."
         : `Only ${lane.label.replace(/ only$/, "")}, plus VRTSync staff for support.`;

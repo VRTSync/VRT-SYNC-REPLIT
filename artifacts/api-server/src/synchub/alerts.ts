@@ -35,6 +35,9 @@ const crewTitle = (i: HubItem) => (containsPrice(i.title) ? `#${i.number}` : tit
 const failed = (what: string, userId: string, item: HubItem) => (err: unknown) =>
   console.error(`SyncHub ${what} failed for user=${userId} item=${item.id}`, err);
 
+/** Every alert says which property it is about. */
+const at = (community: string, body: string) => (body.includes(community) ? body : `${community} · ${body}`);
+
 type Alert = { type: string; title: string; body: string };
 const row = (item: HubItem, recipientUserId: string, a: Alert) => ({
   communityId: item.communityId,
@@ -181,7 +184,7 @@ export async function onEvents(events: HubEvent[], item: HubItem, deps = default
     ? await db.select().from(hubOverrides).where(inArray(hubOverrides.id, overrideIds))
     : [];
   const [community] = await db
-    .select({ name: communities.name, limit: communities.approvalLimitCents })
+    .select({ name: communities.name, limit: policy.decisionLimit() })
     .from(communities)
     .where(eq(communities.id, item.communityId));
   if (!community) return;
@@ -240,7 +243,7 @@ export async function onEvents(events: HubEvent[], item: HubItem, deps = default
           return [
             {
               to: [...pms, ...hoaAdmins],
-              body: `${safety}Needs routing: no contractor here holds ${category}`,
+              body: `${safety}Choose a contractor: nobody here has ${category} in their contract`,
               push: true,
             },
           ];
@@ -258,7 +261,7 @@ export async function onEvents(events: HubEvent[], item: HubItem, deps = default
           { to: ams(d.toCompanyId), body: `${name} sent you a work order`, push: true },
           {
             to: byHoa ? pms : [],
-            body: `The HOA Admin routed it to ${companyName(d.toCompanyId)}`,
+            body: `The HOA Admin sent it to ${companyName(d.toCompanyId)}`,
             push: true,
           },
         ];
@@ -273,7 +276,7 @@ export async function onEvents(events: HubEvent[], item: HubItem, deps = default
         return [
           {
             to: [...pms, ...hoaAdmins],
-            body: `${companyName(actor?.companyId)} sent it back to route: ${reason}`,
+            body: `${companyName(actor?.companyId)} sent it back: ${reason}. Choose another contractor.`,
             push: true,
           },
         ];
@@ -313,7 +316,7 @@ export async function onEvents(events: HubEvent[], item: HubItem, deps = default
         const rec =
           d.rec === "approve" ? "approving" : d.rec === "decline" ? "declining" : "nothing either way";
         const manager = actor?.companyId ? companyName(actor.companyId) : "The Property Manager";
-        return [{ to: hoaAdmins, body: `${manager} screened it and recommends ${rec}`, push: true }];
+        return [{ to: hoaAdmins, body: `${manager} reviewed the price and recommends ${rec}`, push: true }];
       }
       case "approved":
         return d.overrideId
@@ -334,7 +337,7 @@ export async function onEvents(events: HubEvent[], item: HubItem, deps = default
                 body: `The Property Manager approved ${moneyOf(item.priceCents)} (at or under the ${money(community.limit)} limit)`,
               },
             ]
-          : [{ to: pms, body: "The HOA Admin decided before screening" }];
+          : [{ to: pms, body: "The HOA Admin decided before you reviewed the price" }];
       case "declined":
         return [...confirm, { to: contractor, body: withNote("Declined"), push: true }];
       case "revision_asked":
@@ -393,7 +396,7 @@ export async function onEvents(events: HubEvent[], item: HubItem, deps = default
       for (const userId of to) {
         if (told.has(userId)) continue;
         told.add(userId);
-        await deliver(deps, item, userId, { type: `synchub.${e.kind}`, title, body }, pushes);
+        await deliver(deps, item, userId, { type: `synchub.${e.kind}`, title, body: at(community.name, body) }, pushes);
       }
   }
 }
@@ -406,12 +409,14 @@ export async function onMessage(message: HubMessage, item: HubItem, deps = defau
   const lane = policy.messageLane(message);
   const excerpt = cut(message.body, 80);
   const title = titleFor(item);
+  const [place] = await db.select({ name: communities.name }).from(communities).where(eq(communities.id, item.communityId));
+  const here = (body: string) => at(place?.name ?? "SyncHub", body);
   const reads = (v: HubViewer) => !v.former && policy.seesLane(v, lane);
 
   const mentioned = new Set(message.mentions.filter((id) => viewers.has(id) && reads(viewers.get(id)!)));
   for (const userId of mentioned) {
     const body = excerpt ? `${name} mentioned you: ${excerpt}` : `${name} mentioned you in a photo`;
-    await deliver(deps, item, userId, { type: "synchub.mention", title, body }, true);
+    await deliver(deps, item, userId, { type: "synchub.mention", title, body: here(body) }, true);
   }
   if (message.crewVisible && message.laneCompanyId) {
     const [company] = await db
@@ -425,7 +430,7 @@ export async function onMessage(message: HubMessage, item: HubItem, deps = defau
           deps,
           item,
           v.userId,
-          { type: "synchub.instructions", title: crewTitle(item), body },
+          { type: "synchub.instructions", title: crewTitle(item), body: here(body) },
           true,
         );
   }
@@ -433,7 +438,7 @@ export async function onMessage(message: HubMessage, item: HubItem, deps = defau
   const kinds: HubViewer["kind"][] =
     message.lane === "board" ? ["hoa_admin", "board"] : ["pm", "hoa_admin", "am"];
   const body = excerpt ? `${name}: ${excerpt}` : `${name} sent a photo`;
-  const alert = { type: "synchub.message", title, body };
+  const alert = { type: "synchub.message", title, body: here(body) };
   for (const v of viewers.values()) {
     if (mentioned.has(v.userId) || !kinds.includes(v.kind) || !reads(v)) continue;
     try {
@@ -458,7 +463,7 @@ function bundle(deps: SyncHubAlertDependencies, item: HubItem, userId: string, a
       const countSince = open.countSince + 1;
       const updated = await tx
         .update(notifications)
-        .set({ body: `${countSince} new messages on #${item.number}`, readAt: null })
+        .set({ body: `${alert.body.split(" · ")[0]} · ${countSince} new messages on #${item.number}`, readAt: null })
         .where(eq(notifications.id, open.notificationId))
         .returning({ id: notifications.id });
       if (updated.length) {

@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { newPending, type PendingPhoto } from "../../schedule/api";
 import { lanePeople } from "../api";
 import { containsPrice } from "../priceGuard";
+import { useMe } from "../../session";
+import { clearDraft, draftKey, readDraft, saveDraft } from "../drafts";
 import { guardNote, highlightMentions, type Draft, type Person, type Quote, type Lane } from "./messages";
 import { MentionPicker } from "./MentionPicker";
 export function LocalPhoto({ file }: { file: File }) {
@@ -31,16 +33,25 @@ export function Composer({
   cancel: () => void;
   send: (d: Draft) => void;
 }) {
+  const store = draftKey(useMe().data?.user.id, "message", id, lane.key);
+  const [kept] = useState(() => readDraft<{ body: string; picked: Person[] }>(store));
   const caret = useRef<number | null>(null);
   const input = useRef<HTMLTextAreaElement>(null),
     [key, setKey] = useState(() => crypto.randomUUID()),
-    [body, text] = useState(""),
+    [body, setBody] = useState(() => kept?.body ?? ""),
     [photos, attach] = useState<PendingPhoto[]>([]),
     [crew, toggle] = useState(false),
     [error, warn] = useState(""),
-    [picked, record] = useState<Person[]>([]),
+    [picked, record] = useState<Person[]>(() => kept?.picked ?? []),
     [pos, track] = useState(-1),
     [index, select] = useState(0);
+  const text = (value: string) => {
+    setBody(value);
+    if (!value.trim()) clearDraft(store);
+  };
+  useEffect(() => {
+    if (body.trim()) saveDraft(store, { body, picked });
+  }, [body, picked, store]);
   const prefix = body.slice(0, pos);
   const mention =
     pos < 0 ||

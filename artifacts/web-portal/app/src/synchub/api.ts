@@ -121,6 +121,7 @@ export interface HubItem extends Omit<
     reason: string | null;
     note: string | null;
     vendor: string | null;
+    pdf?: Pdf;
   } | null;
   former: { removedAt: string; toCompany: string | null; reason: string | null } | null;
   rerouteBanner: { eventId: string; text: string } | null;
@@ -137,6 +138,8 @@ export interface HubItem extends Omit<
     overLimit: boolean;
     limitCents: number;
     quotePdf: Pdf;
+    /** What one tap agrees to. The server builds and saves these words, so they are only shown here. */
+    statements?: Record<"approve" | "decline" | "recommendApprove" | "recommendDecline" | "recommendNone", string>;
   } | null;
   screening?: { rec: string; note: string | null; by: string | null; at: string } | null;
   approval?: { at: string; by: string | null; note: string | null; byOverride: boolean } | null;

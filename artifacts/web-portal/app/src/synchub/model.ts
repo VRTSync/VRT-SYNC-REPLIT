@@ -152,6 +152,7 @@ export function revisionNote(events: HubEvent[]) {
     ? decodeText(line.slice("asked for a revised price".length).replace(/^: “|”$/g, ""))
     : "";
 }
+const limitText = (cents: number) => (cents ? `${dollars(cents)} limit` : "the HOA Admin approves every price here");
 export function trackerSteps(i: HubItem, events: HubEvent[]) {
   const extra = i.type === "extra_work",
     key = i.status.key,
@@ -186,13 +187,15 @@ export function trackerSteps(i: HubItem, events: HubEvent[]) {
           : key === "price_sent"
             ? 1
             : 0;
+  // The lit step is where the work order is now, never the one still to come.
+  const over = ["completed", "closed"].includes(key);
   const result = steps.map((label, n) => ({
     label,
     note: n <= reached ? dates[n] : "",
-    state: n <= reached ? "done" : n === reached + 1 ? "current" : "future",
+    state: n > reached ? "future" : n === reached && !over ? "current" : "done",
   }));
   if (key === "needs_routing") {
-    result[0] = { label: "Needs routing", note: dates[0], state: "amber" };
+    result[0] = { label: "Needs a contractor", note: dates[0], state: "amber" };
     result[1].state = "future";
   }
   if (key === "declined")
@@ -210,7 +213,6 @@ export function trackerSteps(i: HubItem, events: HubEvent[]) {
   if (key === "completed" && i.completion?.reopenUntil && !crew)
     result[end].note = "Closes on its own " + itemDate(i.completion.reopenUntil);
   if (key === "reopened") {
-    result[work - 1].state = "current";
     result[work] = {
       label: "Completed",
       state: "red",
@@ -222,8 +224,18 @@ export function trackerSteps(i: HubItem, events: HubEvent[]) {
 }
 function reason(code: string | null) {
   const labels: Record<string, string> = {
+    not_in_contract: "not in their contract",
+    wrong_property: "not on this property",
+    other: "another reason",
+    not_done: "the work wasn’t done",
     not_right: "not done right",
-    came_back: "problem came back",
+    damage: "something was damaged",
+    came_back: "the problem came back",
+    duplicate: "sent twice",
+    mistake: "sent by mistake",
+    no_contractor: "no contractor on VRTSync could do it",
+    urgent: "it was urgent",
+    cheaper: "it cost less",
     board_picked: "board picked a vendor",
   };
   return code ? (labels[code] ?? code.replaceAll("_", " ")) : "";
@@ -244,17 +256,46 @@ export function nextStep(i: HubItem, revision = "") {
       "grey",
       `Moved to ${m.toCompany ?? "another contractor"} on ${itemDate(m.removedAt)}${m.reason ? `: “${m.reason}”` : ""}. You can read what happened up to the move.`,
     );
-  if (i.needsMe.needs)
-    return card(
-      "orange",
-      "You: " + i.needsMe.reason,
-      i.safety ? "Safety issue" : "",
-      key === "reopened" && i.reopen ? [reason(i.reopen.reason), i.reopen.note].filter(Boolean).join(": ") : "",
-      key === "submitted" ? revision : "",
-      p && (key === "price_sent" || i.override?.confirmForYou)
-        ? `${dollars(p.cents)} · ${dollars(p.limitCents)} limit`
-        : "",
-    );
+  if (i.needsMe.needs) {
+    const can = (k: string) => i.actions.some((a) => a.key === k);
+    const safety = i.safety ? "Safety issue" : "";
+    if (i.override?.confirmForYou)
+      return card("orange", i.needsMe.reason ?? "Confirm a staff approval", p ? `${dollars(p.cents)} · ${limitText(p.limitCents)}` : "");
+    if (key === "price_sent" && p && can("approve")) {
+      const s = i.screening;
+      return card(
+        "orange",
+        `Approve ${dollars(p.cents)}?`,
+        safety,
+        !p.limitCents
+          ? "Every price at this property comes to you."
+          : p.overLimit
+            ? `It's over the ${dollars(p.limitCents)} limit, so you decide.`
+            : `It's at or under the ${dollars(p.limitCents)} limit, so you approve it on your own.`,
+        !p.limitCents || !p.overLimit
+          ? ""
+          : s
+            ? `${s.by} ${s.rec === "approve" ? "recommends approving" : s.rec === "decline" ? "recommends declining" : "reviewed it and has no recommendation"}.`
+            : "The Property Manager hasn't reviewed it yet.",
+      );
+    }
+    if (key === "price_sent" && p && can("screen"))
+      return card(
+        "orange",
+        `Review the price of ${dollars(p.cents)}`,
+        safety,
+        `It's over the ${dollars(p.limitCents)} limit, so the HOA Admin decides. Send your recommendation.`,
+      );
+    if (key === "needs_routing") return card("orange", "Send it to a contractor", safety, "Nobody has this work order yet.");
+    if (key === "reopened" && i.reopen)
+      return card("orange", "Reopened: it needs another look", safety, [reason(i.reopen.reason), i.reopen.note].filter(Boolean).join(": "));
+    if (can("send_price") && !p)
+      return card("orange", "Send a price", safety, "It needs an approved price before work starts.");
+    if (key === "submitted" && revision) return card("orange", i.needsMe.reason ?? "Send a new price", safety, revision);
+    if (key === "submitted")
+      return card("orange", "Acknowledge it", safety, `Let ${i.createdBy.name} know you have it. You can set a date too.`);
+    return card("orange", i.needsMe.reason ?? "", safety);
+  }
   if (key === "closed") return card("grey", `Closed ${itemDate(c?.reopenUntil)}.`);
   if (key === "completed" && c)
     return card(
@@ -272,7 +313,7 @@ export function nextStep(i: HubItem, revision = "") {
   if (i.crew && i.waitingOn.label === "Your crew")
     return card("teal", "Your crew is on it" + (i.plannedDate ? ", planned for " + itemDate(i.plannedDate) : ""));
   const verbs: Record<string, string> = {
-    needs_routing: "route it",
+    needs_routing: "choose a contractor",
     submitted: p ? "send a new price" : "acknowledge it",
     reopened: "acknowledge it",
     price_sent: "approve or decline" + (p ? " " + dollars(p.cents) : ""),

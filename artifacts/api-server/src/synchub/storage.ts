@@ -34,7 +34,7 @@ import * as policy from "../policy";
 import type { Actor, HubViewer } from "../policy";
 import { dayNumber, todayInDenver } from "../scheduleDates";
 import * as flow from "./flow";
-import { dateLabel, eventText, laneLabel, money, reasonLabel, type Names } from "./history";
+import { dateLabel, eventText, laneLabel, money, priceStatements, reasonLabel, type Names } from "./history";
 import { attachHubFile } from "./files";
 import { updateCompany } from "../storage";
 import * as alerts from "./alerts";
@@ -60,7 +60,12 @@ async function scope(tx: Tx, a: Actor, id: string, detail: boolean, access: bool
   const viewer = policy.communityViewer(a, access, company);
   if (!viewer) throw detail ? missing() : denied();
   const [community] = await tx
-    .select({ id: communities.id, name: communities.name, approvalLimitCents: communities.approvalLimitCents })
+    .select({
+      id: communities.id,
+      name: communities.name,
+      approvalLimitCents: communities.approvalLimitCents,
+      limit: policy.decisionLimit(),
+    })
     .from(communities)
     .where(eq(communities.id, id));
   if (!community) throw detail ? missing() : new SyncHubError(404, "Community not found");
@@ -238,7 +243,7 @@ export async function listItems(a: Actor, id: string, query: unknown) {
         ...summary(
           i,
           v,
-          ctx.community.approvalLimitCents,
+          ctx.community.limit,
           { management: ctx.management, contractor: contractor ?? "Contractor" },
           now,
         ),
@@ -309,7 +314,7 @@ async function visibleWork(a: Actor, { ids, filter, activeOnly }: {
   const pendingOverride = sql<boolean>`exists(select 1 from hub_overrides o where o.item_id=${hubItems.id} and o.authorized_by_user_id=${a.id} and o.state='pending')`;
   const rows = await database.select({
     item: hubItems, link: hubItemCompanies, company: companies,
-    community: { id: communities.id, name: communities.name, limit: communities.approvalLimitCents },
+    community: { id: communities.id, name: communities.name, limit: policy.decisionLimit() },
     member: communityMembers.id, joinedAt: communityMembers.joinedAt, pendingOverride,
   }).from(users)
     .leftJoin(companies, eq(companies.id, a.companyId ?? ""))
@@ -632,7 +637,7 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
     .reverse()
     .find((e) => policy.seesBanner(v, e, move) && !seen.some((s) => s.id === e.id));
   const creator = names.person(i.createdBy),
-    limit = ctx.community.approvalLimitCents;
+    limit = ctx.community.limit;
   const end = finish(i),
     until = flow.reopenUntil(i),
     override = pending ?? overrides[0];
@@ -683,7 +688,15 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
             note: i.reopenNote,
           }
         : null,
-    finish: !v.former && end ? { kind: i.status, ...end, by: by(end.by) } : null,
+    finish:
+      !v.former && end
+        ? {
+            kind: i.status,
+            ...end,
+            by: by(end.by),
+            ...(policy.seesPrices(v) && i.status === "handled_outside" ? { pdf: pdf("outside_pdf") } : {}),
+          }
+        : null,
     former: v.former
       ? {
           removedAt: v.removedAt,
@@ -736,6 +749,14 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
             overLimit: flow.overLimit(i, limit),
             limitCents: limit,
             quotePdf: pdf("quote_pdf"),
+            statements: priceStatements({
+              cents: i.priceCents,
+              contractor: names.contractor,
+              number: i.number,
+              title: i.title,
+              community: ctx.community.name,
+              quote: pdf("quote_pdf")?.name,
+            }),
           }
         : null,
     screening:
@@ -836,6 +857,10 @@ async function person(tx: Tx, id: string, communityId: string) {
 async function live(tx: Tx, a: Actor, communityId: string, detail = false) {
   const { user, member } = await person(tx, a.id, communityId);
   const [community] = await tx.select().from(communities).where(eq(communities.id, communityId)).for("share");
+  const [decision] = await tx
+    .select({ limit: policy.decisionLimit() })
+    .from(communities)
+    .where(eq(communities.id, communityId));
   const [company] = user?.companyId
     ? await tx.select().from(companies).where(eq(companies.id, user.companyId)).for("share")
     : [];
@@ -847,8 +872,11 @@ async function live(tx: Tx, a: Actor, communityId: string, detail = false) {
   return {
     viewer,
     actor: policy.actorFromUser(user),
+    actorName: user.displayName,
+    actorRole: policy.hubPerson(user.role, user.displayName, company?.name ?? "").roleLabel,
     company,
-    limit: community.approvalLimitCents,
+    limit: decision.limit,
+    community,
     crewFeatures: !!company?.crewFeatures,
   };
 }
@@ -1096,7 +1124,7 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
       today = todayInDenver(now);
     if (!policy.canChangeHubItem(v)) throw denied();
     if (i.version !== d.version)
-      throw new SyncHubError(409, "Someone else just changed this item. Reload to see the change.", {
+      throw new SyncHubError(409, "Someone else just changed this work order. Reload to see the change.", {
         version: i.version,
       });
     if ("round" in d && d.round !== i.priceRound)
@@ -1104,7 +1132,7 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
     const denial = policy.hubDenial(key, v, i, c);
     if (denial) throw new SyncHubError(403, denial);
     if (!policy.hubMoment(key, i, c, now, d.key === "decline" && d.mode === "revise"))
-      throw new SyncHubError(409, `This can't be done now: the item is ${flow.displayStatus(i, now).label}.`);
+      throw new SyncHubError(409, `This can't be done now: the work order is ${flow.displayStatus(i, now).label}.`);
     const b: Batch = { item: i, events: [] };
     batches.push(b);
     const event = (kind: string, data: Record<string, unknown>) => record(tx, b, actor, kind, data);
@@ -1113,6 +1141,27 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
         .update(hubItemCompanies)
         .set({ removedAt: returnEvent ? sql`(select at from hub_events where id=${returnEvent.id})` : now })
         .where(and(eq(hubItemCompanies.itemId, id), eq(hubItemCompanies.companyId, i.contractorCompanyId!)));
+    /** Who agreed, kept as it was that day even if their name or role changes later. */
+    const signer = () => ({ name: c.actorName, role: c.actorRole });
+    const statements = async () => {
+      const [contractor] = i.contractorCompanyId
+        ? await tx.select({ name: companies.name }).from(companies).where(eq(companies.id, i.contractorCompanyId))
+        : [];
+      const [quote] = await tx
+        .select({ name: hubFiles.fileName })
+        .from(hubFiles)
+        .where(and(eq(hubFiles.itemId, id), eq(hubFiles.kind, "quote_pdf"), eq(hubFiles.priceRound, i.priceRound)))
+        .orderBy(desc(hubFiles.createdAt))
+        .limit(1);
+      return priceStatements({
+        cents: i.priceCents!,
+        contractor: contractor?.name ?? "Contractor",
+        number: i.number,
+        title: i.title,
+        community: c.community.name,
+        quote: quote?.name,
+      });
+    };
     const patch: Partial<HubItem> = {};
     const over = flow.overLimit(i, limit);
     if ("plannedDate" in d && d.plannedDate) {
@@ -1238,10 +1287,13 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
         if (d.included) await insertActionMessage(tx, i, "everyone", "What's included: " + d.included, actor, { crewVisible: false, eventId: e.id });
         break;
       }
-      case "screen":
-        Object.assign(patch, { screenedAt: now, screenedBy: a.id, screenRec: d.rec, screenNote: d.note });
-        await event("screened", { rec: d.rec, note: d.note });
+      case "screen": {
+        const said = await statements();
+        const statement = { approve: said.recommendApprove, decline: said.recommendDecline, none: said.recommendNone }[d.rec];
+        Object.assign(patch, { screenedAt: now, screenedBy: a.id, screenRec: d.rec, screenNote: d.note ?? statement });
+        await event("screened", { rec: d.rec, note: d.note, statement });
         break;
+      }
       case "approve":
       case "decline":
       case "override": {
@@ -1272,6 +1324,9 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
           overrideId = o.id;
           if (d.proof) await attachHubFile(tx, i, "override_proof", d.proof, actor, { overrideId });
         }
+        if (d.key === "decline" && d.mode === "revise" && !d.note)
+          throw invalid("Say what needs to change in the price.");
+        const agreed = d.key === "override" ? null : await statements();
         const note = d.key === "override" ? d.reason : d.note,
           approve = d.key === "override" ? d.action === "approve" : d.key === "approve";
         if (approve) {
@@ -1279,10 +1334,15 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
             status: "approved",
             approvedAt: now,
             approvedBy: a.id,
-            approvalNote: note,
+            approvalNote: [agreed?.approve, note].filter(Boolean).join(" "),
             approvedByOverrideId: overrideId ?? null,
           });
-          await event("approved", { cents: i.priceCents, note, overrideId });
+          await event("approved", {
+            cents: i.priceCents,
+            note,
+            overrideId,
+            ...(agreed ? { statement: agreed.approve, round: i.priceRound, signer: signer() } : {}),
+          });
         } else if (d.key === "decline" && d.mode === "revise") {
           Object.assign(patch, {
             status: "submitted",
@@ -1292,8 +1352,8 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
           });
           await event("revision_asked", { note });
         } else {
-          Object.assign(patch, { status: "declined", declinedAt: now, declinedBy: a.id, declineNote: note });
-          await event("declined", { note, overrideId });
+          Object.assign(patch, { status: "declined", declinedAt: now, declinedBy: a.id, declineNote: note ?? agreed?.decline });
+          await event("declined", { note, overrideId, ...(agreed ? { statement: agreed.decline, signer: signer() } : {}) });
         }
         if (d.key === "approve" && !over) await event("alerted", { who: "hoa_admin", why: "pm_approved_alone" });
         if (d.key !== "override" && over && !i.screenedAt)

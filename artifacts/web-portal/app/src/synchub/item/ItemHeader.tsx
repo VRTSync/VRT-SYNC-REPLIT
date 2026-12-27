@@ -5,6 +5,7 @@ import { CategoryTile, Status, Waiting, Meta } from "../Row";
 import { isFinished, KIND_LABEL, type Kind } from "../model";
 import type { HubItem, HubRow } from "../api";
 import { registered } from "./actions";
+import { Icon } from "../../shell/icons";
 export type Position = { index: number; count: number; filter: string; step: (delta: number) => void };
 export function ItemHeader({
   item: i,
@@ -131,6 +132,9 @@ export function ItemHeader({
       <div className="ib-title">
         <CategoryTile row={row} />
         <div>
+          <div className="ib-place" data-testid="item-property">
+            <Icon name="home" size={13} /> {i.communityName}
+          </div>
           <h1 data-testid="item-title">
             {i.title} {i.safety && <span className="tag-ro">Safety</span>}{" "}
             {row.reopened && <span className="tag-ro">Reopened</span>}

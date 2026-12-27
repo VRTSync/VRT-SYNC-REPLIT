@@ -463,3 +463,13 @@
 .vrt-app .hf-table tbody tr{cursor:pointer}
 .vrt-app .hf-table tbody tr:is(:hover,:focus){background:#effaf9}
 @media(max-width:900px){.vrt-synchub .sh-tabrow{flex-wrap:wrap;gap:6px}.vrt-app .hf-limit{margin:0 auto 10px 0}.vrt-app .hf-reports .usr-tabs{flex-wrap:wrap}}
+
+/* R1 — property on the page, statements, invoice link, kept drafts */
+.vrt-synchub .ib-place{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:var(--teal-dark);margin-bottom:2px}
+.vrt-synchub .ib-next .ib-pdf{display:flex;width:fit-content;align-items:center;gap:6px;margin-top:8px;font-weight:700;font-size:13px;color:var(--teal-dark)}
+.vrt-synchub .ib-next .ib-pdf svg{width:15px;height:15px;padding:0;background:none}
+.vrt-synchub .ib-bar button[data-testid=close-item]{padding:0 11px;white-space:nowrap}
+.aw .aw-sign{border:1px solid #bcece6;border-left:4px solid var(--teal-dark);background:#f3fbfa;border-radius:11px;padding:13px 15px}
+.aw .aw-sign p{margin:0 0 6px;font-size:14.5px;line-height:1.5;font-weight:650;color:var(--navy)}
+.aw .aw-sign small{color:var(--gray-600)}
+.vrt-synchub .cr-kept{border:1px solid #bcece6;background:#edfbf8;color:#08675d;border-radius:11px;padding:10px 13px;font-size:13px;font-weight:600;margin-bottom:12px}

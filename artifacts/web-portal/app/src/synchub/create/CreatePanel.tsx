@@ -28,6 +28,8 @@ import { Row } from "../Row";
 import { RoutePreview } from "./RoutePreview";
 import { cents, validate, type Draft } from "./validate";
 import { send } from "./send";
+import { useMe } from "../../session";
+import { clearDraft, draftKey, readDraft, saveDraft } from "../drafts";
 const PinPicker = lazy(() => import("./PinPicker"));
 type Props = { kind: Kind; viewer: ViewerKind; follow: string | null; close: (id?: string | null) => void };
 export function CreatePanel(props: Props) {
@@ -206,6 +208,11 @@ function Editor({
       }));
     }
   }, [id]);
+  // Only a plain new work order is kept. One started from the map or a finished job already knows its details.
+  const userId = useMe().data?.user.id;
+  const [store] = useState(() => (parent || linked || missing || area ? null : draftKey(userId, "new", kind)));
+  const [kept] = useState(() => readDraft<{ property: string; d: Partial<Draft> }>(store));
+  const [restored, restore] = useState(!!kept);
   const [d, set] = useState<Draft>(() => ({
     type: (parent?.type as Kind) || kind,
     asset: linked ? { id: linked.id, name: linked.name } : undefined,
@@ -225,15 +232,30 @@ function Editor({
     price: "",
     photos: [],
     pdf: null,
+    ...kept?.d,
+    ...(kept && kept.property !== id ? { location: null, routeTo: "auto" } : {}),
   }));
   const priced = am && d.type === "extra_work";
-  const [dirty, mark] = useState(false),
+  const [dirty, mark] = useState(!!kept),
     [discard, ask] = useState(false),
     [tried, check] = useState(false),
     [error, show] = useState(""),
     [progress, report] = useState(""),
     [created, sent] = useState<HubItem>();
   const [fileError, fileWarning] = useState("");
+  useEffect(() => {
+    if (!dirty || created) return;
+    const { photos: _photos, pdf: _pdf, ...typed } = d;
+    saveDraft(store, { property: id, d: typed });
+  }, [d, id, dirty, created, store]);
+  // Typing is kept; photos and PDFs can't be, so ask before the page goes.
+  const files = dirty && !created && (d.photos.length > 0 || !!d.pdf || !store);
+  useEffect(() => {
+    if (!files) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [files]);
   const [clientKey] = useState(() => crypto.randomUUID()),
     [urls] = useState(() => new Map<string, string>());
   const lock = useRef(false),
@@ -294,7 +316,7 @@ function Editor({
           ? "Goes to " + selected.name
           : holders.length > 1 && d.routeTo === "auto"
             ? "Pick a contractor"
-            : "Goes to Needs routing";
+            : "Waits until a contractor is chosen";
   const errors = validate(d, id, priced, !am && holders.length > 1, !!token);
   if (fileError) errors.photos = fileError;
   const bad = (k: string) => (tried && errors[k] ? "cr-bad" : "");
@@ -350,6 +372,7 @@ function Editor({
       if (d.asset)
         for (const key of [["map-work"], ["asset-work", d.asset.id]])
           void cache.invalidateQueries({ queryKey: key });
+      clearDraft(store);
       sent(item);
       mark(false);
       navigate(
@@ -435,7 +458,7 @@ function Editor({
                     >
                       Keep editing
                     </button>
-                    <button className="btn" data-testid="discard" onClick={() => close()}>
+                    <button className="btn" data-testid="discard" onClick={() => { clearDraft(store); close(); }}>
                       Discard
                     </button>
                   </div>
@@ -460,6 +483,23 @@ function Editor({
                 )}
               </div>
               <div inert={discard || !!progress}>
+                {restored && (
+                  <div className="cr-kept" data-testid="create-restored">
+                    We kept what you typed. Add any photos again.{" "}
+                    <button
+                      type="button"
+                      className="linkbtn"
+                      data-testid="start-over"
+                      onClick={() => {
+                        clearDraft(store);
+                        restore(false);
+                        another();
+                      }}
+                    >
+                      Start over
+                    </button>
+                  </div>
+                )}
                 {picker && (
                   <>
                     <Heading icon="home">Property</Heading>

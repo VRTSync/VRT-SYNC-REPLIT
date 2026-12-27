@@ -141,11 +141,11 @@ export function needsMe(v: HubViewer, i: HubItem, limit: number, _now: Date) {
   if (v.pendingOverride) return yes("Confirm a staff approval");
   const party = flow.waitingOn(i, limit)?.party;
   if (v.kind === "pm" || v.kind === "hoa_admin") {
-    if (party === "routing") return yes("Route it");
+    if (party === "routing") return yes("Send it to a contractor");
     if (i.status === "price_sent" && !i.approvedAt && !i.declinedAt) {
       if (!flow.overLimit(i, limit)) return v.kind === "pm" ? yes("Approve or decline") : no;
       if (v.kind === "hoa_admin") return yes("Approve or decline");
-      if (!i.screenedAt) return yes("Screen it for the HOA Admin");
+      if (!i.screenedAt) return yes("Review the price for the HOA Admin");
     }
   }
   if (v.kind === "crew" && party === "crew") return yes("Mark it done");
@@ -153,7 +153,8 @@ export function needsMe(v: HubViewer, i: HubItem, limit: number, _now: Date) {
     if (i.status === "submitted") {
       if (i.revisionRequestedAt && (!i.priceSentAt || i.revisionRequestedAt > i.priceSentAt))
         return yes("Send a new price");
-      return yes(flow.isReopened(i) ? "Reopened: acknowledge" : "Acknowledge");
+      if (flow.isReopened(i)) return yes("Reopened: acknowledge");
+      return yes(i.type === "extra_work" && i.priceCents == null ? "Send a price" : "Acknowledge");
     }
     if (i.status === "acknowledged" && i.type === "extra_work" && i.priceCents == null) return yes("Send a price");
     if (
@@ -187,7 +188,10 @@ export function waitingOnFor(
     case "pm":
       return v.kind === "pm" ? you : grey(names.management);
     case "hoa_admin":
-      return v.kind === "hoa_admin" ? you : { label: "HOA Admin", tone: "purple" };
+      // The Property Manager reviews the price first, so until then it is theirs to move along.
+      return v.kind === "hoa_admin" || (v.kind === "pm" && !i.screenedAt)
+        ? you
+        : { label: "HOA Admin", tone: "purple" };
     default:
       return grey("—");
   }
@@ -225,6 +229,16 @@ export function hubAccess(a: Actor, communityId: string, member: boolean) {
     (a.role === "hoa_admin" || a.role === "hoa_member" ? a.hoaCommunityId === communityId : member)
   );
 }
+/**
+ * Needs an unaliased `communities` in the query.
+ * The limit used to decide who approves. With no active Property Manager on the property nobody could
+ * approve a price at or under the limit, so every price goes to the HOA Admin.
+ */
+export const decisionLimit = () =>
+  sql<number>`(case when exists (select 1 from community_members pm_m join users pm_u on pm_u.id=pm_m.user_id
+ where pm_m.community_id=communities.id and pm_u.role='property_manager' and pm_u.is_active) then communities.approval_limit_cents else 0 end)`.mapWith(
+    Number,
+  );
 export const canChangeHubItem = (v: HubViewer) => !v.former;
 export const canStartHubFollowUp = (v: HubViewer | null) => !!v && !v.former && canCreateHubItem(v);
 export const hubRouter = (v: HubViewer) => ["staff", "pm", "hoa_admin"].includes(v.kind);
@@ -248,7 +262,7 @@ export function hubDenial(k: Key, v: HubViewer, i: HubItem, c: DecisionContext) 
     case "route":
     case "reroute":
     case "handled_outside":
-      return hubRouter(v) ? null : "Only the Property Manager, HOA Admin or VRTSync staff route work.";
+      return hubRouter(v) ? null : "Only the Property Manager, HOA Admin or VRTSync staff choose the contractor.";
     case "not_ours":
       return am ? null : "Only the contractor's Account Manager can send it back.";
     case "acknowledge":
@@ -259,13 +273,15 @@ export function hubDenial(k: Key, v: HubViewer, i: HubItem, c: DecisionContext) 
     case "send_price":
       return am && extra && !i.approvedAt ? null : "Only the contractor's Account Manager sends prices.";
     case "screen":
-      return v.kind === "pm" ? null : "Only the Property Manager screens.";
+      return v.kind === "pm" ? null : "Only the Property Manager reviews the price for the HOA Admin.";
     case "approve":
     case "decline":
       return v.kind === (over ? "hoa_admin" : "pm")
         ? null
         : over
-          ? `Over the ${money(c.limit)} limit, the HOA Admin decides.`
+          ? c.limit
+            ? `Over the ${money(c.limit)} limit, the HOA Admin decides.`
+            : "The HOA Admin decides every price on this property."
           : "At or under the limit, the Property Manager decides.";
     case "override":
       return v.kind === "staff" ? null : "Only VRTSync staff can record an override.";
@@ -310,26 +326,23 @@ export function actionsFor(v: HubViewer, i: HubItem, c: DecisionContext, now: Da
   if (v.former || v.kind === "board") return actions;
   if (canSeeReopenDeadline(v) && flow.isClosed(i, now))
     actions.push({ key: "follow_up", label: "Start a follow-up", style: "secondary" });
-  add("route", "Route");
-  add("approve", "Approve");
+  add("route", "Send to a contractor");
+  add("approve", "Approve " + money(i.priceCents ?? 0));
   add("decline", "Decline", "secondary");
-  add("screen", "Screen it");
+  add("screen", "Review the price");
   add("reopen", "Reopen", "secondary");
-  add("acknowledge", "Acknowledge");
-  add(
-    "send_price",
-    i.status === "price_sent" ? "Change price" : "Send a price",
-    i.status === "acknowledged" ? "primary" : "secondary",
-  );
+  const priceFirst = i.type === "extra_work" && i.priceCents == null && !i.approvedAt;
+  add("send_price", i.priceCents != null ? "Change price" : "Send a price", priceFirst ? "primary" : "secondary");
+  add("acknowledge", "Acknowledge", priceFirst ? "secondary" : "primary");
   add("complete", i.status === "work_done" ? "Add the invoice" : "Mark completed");
   add("crew_done", "Mark done");
   if (i.type === "service_request" || i.status === "approved") {
-    add("plan", "Plan a date", "secondary");
+    add("plan", i.plannedDate ? "Change the date" : "Set the date", "secondary");
     add("assign_crew", "Assign crew", "secondary");
   }
   add("override", "Staff override", "danger");
-  add("not_ours", "Not ours", "menu");
-  add("reroute", "Reroute", "menu");
+  add("not_ours", "Not our job", "menu");
+  add("reroute", "Change contractor", "menu");
   add("handled_outside", "Handled outside VRTSync", "menu");
   add("cancel", "Cancel", "menu");
   return actions;

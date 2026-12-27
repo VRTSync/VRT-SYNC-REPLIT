@@ -60,9 +60,9 @@ export const hubChange = z.discriminatedUnion("key", [
   body("plan", { note: note.optional(), plannedDate: z.iso.date().nullable() }),
   body("assign_crew", { crewUserId: id.nullable(), instructions: text().optional() }),
   body("send_price", { included: text().optional(), priceCents, reason: text(10).optional(), quotePdf }),
-  body("screen", { round, rec: z.enum(["approve", "none", "decline"]), note }),
-  body("approve", { round, note }),
-  body("decline", { round, mode: z.enum(["close", "revise"]), note }),
+  body("screen", { round, rec: z.enum(["approve", "none", "decline"]), note: note.optional() }),
+  body("approve", { round, note: note.optional() }),
+  body("decline", { round, mode: z.enum(["close", "revise"]), note: note.optional() }),
   body("override", {
     round,
     action: z.enum(["approve", "decline"]),

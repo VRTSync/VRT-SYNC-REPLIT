@@ -30,13 +30,32 @@ import { ItemState } from "./ItemStates";
 
 export function FullItem({ id }: { id: string }) {
   const [, navigate] = useLocation();
-  const { activeId, ready } = useCommunity();
-  const initial = useRef<string | null | undefined>(undefined);
+  const { activeId, ready, setActive } = useCommunity();
+  // ItemView owns the loading and polling; this only listens for which property the work order belongs to.
+  const place = useQuery({
+    queryKey: ["synchub", "item", id],
+    queryFn: ({ signal }) => getItem(id, signal),
+    staleTime: 15000,
+    retry: false,
+  }).data?.communityId;
+  const settled = useRef<string | null>(null),
+    initial = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (!ready) return;
     if (initial.current === undefined) initial.current = activeId;
-    else if (initial.current !== activeId) navigate("/synchub");
-  }, [ready, activeId, navigate]);
+    if (settled.current !== id) {
+      // Someone who picks another property while this loads is leaving; otherwise follow the work order.
+      if (!place) {
+        if (initial.current !== activeId) navigate("/synchub");
+        return;
+      }
+      settled.current = id;
+      initial.current = place;
+      if (place !== activeId) setActive(place);
+      return;
+    }
+    if (activeId !== place && place) navigate("/synchub");
+  }, [ready, activeId, place, id, setActive, navigate]);
   useEffect(() => {
     document.getElementById("page-content")?.scrollTo(0, 0);
   }, [id]);

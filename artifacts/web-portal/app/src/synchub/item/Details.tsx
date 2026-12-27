@@ -16,6 +16,7 @@ export function Details({ item: i }: { item: HubItem }) {
   return (
     <Section title="Details" icon="file" tone="navy" data-testid="details">
       <dl className="ib-fields">
+        {field("Property", i.communityName)}
         {field("Type", KIND_LABEL[i.type as Kind])}
         {field("Category", CATEGORY_LABEL[i.category as Category])}
         {field("Contractor", i.contractor?.name)}
@@ -48,10 +49,22 @@ export function Details({ item: i }: { item: HubItem }) {
                 : p
                   ? p.overLimit
                     ? "HOA Admin approves"
-                    : `PM approves up to ${dollars(p.limitCents)}`
+                    : `Property Manager approves up to ${dollars(p.limitCents)}`
                   : null,
             )}
-            {field(i.communityName + " limit", p && dollars(p.limitCents))}
+            {field("Approval limit", p && (p.limitCents ? dollars(p.limitCents) : "HOA Admin approves every price"))}
+            {i.completion?.invoicePdf &&
+              field(
+                "Final invoice",
+                <a
+                  data-testid="invoice-link"
+                  href={filePath(i.completion.invoicePdf.fileId)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Invoice PDF
+                </a>,
+              )}
           </>
         )}
         {field("Sent by", i.createdBy.name)}

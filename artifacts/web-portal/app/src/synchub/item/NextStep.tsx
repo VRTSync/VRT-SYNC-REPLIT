@@ -1,9 +1,10 @@
-import type { HubItem, HubEvent } from "../api";
+import { filePath, type HubItem, type HubEvent } from "../api";
 import { nextStep, revisionNote } from "../model";
 import { registered } from "./actions";
 import { Icon } from "../../shell/icons";
 export function NextStep({ item, events }: { item: HubItem; events: HubEvent[] }) {
   const card = nextStep(item, revisionNote(events));
+  const pdf = item.completion?.invoicePdf ?? item.finish?.pdf;
   return (
     <div className={"ib-next " + card.tone} data-testid="next-step">
       <Icon
@@ -13,6 +14,17 @@ export function NextStep({ item, events }: { item: HubItem; events: HubEvent[] }
       <div>
         <strong>{card.title}</strong>
         {card.context && <p>{card.context}</p>}
+        {pdf && (
+          <a
+            className="ib-pdf"
+            data-testid="finish-pdf"
+            href={filePath(pdf.fileId)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Icon name="file" size={15} /> {item.completion?.invoicePdf ? "Open the final invoice" : "Open the PDF"}
+          </a>
+        )}
       </div>
       {registered(item)
         .filter((a) => a.style !== "menu")

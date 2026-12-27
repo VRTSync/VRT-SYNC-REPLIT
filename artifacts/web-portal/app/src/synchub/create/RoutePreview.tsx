@@ -55,21 +55,21 @@ export function RoutePreview({
           {expanded ? "Done" : "Change"}
         </button>
         {multiple ? (
-          `Two contractors hold ${name} here. Pick one.`
+          `Two contractors here have ${name} in their contract. Pick one.`
         ) : hold ? (
-          "Hold it in Needs routing"
+          "Choose the contractor later"
         ) : selected ? (
           <>
-            Goes to <b>{selected.name}</b>. {selected.holdsCategory && `They hold ${name} here.`}
+            Goes to <b>{selected.name}</b>. {selected.holdsCategory && `${name} is in their contract.`}
           </>
         ) : (
           <>
-            No contractor here holds {name} work.{" "}
+            No contractor here has {name} in their contract.{" "}
             {viewer === "pm" ? (
-              "It will wait in your Needs routing."
+              "It waits for you to choose a contractor."
             ) : (
               <>
-                It goes to <b>the Property Manager</b> to route.
+                <b>The Property Manager</b> chooses who gets it.
               </>
             )}
           </>
@@ -91,7 +91,7 @@ export function RoutePreview({
             >
               {o.holdsCategory ? <b>{o.name}</b> : o.name}
               <small>
-                {o.holdsCategory ? "Holds " + name : "Does not hold " + name}
+                {o.holdsCategory ? name + " is in their contract" : name + " is not in their contract"}
                 {o.extraContractorReason && " · " + o.extraContractorReason}
               </small>
             </button>
@@ -106,7 +106,7 @@ export function RoutePreview({
                 set(false);
               }}
             >
-              Hold it in Needs routing
+              Choose the contractor later
             </button>
           )}
         </div>

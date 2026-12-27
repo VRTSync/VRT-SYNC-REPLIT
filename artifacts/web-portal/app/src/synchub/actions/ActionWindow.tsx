@@ -11,6 +11,7 @@ import { openAction, useActiveAction } from "./register";
 import { validate, today, type Draft } from "./validate";
 import { payload } from "./payload";
 import type { Props } from "./Fields";
+import { clearDraft, draftKey, readDraft, saveDraft } from "../drafts";
 import { Route, useOptions } from "./Route";
 import { Reroute } from "./Reroute";
 import { NotOurs } from "./NotOurs";
@@ -191,7 +192,7 @@ function copy(p: Props, company: string): [string, string, string, string] {
     case "route":
       return [
         "Send it to a contractor",
-        "Send",
+        company ? "Send to " + company : "Send",
         company
           ? `${company}'s Account Manager is told` +
             (p.role === "hoa_admin" ? ". The Property Manager is told too" : "")
@@ -199,25 +200,25 @@ function copy(p: Props, company: string): [string, string, string, string] {
         "Sent to " + company,
       ];
     case "reroute":
-      return ["Move it to another contractor", "Move it", "Starts again at Submitted", "Moved to " + company];
+      return ["Change contractor", "Change contractor", company ? `${company} starts from the beginning` : "Choose a contractor", "Moved to " + company];
     case "not_ours":
       return [
-        "Not ours",
-        "Send back",
-        "It goes back to the Property Manager to route. You'll lose access to it.",
-        "Sent back to route.",
+        "Not our job",
+        "Send it back",
+        "The Property Manager chooses another contractor. You'll lose access to it.",
+        "Sent back",
       ];
     case "handled_outside":
       return [
         "Handled outside VRTSync",
-        "Close item",
-        "Closes the item. It moves to Done and closed.",
+        "Close work order",
+        "It moves to Done and closed.",
         "Handled outside VRTSync",
       ];
     case "cancel":
-      return ["Cancel this item", "Cancel item", "Everyone on it is told.", "Item cancelled"];
+      return ["Cancel this work order", "Cancel work order", "Everyone on it is told.", "Work order cancelled"];
     case "reopen":
-      return ["Reopen this item", "Reopen", "Back to " + i.contractor?.name, "Item reopened"];
+      return ["Reopen this work order", "Reopen", i.contractor?.name + " is told and picks it up again", "Work order reopened"];
     case "plan":
       return [
         i.plannedDate ? "Change the date" : "Set the date",
@@ -226,7 +227,7 @@ function copy(p: Props, company: string): [string, string, string, string] {
         "Date updated",
       ];
     case "acknowledge":
-      return ["Acknowledge", "Acknowledge", "The sender is told.", "Acknowledged"];
+      return ["Acknowledge it", "Acknowledge", `${i.createdBy.name} is told you have it.`, "Acknowledged"];
     case "assign_crew":
       return ["Assign crew", "Save crew", "One Crew Supervisor", "Crew updated"];
     case "send_price":
@@ -237,16 +238,16 @@ function copy(p: Props, company: string): [string, string, string, string] {
         "Price sent",
       ];
     case "approve":
-      return ["Approve this price", "Approve " + amount, "The contractor can start.", "Approved " + amount];
+      return [`Approve ${amount}?`, "I approve " + amount, `${i.contractor?.name ?? "The contractor"} is told and can start.`, "Approved " + amount];
     case "decline":
       return [
-        "Decline this price",
-        p.d.v.mode === "revise" ? "Ask for a revised price" : "Decline and close",
-        "The contractor is told.",
+        "Decline or ask for a new price",
+        p.d.v.mode === "revise" ? "Ask for a new price" : p.d.v.mode === "close" ? "I decline " + amount : "Continue",
+        `${i.contractor?.name ?? "The contractor"} is told.`,
         p.d.v.mode === "revise" ? "Revision requested" : "Price declined",
       ];
     case "screen":
-      return ["Screen for the HOA Admin", "Send recommendation", "The HOA Admin decides.", "Recommendation sent"];
+      return ["Review the price", "Send to the HOA Admin", "The HOA Admin is told and decides.", "Sent to the HOA Admin"];
     case "override":
       return ["Staff override", "Record override", "Requires confirmation.", "Override recorded"];
     case "crew_done":
@@ -266,12 +267,17 @@ function Editor({ initial, action, toast }: { initial: HubItem; action: ActionKe
   const cache = useQueryClient(),
     [, go] = useLocation(),
     search = useSearch();
+  const draft = draftKey(useMe().data?.user.id, "action", item.id, action);
+  const [kept] = useState(() => readDraft<{ round?: number; v: Record<string, string> }>(draft));
+  // A price that changed meanwhile is a new question; don't bring back the old answer.
+  const usable = kept && kept.round === item.price?.round ? kept.v : null;
   const [d, edit] = useState<Draft>(() => ({
     v: {
       completedOn: today(),
       plannedDate: item.plannedDate || "",
       ...(action === "acknowledge" ? { crewUserId: "" } : {}),
       pick: item.plannedDate ? "yes" : "no",
+      ...usable,
     },
     photos: [],
     pdf: null,
@@ -293,7 +299,11 @@ function Editor({ initial, action, toast }: { initial: HubItem; action: ActionKe
     d,
     action,
     patch,
-    set: (name, value) => patch({ v: { ...d.v, [name]: value } }),
+    set: (name, value) => {
+      const v = { ...d.v, [name]: value };
+      patch({ v });
+      saveDraft(draft, { round: item.price?.round, v });
+    },
     role,
     limit: info?.community.approvalLimitCents,
     crewOn: info?.viewer.crewFeatures ?? undefined,
@@ -323,6 +333,7 @@ function Editor({ initial, action, toast }: { initial: HubItem; action: ActionKe
       report("Saving…");
       const result = await changes[action](item.id, { ...fields, version: item.version });
       const lost = action === "not_ours";
+      clearDraft(draft);
       openAction(null);
       if (lost) {
         go("/synchub" + buildQuery(search, { item: null }), { replace: true });
@@ -351,7 +362,7 @@ function Editor({ initial, action, toast }: { initial: HubItem; action: ActionKe
               ? { v: { ...d.v, authorizedByUserId: "" } }
               : {}),
           });
-          throw new ApiError(409, "Someone else just changed this item. Check it and try again.");
+          throw new ApiError(409, "Someone else just changed this work order. Check it and try again.");
         }
       }
       throw e;
@@ -362,7 +373,7 @@ function Editor({ initial, action, toast }: { initial: HubItem; action: ActionKe
   return (
     <ActionWindow
       title={title}
-      kicker={item.actions.find((a) => a.key === action)?.label || title}
+      kicker={item.communityName}
       item={item}
       primaryLabel={
         empty ? (item.actions.some((a) => a.key === "handled_outside") ? "Handled outside VRTSync" : "") : label
@@ -370,12 +381,20 @@ function Editor({ initial, action, toast }: { initial: HubItem; action: ActionKe
       primaryTone={red ? "red" : "teal"}
       summary={empty ? "" : summary}
       secondary={action === "cancel" ? "Keep it" : "Cancel"}
-      onClose={() => openAction(null)}
+      onClose={() => {
+        clearDraft(draft);
+        openAction(null);
+      }}
       onSubmit={submit}
       missing={Object.values(errors)}
       tried={() => check(true)}
       progress={progress}
     >
+      {usable && !!(usable.note || usable.reason) && (
+        <div className="info" data-testid="aw-restored">
+          We kept what you typed last time.
+        </div>
+      )}
       <Component {...p} />
     </ActionWindow>
   );

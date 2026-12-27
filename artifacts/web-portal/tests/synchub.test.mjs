@@ -17,7 +17,7 @@ async function load(file) {
 let m;
 before(async () => { m = await load("synchub/model.ts"); });
 const none = { filter: null, finished: null, category: null, kind: null, sort: null, q: "" };
-const row = (over = {}) => ({ id: "x", status: { key: "submitted" }, needsMe: { needs: false }, ...over });
+const row = (over = {}) => ({ id: "x", status: { key: "submitted" }, actions: [], needsMe: { needs: false }, ...over });
 
 test("URL state reads every known value and ignores unknown ones", () => {
   assert.deepEqual(m.parseQuery(""), none);
@@ -126,7 +126,7 @@ test("tracker: first submission, last price, approval, completion and auto close
   );
   assert.deepEqual(
     steps.map((s) => s.state),
-    ["done", "done", "done", "done", "current"],
+    ["done", "done", "done", "done", "future"],
   );
   assert.equal(m.trackerSteps(order("closed", { completion }), events).at(-1).state, "done");
   assert.equal(m.trackerSteps(order("acknowledged", { type: "service_request" }), events)[1].note, "Dec 11");
@@ -150,18 +150,30 @@ test("tracker: declined, cancelled, handled outside, reopened and work done", ()
     assert.equal(steps.at(-2).note, "Reopened Dec 16");
   }
   const crew = m.trackerSteps(order("work_done", { instructions: [] }), []);
-  assert.equal(crew[2].state, "done");
-  assert.equal(crew[3].state, "current");
+  assert.equal(crew[2].state, "current");
+  assert.equal(crew[3].state, "future");
   assert.equal(crew[3].note, "Work done · invoice to come");
   assert.equal(crew[0].note, "");
 });
 test("next step: my approval, safety, reopen and revision context", () => {
   const needsMe = { needs: true, reason: "Approve or decline" };
-  assert.deepEqual(m.nextStep(order("price_sent", { needsMe, safety: true, price })), {
+  const can = (...keys) => ({ needsMe, price, actions: keys.map((key) => ({ key })) });
+  assert.deepEqual(m.nextStep(order("price_sent", { ...can("approve"), safety: true })), {
     tone: "orange",
-    title: "You: Approve or decline",
-    context: "Safety issue · $480 · $500 limit",
+    title: "Approve $480?",
+    context: "Safety issue · It's at or under the $500 limit, so you approve it on your own.",
   });
+  const big = { cents: 90000, limitCents: 50000, overLimit: true };
+  assert.equal(m.nextStep(order("price_sent", { ...can("screen"), price: big })).title, "Review the price of $900");
+  assert.match(
+    m.nextStep(order("price_sent", { ...can("approve"), price: big, screening: { rec: "approve", by: "Sam" } })).context,
+    /over the \$500 limit, so you decide\. · Sam recommends approving/,
+  );
+  assert.match(
+    m.nextStep(order("price_sent", { ...can("approve"), price: { ...big, limitCents: 0 } })).context,
+    /Every price at this property comes to you/,
+  );
+  assert.equal(m.nextStep(order("submitted", { needsMe, actions: [{ key: "send_price" }] })).title, "Send a price");
   assert.match(
     m.nextStep(order("reopened", { needsMe, reopen: { reason: "not_right", note: "Still leaking" } })).context,
     /not done right: Still leaking/,
@@ -174,7 +186,7 @@ test("next step: crew assignment and every waiting verb", () => {
   assert.equal(own.tone, "teal");
   assert.equal(own.title, "Your crew is on it, planned for Dec 16");
   for (const [key, verb, extra] of [
-    ["needs_routing", "route it"],
+    ["needs_routing", "choose a contractor"],
     ["submitted", "acknowledge it"],
     ["submitted", "send a new price", { price }],
     ["acknowledged", "send a price"],
@@ -190,9 +202,9 @@ test("next step: finished outcomes and former contractor", () => {
   for (const [key, tone, title] of [
     ["completed", "green", "Completed Dec 16 by West."],
     ["closed", "grey", "Closed Dec 30."],
-    ["cancelled", "grey", "Cancelled Dec 16 by Sam: other."],
+    ["cancelled", "grey", "Cancelled Dec 16 by Sam: another reason."],
     ["declined", "red", "Declined Dec 16 by Sam."],
-    ["handled_outside", "slate", "Handled outside VRTSync by West on Dec 16: other."],
+    ["handled_outside", "slate", "Handled outside VRTSync by West on Dec 16: another reason."],
   ]) {
     const card = m.nextStep(order(key, { completion, finish, contractor: { name: "West" } }));
     assert.equal(card.tone, tone);
@@ -229,6 +241,7 @@ test("creation requires category, title and location and validates file and pric
   for (const price of ["", "0", "0.99", "1.111", "100000.01", "-25", "1,2"])
     assert.ok(check({ ...valid, price }, true).price);
   assert.equal(cents("$1,260.01"), 126001);
+  assert.equal(cents("$ 1,200"), 120000);
   for (const price of ["1", "480.99", "100,000.00"]) assert.deepEqual(check({ ...valid, price }, true), {});
   assert.ok(check({ ...valid, price: "1", pdf: { file: { type: "application/pdf", size: 20971521 } } }, true).pdf);
   assert.ok(check({ ...valid, photos: Array(11).fill({}) }).photos);
@@ -283,7 +296,11 @@ test("action validation: guarded crew instructions, decision notes, override, pr
     assert.ok(check("assign_crew", { crewUserId: "a", instructions }).instructions);
   for (const instructions of ["4 hours", "#1052"])
     assert.deepEqual(check("assign_crew", { crewUserId: "a", instructions }), {});
-  assert.ok(check("approve", { note: "  " }).note);
+  for (const key of ["approve", "screen"]) assert.ok(!check(key, { rec: "approve" }).note);
+  assert.ok(!check("decline", { mode: "close" }).note);
+  assert.ok(check("decline", { mode: "revise" }).note);
+  assert.ok(check("plan").plannedDate);
+  assert.ok(!check("plan", {}, { plannedDate: "2026-12-24" }).plannedDate);
   assert.ok(check("send_price", { price: "44" }, { price: {} }).reason);
   assert.ok(check("reroute", { companyId: "c", reason: "long enough" }, {}, true).confirm);
   for (const authorizedAt of ["2026-12-23T11:01", "2026-11-23T10:59"])

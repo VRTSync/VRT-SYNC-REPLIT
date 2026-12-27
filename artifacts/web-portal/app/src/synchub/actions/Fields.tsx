@@ -122,7 +122,7 @@ export function Files({ p, pdf, required = false }: { p: Props; pdf?: string; re
   const save = (files: PendingPhoto[]) => p.patch(pdf ? { pdf: files[0] ?? null } : { photos: files });
   return (
     <Field p={p} name={name} label={(pdf || "Photos") + (required ? " *" : " (optional)")}>
-      <small>{pdf ? "PDF up to 20 MB" : (required ? "Required for this item · " : "") + "Up to 10 photos"}</small>
+      <small>{pdf ? "PDF up to 20 MB" : (required ? "Required for this work order · " : "") + "Up to 10 photos"}</small>
       <div className="aw-files">
         {list.map((f, n) => (
           <span key={f.key}>

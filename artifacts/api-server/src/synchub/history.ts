@@ -20,23 +20,41 @@ export const dateLabel = (date: Date | string) =>
   new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", month: "short", day: "numeric" }).format(
     typeof date === "string" ? new Date(date + "T12:00Z") : date,
   );
+/** The words a person agrees to with one tap. Built here so what is shown is exactly what is saved. */
+export function priceStatements(p: {
+  cents: number;
+  contractor: string;
+  number: number;
+  title: string;
+  community: string;
+  quote?: string | null;
+}) {
+  const about = `the price of ${money(p.cents)} from ${p.contractor}${p.quote ? ` (quote: ${p.quote})` : ""} for work order #${p.number}, ${p.title}, at ${p.community}.`;
+  return {
+    approve: "I approve " + about,
+    decline: "I decline " + about,
+    recommendApprove: "I recommend approving " + about,
+    recommendDecline: "I recommend declining " + about,
+    recommendNone: "I reviewed " + about + " I have no recommendation either way.",
+  };
+}
 const reasons = new Map(
   Object.entries({
-    not_in_contract: "not in contract",
-    wrong_property: "wrong property",
+    not_in_contract: "not in their contract",
+    wrong_property: "not on this property",
     already_reported: "already reported",
-    other: "other",
-    not_done: "not done",
+    other: "another reason",
+    not_done: "the work wasn’t done",
     not_right: "not done right",
-    damage: "damage",
-    came_back: "problem came back",
+    damage: "something was damaged",
+    came_back: "the problem came back",
     no_longer_needed: "no longer needed",
-    duplicate: "duplicate",
-    mistake: "mistake",
-    no_contractor: "no contractor",
-    urgent: "urgent",
+    duplicate: "sent twice",
+    mistake: "sent by mistake",
+    no_contractor: "no contractor on VRTSync could do it",
+    urgent: "it was urgent",
     board_picked: "board picked a vendor",
-    cheaper: "cheaper",
+    cheaper: "it cost less",
   }),
 );
 export const reasonLabel = (code: unknown) => reasons.get(String(code)) ?? String(code ?? "").replaceAll("_", " ");
@@ -62,7 +80,8 @@ export function eventText(e: HubEvent, _viewer: HubViewer, n: Names) {
     return { at: e.at, text: line, tone, group };
   };
   const company = (id: unknown) => bold(n.company(id));
-  const note = d.note ? `: “${escape(d.note)}”` : "";
+  const said = [d.statement, d.note].filter(Boolean).map((t) => `“${escape(t)}”`);
+  const note = said.length ? `: ${said.join(" ")}` : "";
   const photos = `${Number(d.photoCount)} photo${d.photoCount === 1 ? "" : "s"}`;
   const amount = money(Number(d.cents));
   const reason = escape(reasonLabel(d.reason));
@@ -72,10 +91,10 @@ export function eventText(e: HubEvent, _viewer: HubViewer, n: Names) {
       return text(
         d.toCompanyId
           ? `${who} sent it to ${company(d.toCompanyId)}`
-          : `${who} sent it. No contractor here holds ${escape(n.category)}, so it went to ${bold(n.management)} to route`,
+          : `${who} sent it. No contractor here has ${escape(n.category)} in their contract, so ${bold(n.management)} chooses who gets it`,
       );
     case "routed":
-      return text(`${who} routed it to ${company(d.toCompanyId)}`, "k", "people");
+      return text(`${who} sent it to ${company(d.toCompanyId)}`, "k", "people");
     case "rerouted":
       return text(
         `${who} moved it from ${company(d.fromCompanyId)} to ${company(d.toCompanyId)}: “${escape(d.reason)}”`,
@@ -83,7 +102,7 @@ export function eventText(e: HubEvent, _viewer: HubViewer, n: Names) {
         "people",
       );
     case "not_ours":
-      return text(`${who} sent it back to route: ${reason}`, "", "people");
+      return text(`${who} sent it back to be sent to another contractor: ${reason}`, "", "people");
     case "acknowledged":
       return text(`${who} acknowledged it${planned ? " and planned it for " + planned : ""}`);
     case "planned":
@@ -105,7 +124,7 @@ export function eventText(e: HubEvent, _viewer: HubViewer, n: Names) {
       );
     case "screened":
       return text(
-        `${who} screened it and recommends ${d.rec === "approve" ? "approving" : d.rec === "decline" ? "declining" : "nothing either way"}${note}`,
+        `${who} reviewed the price and recommends ${d.rec === "approve" ? "approving" : d.rec === "decline" ? "declining" : "nothing either way"}${note}`,
         "p",
         "money",
       );
@@ -124,7 +143,7 @@ export function eventText(e: HubEvent, _viewer: HubViewer, n: Names) {
     case "alerted":
       return text(
         d.who === "pm"
-          ? "The Property Manager was told the HOA Admin decided before screening"
+          ? "The Property Manager was told the HOA Admin decided before the Property Manager reviewed the price"
           : "The HOA Admin was told the Property Manager approved it alone",
         "",
         "alert",
@@ -154,6 +173,6 @@ export function eventText(e: HubEvent, _viewer: HubViewer, n: Names) {
     case "follow_up":
       return text(`${who} started follow-up #${Number(d.number)}`);
     default:
-      return text("Item updated", "");
+      return text("Work order updated", "");
   }
 }

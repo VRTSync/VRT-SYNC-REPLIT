@@ -47,13 +47,15 @@ export function validate(key: ActionKey, i: HubItem, d: Draft, confirm: boolean,
   if (["route", "reroute"].includes(key)) need("companyId", "Contractor");
   if (["cancel", "handled_outside", "not_ours", "reopen"].includes(key))
     need("reason", key === "reopen" ? "What's wrong" : "Reason");
+  // Approving, declining and reviewing save a plain statement of their own, so typing is optional there.
   if (
-    ["approve", "decline", "screen", "cancel", "handled_outside", "not_ours", "reopen"].includes(key) ||
+    ["cancel", "handled_outside", "not_ours", "reopen"].includes(key) ||
+    (key === "decline" && v.mode === "revise") ||
     v.note?.trim()
   )
     need(
       "note",
-      (key === "decline" ? "Why" : key === "not_ours" ? "Details" : "Note") + " (at least 3 characters)",
+      (key === "decline" ? "What needs to change" : key === "not_ours" ? "Details" : "Note") + " (at least 3 characters)",
       3,
     );
   if (key === "reroute" || (key === "send_price" && i.price))
@@ -62,6 +64,7 @@ export function validate(key: ActionKey, i: HubItem, d: Draft, confirm: boolean,
     need("vendor", "Who did the work (at least 2 characters)", 2);
     if (v.doneOn > day) e.doneOn = "Done on cannot be in the future";
   }
+  if (key === "plan" && !i.plannedDate && !v.plannedDate) e.plannedDate = "Date";
   if (key === "plan" || key === "acknowledge") {
     if (
       (v.plannedDate && (v.plannedDate < day || v.plannedDate > shift(day, 365))) ||

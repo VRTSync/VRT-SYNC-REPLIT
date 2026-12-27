@@ -272,7 +272,7 @@ describe("D2a role-aware app dashboard API (real routes, isolated PostgreSQL fix
     assert.equal(body.needsTotal, (await request("/api/synchub/needs-you", pm)).body.total + 1);
     assert.deepEqual(body.needsGroups.map((g: any) => [g.name, g.total, g.safety, g.late, g.moreWorkOrders]),
       [[communityB.name, 5, 1, 0, 2], [communityA.name, 1, 0, 1, 0]]);
-    assert.deepEqual(body.needsGroups[0].summary, [{ label: "Route it", count: 5 }]);
+    assert.deepEqual(body.needsGroups[0].summary, [{ label: "Send it to a contractor", count: 5 }]);
     assert.deepEqual(body.needs.map((n: any) => n.number), [5, 1, 2, null]);
     assert.equal(body.needs[0].detail, "#5 · waiting 1 day");
     assert.equal(body.needs[3].title, "1 contract service overdue");

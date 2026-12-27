@@ -681,14 +681,35 @@ test("work orders and Schedule picker wording", async ({ page }) => {
   await expect(page.locator(".vrt-picker-sub")).toHaveText("Choose a property to see its schedule.");
 });
 
-test("property switch from a full item returns to the new list", async ({ page }) => {
+test("a full item brings its own property along, and choosing another leaves for that list", async ({ page }) => {
   await setupOrder(page, "admin");
+  await page.route("**/api/communities", (r) =>
+    r.fulfill({ json: [{ id: "next", name: "Next" }, { id: "villas", name: "Villas" }] }),
+  );
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("vrtsync_community_u1")) localStorage.setItem("vrtsync_community_u1", "next");
+  });
   await page.goto(full);
   await expect(page.getByTestId("details")).toBeVisible();
+  await expect(page.getByTestId("text-active-community")).toContainText("Villas");
+  await expect(page).toHaveURL(full);
   await page.getByTestId("text-active-community").click();
-  await page.getByTestId("button-community-villas").click();
+  await page.getByTestId("button-community-next").click();
   await expect(page).toHaveURL("/app/synchub");
-  await expect(row(page, 1052)).toBeVisible();
+});
+test("a refresh keeps a half-written work order until it is discarded", async ({ page }) => {
+  await creation(page);
+  const t = by(page);
+  await page.addInitScript(() => localStorage.setItem("vrtsync_community_u1", "villas"));
+  await go(page, "?new=service_request");
+  await t("order-title").fill("Loose paver");
+  await page.reload();
+  await expect(t("create-restored")).toBeVisible();
+  await expect(t("order-title")).toHaveValue("Loose paver");
+  await t("close-create").click();
+  await t("discard").click();
+  await go(page, "?new=service_request");
+  await expect(t("order-title")).toHaveValue("");
 });
 for (const width of [800, 390])
   test(`panel fits at ${width}px with details below photos`, async ({ page }) => {
@@ -905,7 +926,7 @@ test("create validation, keyboard, routing choices and discard", async ({ page }
   await fillOrder(page);
   await expect(t("route-preview")).toContainText("Goes to High Plains");
   await t("category-snow").check();
-  await expect(t("route-preview")).toContainText("It will wait in your Needs routing");
+  await expect(t("route-preview")).toContainText("It waits for you to choose a contractor");
   await t("category-tree").check();
   await expect(t("route-preview")).toContainText("East side");
   await t("send-order").click();
@@ -1212,14 +1233,14 @@ async function shot(page: Page, name: string) {
 }
 test.describe("L2d", () => {
   test("HOA route, focus and cancel without discard", async ({ page }) => {
-    const { t, s, open, send } = await windowFixture(page, "route", "hoa_admin", { contractor: null, status: {key:"needs_routing",label:"Needs routing"} });
+    const { t, s, open, send } = await windowFixture(page, "route", "hoa_admin", { contractor: null, status: {key:"needs_routing",label:"Needs a contractor"} });
     await open(true);
     await t("aw-note").fill("unsaved");
     await page.keyboard.press("Escape");
     await expect(t("action-route")).toBeFocused();
     await t("action-route").click();
     await expect(t("aw-note")).toHaveValue("");
-    await expect(t("action-window")).toContainText("Holds Irrigation");
+    await expect(t("action-window")).toContainText("Irrigation is in their contract");
     await t("aw-companyId-hp").check();
     await expect(t("action-window")).toContainText("The Property Manager is told too");
     await shot(page, "route");
@@ -1271,12 +1292,12 @@ test.describe("L2d", () => {
     const h = state.history;
     await send();
     await expect(t("item-panel")).toHaveCount(0);
-    await expect(t("action-toast")).toHaveText("Sent back to route.");
+    await expect(t("action-toast")).toHaveText("Sent back");
     expect(state.history).toBe(h);
     expect(s.posts[0].path).toBe("not-ours");
-    await start(page,{role:"property_manager",items:[item(1052,{status:{key:"needs_routing",label:"Needs routing"},...you})]});
+    await start(page,{role:"property_manager",items:[item(1052,{status:{key:"needs_routing",label:"Needs a contractor"},...you})]});
     await go(page,"?filter=needs_me");
-    await expect(row(page,1052)).toContainText("Needs routing");
+    await expect(row(page,1052)).toContainText("Needs a contractor");
   });
   test("handled outside validates, uploads once and retries", async ({ page }) => {
     const { t, s, open, send, state } = await windowFixture(page, "handled_outside");
@@ -1398,7 +1419,7 @@ test.describe("L2d", () => {
         screening: screened ? { by: "Sam", rec: "approve", note: "Good price" } : null,
       });
       await open();
-      await expect(t("action-window")).toContainText(screened ? "Good price" : "Not screened yet");
+      await expect(t("action-window")).toContainText(screened ? "Good price" : "hasn't reviewed this price yet");
       await t("aw-note").fill("Board agreed");
       await send("Approved");
     });

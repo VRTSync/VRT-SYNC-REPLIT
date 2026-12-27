@@ -12,7 +12,7 @@ const item = (status: ItemState["status"], fields: Partial<ItemState> = {}): Ite
 const completedAt = new Date("2026-12-08T05:59Z");
 const reopenedAt = new Date("2026-12-09T00:00Z");
 const cases: [ItemState, string, string, string][] = [
-  [item("needs_routing"), "needs_routing", "Needs routing", "amber"],
+  [item("needs_routing"), "needs_routing", "Needs a contractor", "amber"],
   [item("cancelled"), "cancelled", "Cancelled", "grey"],
   [item("declined"), "declined", "Declined", "grey"],
   [item("handled_outside"), "handled_outside", "Handled outside VRTSync", "slate"],

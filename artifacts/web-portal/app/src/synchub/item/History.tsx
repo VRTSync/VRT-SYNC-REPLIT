@@ -74,7 +74,7 @@ export function History({
         ))
       )}
       <p className="ib-muted">
-        Everyone on the item sees the same history. Messages stay in their lanes; deletes show who and when, not
+        Everyone on the work order sees the same history. Messages stay in their lanes; deletes show who and when, not
         what.
       </p>
     </Section>

@@ -40,7 +40,7 @@ export function isScheduled({ plannedDate, status }: ItemState) {
 const denver = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Denver" });
 const monthDay = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", month: "short", day: "numeric" });
 const labels = {
-  needs_routing: ["Needs routing", "amber"],
+  needs_routing: ["Needs a contractor", "amber"],
   cancelled: ["Cancelled", "grey"],
   declined: ["Declined", "grey"],
   handled_outside: ["Handled outside VRTSync", "slate"],

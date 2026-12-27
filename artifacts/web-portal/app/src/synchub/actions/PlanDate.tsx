@@ -18,7 +18,8 @@ export function Dates(p: Props) {
           itemDate(d),
       ]);
   choices.push(["pick", "Pick a date"]);
-  if (!done) choices.push(["", p.action === "plan" ? "Remove the date" : "No date"]);
+  if (p.action === "acknowledge") choices.push(["", "No date yet"]);
+  else if (!done && p.item.plannedDate) choices.push(["", "Remove the date"]);
   return (
     <Field p={p} name={name} label={done ? "Completed on *" : "Date"}>
       <div className="aw-options">

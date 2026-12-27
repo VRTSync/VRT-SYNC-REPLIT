@@ -17,7 +17,7 @@ export type Draft = {
   pdf: PendingPhoto | null;
 };
 export function cents(raw: string) {
-  const value = raw.trim().replace(/^\$/, "");
+  const value = raw.trim().replace(/^\$\s*/, "");
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,2})?$/.test(value)) return 0;
   return Math.round(Number(value.replaceAll(",", "")) * 100);
 }

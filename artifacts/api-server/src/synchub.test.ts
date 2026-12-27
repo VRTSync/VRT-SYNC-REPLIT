@@ -460,7 +460,7 @@ describe("SyncHub property reads and actions", () => {
     assert.equal((await unread()).counts.unread, 0);
   });
   it("assigns routing and approval needs and viewer-relative waiting labels", async () => {
-    for (const role of ["pm", "hoa"]) assert.equal((await api(role, "/items/c")).needsMe.reason, "Route it");
+    for (const role of ["pm", "hoa"]) assert.equal((await api(role, "/items/c")).needsMe.reason, "Send it to a contractor");
     assert.equal((await api("board", "/items/c")).needsMe.needs, false);
     assert.equal((await api("am")).waitingOn.label, "Your crew");
     assert.equal((await api("crew")).waitingOn.label, "You");
@@ -471,13 +471,15 @@ describe("SyncHub property reads and actions", () => {
     assert.equal(pm.status.detail, "$480 · at or under the $500 limit");
     assert.deepEqual((await api("am")).waitingOn, { label: "Westwind", tone: "grey" });
     await run("UPDATE hub_items SET price_cents=126000 WHERE id='a'");
-    assert.equal((await api("pm")).needsMe.reason, "Screen it for the HOA Admin");
+    assert.equal((await api("pm")).needsMe.reason, "Review the price for the HOA Admin");
     const hoa = await api("hoa");
     assert.equal(hoa.needsMe.reason, "Approve or decline");
     assert.equal(hoa.waitingOn.label, "You");
+    // The Property Manager reviews first, so the list and the page both say it is theirs.
+    assert.equal((await api("pm")).waitingOn.label, "You");
+    await run("UPDATE hub_items SET screened_at=now() WHERE id='a'");
     for (const u of ["staff", "pm", "board", "am"])
       assert.deepEqual((await api(u)).waitingOn, { label: "HOA Admin", tone: "purple" });
-    await run("UPDATE hub_items SET screened_at=now() WHERE id='a'");
     assert.equal((await api("pm")).needsMe.needs, false);
     await run(
       `INSERT INTO hub_overrides(item_id,staff_user_id,action,price_round,authorized_by_user_id,authorized_via,authorized_at,reason) VALUES('a','staff','approve',1,'hoa','phone',now(),'requested')`,
@@ -642,7 +644,7 @@ describe("SyncHub property reads and actions", () => {
   it("formats every history kind in order without leaking deleted text or accepting markup", async () => {
     const kinds = {
       sent: "sent it to",
-      routed: "routed it",
+      routed: "sent it to",
       rerouted: "moved it",
       not_ours: "sent it back",
       acknowledged: "acknowledged it",
@@ -933,9 +935,52 @@ describe("SyncHub property reads and actions", () => {
     await act("hoa", low, "approve", decision);
     await history(low, { alerted: { who: "pm", why: "hoa_decided_unscreened" } });
   });
+  it("saves what one tap agrees to, word for word, with who said it", async () => {
+    const words = (verb: string, x: any, price = "$480") =>
+      `I ${verb} the price of ${price} from High Plains for work order #${x.number}, Leak, at Villas.`;
+    const low = await extra(48000);
+    assert.equal(low.price.statements.approve, words("approve", low));
+    await act("pm", low, "approve", { round: 1, statement: "Something else" });
+    await history(low, { approved: { cents: 48000, round: 1, statement: words("approve", low) } });
+    const [event] = (await run("SELECT data FROM hub_events WHERE item_id=$1 AND kind='approved'", [low.id])).rows;
+    assert.deepEqual(event.data.signer, { name: "pm", role: "Property Manager" });
+    // A new name later doesn't rewrite it.
+    await run("UPDATE users SET display_name='Renamed' WHERE id='pm'");
+    const line = (await api("hoa", `/items/${low.id}/history`)).events.find((e: any) => /approved \$480/.test(e.text));
+    assert(line.text.includes(words("approve", low)), line.text);
+    const high = await extra();
+    const seen = await act("pm", high, "screen", { round: 1, rec: "approve" });
+    assert.equal(seen.screening.note, words("recommend approving", high, "$1,260"));
+    const no = await act("hoa", seen, "decline", { round: 1, mode: "close" });
+    assert.equal(no.finish.note, words("decline", high, "$1,260"));
+    const quoted = await act("am", await extra(48000), "price", { priceCents: 48000, reason, quotePdf: pdf });
+    assert.match(quoted.price.statements.approve, /from High Plains \(quote: pdf\) for/);
+  });
+  it("sends every price to the HOA Admin when the property has no Property Manager", async () => {
+    const x = await extra(48000);
+    assert.equal((await api("hoa", "/items/" + x.id)).needsMe.needs, false);
+    await run("UPDATE users SET is_active=false WHERE role='property_manager'");
+    const y = await api("hoa", "/items/" + x.id);
+    assert.equal(y.needsMe.reason, "Approve or decline");
+    assert.equal(y.price.limitCents, 0);
+    assert.equal(y.waitingOn.label, "You");
+    assert.deepEqual((await api("staff", "/items/" + x.id)).waitingOn, { label: "HOA Admin", tone: "purple" });
+    assert.equal((await api("hoa", list)).items.find((i: any) => i.id === x.id).needsMe.needs, true);
+    assert.equal((await api("hoa", list)).community.approvalLimitCents, 50000);
+    pushes.length = 0;
+    await extra(20000);
+    assert.deepEqual(pushes.map((p) => p.user), ["hoa"]);
+    assert.equal((await act("hoa", y, "approve", { round: 1 })).status.key, "approved");
+  });
+  it("shows the outside PDF to everyone who sees prices", async () => {
+    const x = await create("pm", { routeTo: "hp" });
+    const y = await act("pm", x, "handled-outside", { reason: "urgent", vendor: "Shop", note, pdf });
+    assert.equal(y.finish.pdf.name, "pdf");
+    for (const u of ["hoa", "am", "staff"]) assert((await api(u, "/items/" + x.id)).finish.pdf);
+  });
   it("requests a revision or declines with a note", async () => {
     const x = await extra();
-    await act("hoa", x, "decline", { round: 1, mode: "close" }, 400);
+    await act("hoa", x, "decline", { round: 1, mode: "revise" }, 400);
     const y = await act("hoa", x, "decline", { ...decision, mode: "revise" });
     assert.equal(y.status.key, "submitted");
     assert.equal(y.price.cents, 126000);
@@ -1076,7 +1121,7 @@ describe("SyncHub property reads and actions", () => {
     await set("created_side='contractor'");
     await check("am", ["send_price", "cancel"]);
     await set("created_side='hoa',status='submitted',price_cents=null");
-    await check("am", ["acknowledge", "send_price", "not_ours"]);
+    await check("am", ["send_price", "acknowledge", "not_ours"]);
     await set("status='acknowledged'");
     await check("am", ["send_price", "not_ours"]);
     await set("type='service_request'");
@@ -1355,6 +1400,11 @@ describe("SyncHub property reads and actions", () => {
     ).rows;
     const sent = pushes.splice(0);
     await run("DELETE FROM notifications; DELETE FROM hub_alert_bundles");
+    // Every work order alert names its property first; the checks below read the rest.
+    for (const b of bells.filter((b) => b.hub_item_id)) {
+      assert(b.body.includes("Villas"), b.body);
+      b.body = b.body.replace(/^Villas · /, "");
+    }
     const who = (rows: { user: string }[]) => rows.map((r) => r.user).sort();
     return { bells, sent, belled: who(bells), pushed: who(sent), of: (u: string) => bells.filter((b) => b.user === u) };
   };
@@ -1397,11 +1447,11 @@ describe("SyncHub property reads and actions", () => {
     const held = await create("pm");
     const routing = await heard();
     assert.deepEqual(routing.pushed, ["hoa"]);
-    assert.equal(routing.bells[0].body, "Needs routing: no contractor here holds Irrigation");
+    assert.equal(routing.bells[0].body, "Choose a contractor: nobody here has Irrigation in their contract");
     await act("hoa", held, "route", { companyId: "hp" });
     const routed = await heard();
     assert.equal(routed.of("am")[0].body, "hoa sent you a work order");
-    assert.equal(routed.of("pm")[0].body, "The HOA Admin routed it to High Plains");
+    assert.equal(routed.of("pm")[0].body, "The HOA Admin sent it to High Plains");
   });
   it("alerts by approval limit, and only rings the bell when the Property Manager approves alone", async () => {
     const low = await extra(48000);
@@ -1422,7 +1472,7 @@ describe("SyncHub property reads and actions", () => {
     const screened = await act("pm", high, "screen", { ...decision, rec: "approve" });
     h = await heard();
     assert.deepEqual(h.pushed, ["hoa"]);
-    assert.equal(h.bells[0].body, "Westwind screened it and recommends approving");
+    assert.equal(h.bells[0].body, "Westwind reviewed the price and recommends approving");
     const revise = await act("hoa", screened, "decline", { ...decision, mode: "revise" });
     h = await heard();
     assert.deepEqual(h.pushed, ["am"]);
@@ -1432,7 +1482,7 @@ describe("SyncHub property reads and actions", () => {
     await act("hoa", again, "decline", { round: 2, note, mode: "close" });
     h = await heard();
     assert.equal(h.of("am")[0].body, `Declined: “${note}”`);
-    assert.equal(h.of("pm")[0].body, "The HOA Admin decided before screening");
+    assert.equal(h.of("pm")[0].body, "The HOA Admin decided before you reviewed the price");
     assert.deepEqual(h.pushed, ["am"]);
   });
   it("alerts both companies about a reroute, pushing everyone only after acceptance", async () => {
@@ -1456,7 +1506,7 @@ describe("SyncHub property reads and actions", () => {
     const y = await act("am", x, "not-ours", { reason: "wrong_property", note });
     let h = await heard();
     assert.deepEqual(h.pushed, ["hoa", "pm"]);
-    assert.equal(h.bells[0].body, "High Plains sent it back to route: wrong property");
+    assert.equal(h.bells[0].body, "High Plains sent it back: not on this property. Choose another contractor.");
     await act("pm", y, "handled-outside", { reason: "urgent", vendor: "Shop", note });
     h = await heard();
     assert.deepEqual([h.belled, h.pushed], [["hoa"], []]);
@@ -1474,7 +1524,7 @@ describe("SyncHub property reads and actions", () => {
     const reopened = await act("hoa", done, "reopen", { reason: "damage", note });
     h = await heard();
     assert.deepEqual(h.pushed, ["am", "pm"]);
-    assert.equal(h.bells[0].body, `Reopened: damage · “${note}”`);
+    assert.equal(h.bells[0].body, `Reopened: something was damaged · “${note}”`);
     await act("pm", reopened, "cancel", { reason: "mistake", note });
     h = await heard();
     assert.deepEqual([h.belled, h.pushed], [["am", "hoa"], ["am"]]);
@@ -1511,7 +1561,7 @@ describe("SyncHub property reads and actions", () => {
       (await run("SELECT id,body,read_at FROM notifications WHERE recipient_user_id=$1 ORDER BY created_at,id", [u])).rows;
     const pushedTo = (u = "pm") => pushes.filter((p) => p.user === u).length;
     await send("hoa", "everyone", { body: "First" });
-    assert.equal((await bell())[0].body, "hoa: First");
+    assert.equal((await bell())[0].body, "Villas · hoa: First");
     await run(
       "UPDATE notifications SET read_at=now(); UPDATE hub_alert_bundles SET last_alert_at=last_alert_at-interval '5 minutes'",
     );
@@ -1519,23 +1569,23 @@ describe("SyncHub property reads and actions", () => {
     await run("UPDATE hub_alert_bundles SET last_alert_at=last_alert_at-interval '5 minutes'");
     await send("hoa");
     const rows = await bell();
-    assert.deepEqual(rows.map((r) => [r.body, r.read_at]), [["3 new messages on #1052", null]]);
+    assert.deepEqual(rows.map((r) => [r.body, r.read_at]), [["Villas · 3 new messages on #1052", null]]);
     assert.equal(pushedTo(), 1);
     await run("UPDATE hub_alert_bundles SET last_alert_at=last_alert_at-interval '6 minutes'");
     await send("hoa", "everyone", { body: "", photos: [file("p1")] });
     assert.equal((await bell()).length, 2);
-    assert((await bell()).some((r) => r.body === "hoa sent a photo"));
+    assert((await bell()).some((r) => r.body === "Villas · hoa sent a photo"));
     assert.equal(pushedTo(), 2);
     await run("DELETE FROM notifications");
     await send("hoa", "everyone", { body: "x".repeat(100) });
-    assert.deepEqual((await bell()).map((r) => r.body), ["hoa: " + "x".repeat(80)]);
+    assert.deepEqual((await bell()).map((r) => r.body), ["Villas · hoa: " + "x".repeat(80)]);
     assert.equal(pushedTo(), 3);
     // Retries of the same message never alert twice.
     await send("hoa", "everyone", { clientKey: "again" });
     const before = pushes.length;
     await send("hoa", "everyone", { clientKey: "again" }, 200);
     assert.equal(pushes.length, before);
-    assert.equal((await bell())[0].body, "2 new messages on #1052");
+    assert.equal((await bell())[0].body, "Villas · 2 new messages on #1052");
   });
   it("pushes mentions at once inside a bundle window without counting them", async () => {
     await send("hoa");
@@ -1781,7 +1831,7 @@ describe("SyncHub property reads and actions", () => {
     for (const cents of [-1, 10000001, 1.5, "250000", null]) await limit("pm", cents, 400);
     await limit("staff", 1, 404, "missing");
     await nobody();
-    assert.notEqual((await api("pm", "/items/" + x.id)).waitingOn.label, "You");
+    assert.equal((await api("hoa", "/items/" + x.id)).waitingOn.label, "You");
     for (const who of ["pm", "staff"]) {
       assert.equal((await limit(who,250000,400)).code,"LIMIT_REASON");
       assert.equal((await limit(who,250000,400,"home","  short  ")).code,"LIMIT_REASON");
