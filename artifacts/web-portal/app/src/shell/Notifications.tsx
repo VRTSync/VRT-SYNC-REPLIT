@@ -90,6 +90,12 @@ export function Notifications({ role }: { role: string }) {
         return;
       }
       if (n.hubItemId) {close(false);setLocation("/synchub/items/"+encodeURIComponent(n.hubItemId));return;}
+      if (type === "synchub.reminder" && n.communityId) {
+        if (!c.persistFor(n.communityId)) throw new Error("You can no longer open this property.");
+        close(false);
+        window.location.assign("/app/synchub?filter=open&community=" + encodeURIComponent(n.communityId));
+        return;
+      }
       if (n.relatedTaskId) {
         if (!isStaff(role)) {
           setLegacyTask(true);

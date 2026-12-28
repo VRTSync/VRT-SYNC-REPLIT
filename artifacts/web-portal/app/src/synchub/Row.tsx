@@ -17,6 +17,7 @@ export function Waiting({ row }: { row: HubRow }) {
   return (
     <span className={"wo " + waitingClass(row.waitingOn.tone)}>
       <span>{row.waitingOn.label}</span>
+      {row.daysWaiting >= 2 && <em>{row.daysWaiting} days</em>}
     </span>
   );
 }

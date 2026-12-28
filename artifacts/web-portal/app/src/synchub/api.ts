@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { api } from "../api";
 import { resolveFilter, type Filter, type ListQuery } from "./model";
 
-export interface HubCounts { needs_me: number; open: number; unread: number; done: number }
+export interface HubCounts { needs_me: number; open: number; late: number; unread: number; done: number }
 export interface HubRow {
   id: string;
   number: number;
@@ -14,6 +14,10 @@ export interface HubRow {
   status: { key: string; label: string; tone: string; detail: string | null };
   waitingOn: { label: string; tone: string };
   needsMe: { needs: boolean; reason: string | null };
+  /** Whole days past the planned date, or 0. */
+  daysLate: number;
+  /** Whole days with the same person, or 0. */
+  daysWaiting: number;
   locationText: string | null;
   photoCount: number;
   /** Last activity. */
@@ -104,6 +108,8 @@ export interface HubItem extends Omit<
   contractor: { companyId: string; name: string } | null;
   crew: { label: string; isYou: boolean } | null;
   plannedDate: string | null;
+  /** When VRTSync last reminded whoever has it now. */
+  remindedAt: string | null;
   completion: {
     on: string | null;
     at: string;

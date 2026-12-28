@@ -176,7 +176,7 @@ export async function onEvents(events: HubEvent[], item: HubItem, deps = default
   // Sending straight to a chosen contractor records "sent" and "routed" together. Tell people once.
   const sentTo = events.find((e) => e.kind === "sent")?.data.toCompanyId;
   const alerting = events.filter(
-    (e) => !silent.includes(e.kind) && !(e.kind === "routed" && sentTo && e.data.toCompanyId === sentTo),
+    (e) => (!silent.includes(e.kind) || (e.kind === "planned" && !!e.data.lateFrom)) && !(e.kind === "routed" && sentTo && e.data.toCompanyId === sentTo),
   );
   if (!alerting.length) return;
 
@@ -294,6 +294,8 @@ export async function onEvents(events: HubEvent[], item: HubItem, deps = default
               (typeof d.plannedDate === "string" ? ` · planned for ${dateLabel(d.plannedDate)}` : ""),
           },
         ];
+      case "planned":
+        return [{ to: [...pms, ...hoaAdmins], body: `${typeof d.plannedDate === "string" ? `New date: ${dateLabel(d.plannedDate)}` : "The planned date was removed"} (was ${dateLabel(String(d.lateFrom))})${quote ? `. ${quote}` : ""}`, push: true }];
       case "crew_assigned":
         return [
           {

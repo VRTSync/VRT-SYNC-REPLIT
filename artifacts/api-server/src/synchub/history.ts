@@ -106,6 +106,7 @@ export function eventText(e: HubEvent, _viewer: HubViewer, n: Names) {
     case "acknowledged":
       return text(`${who} acknowledged it${planned ? " and planned it for " + planned : ""}`);
     case "planned":
+      if (d.lateFrom && planned) return text(`${who} moved the date from ${dateLabel(String(d.lateFrom))} to ${planned}`);
       return text(`${who} ${planned ? "planned it for " + planned : "removed the planned date"}`);
     case "crew_assigned":
       return text(
@@ -140,6 +141,15 @@ export function eventText(e: HubEvent, _viewer: HubViewer, n: Names) {
       return text(`${who} declined it${note}`, "p", "money");
     case "revision_asked":
       return text(`${who} asked for a revised price${note}`, "p", "money");
+    case "reminded": {
+      const to = d.to === "am" ? company(d.companyId) : d.to === "pm" ? "the Property Manager" : "the HOA Admin";
+      const days = `${Number(d.days)} ${Number(d.days) === 1 ? "day" : "days"}`;
+      return text(
+        d.reason === "late" ? `VRTSync reminded ${to}: ${days} late` : `VRTSync reminded ${to}: waiting ${days}`,
+        "",
+        "alert",
+      );
+    }
     case "alerted":
       return text(
         d.who === "pm"

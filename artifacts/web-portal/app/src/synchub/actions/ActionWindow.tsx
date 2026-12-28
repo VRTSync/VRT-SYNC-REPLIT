@@ -223,7 +223,7 @@ function copy(p: Props, company: string): [string, string, string, string] {
       return [
         i.plannedDate ? "Change the date" : "Set the date",
         "Save date",
-        "Only people who read the note are alerted.",
+        i.daysLate ? "The Property Manager and HOA Admin are told the new date." : "Only people who read the note are alerted.",
         "Date updated",
       ];
     case "acknowledge":

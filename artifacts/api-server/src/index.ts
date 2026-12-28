@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { remindIfDue } from "./synchub/reminders";
 import app from "./app";
 import { registerRoutes } from "./routes/routes";
 import { logger } from "./lib/logger";
@@ -205,6 +206,10 @@ process.on("unhandledRejection", (reason) => {
     setInterval(() => {
       processReceiptsForPendingTickets().catch((err: unknown) => logger.error({ err }, "Push receipt error"));
     }, 30 * 60 * 1000);
+
+    remindIfDue();
+    server.on("request", () => remindIfDue());
+    setInterval(() => remindIfDue(), 10 * 60 * 1000);
 
     logger.info("[Scheduler] Task Auto-Generate retired; generator not started");
   });

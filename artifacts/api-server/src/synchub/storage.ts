@@ -37,6 +37,7 @@ import { dayNumber, todayInDenver } from "../scheduleDates";
 import * as flow from "./flow";
 import { dateLabel, eventText, laneLabel, money, priceStatements, reasonLabel, type Names } from "./history";
 import { attachHubFile } from "./files";
+import { latestStep } from "./steps";
 import { updateCompany } from "../storage";
 import * as alerts from "./alerts";
 import { SyncHubError } from "./errors";
@@ -47,7 +48,7 @@ const denied = () => new SyncHubError(403, "Access denied");
 const readonlySnapshot = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
 const listQuery = z.object({
   type: z.literal("work_orders").optional(),
-  filter: z.enum(["needs_me", "open", "unread", "done"]).optional(),
+  filter: z.enum(["needs_me", "open", "late", "unread", "done"]).optional(),
   finished: z.enum(["all", "completed", "outside", "cancelled", "declined"]).optional(),
   category: hubCategory.optional(),
   kind: z.enum(["service_request", "extra_work"]).optional(),
@@ -166,8 +167,15 @@ function summary(
   limit: number,
   names: { management: string; contractor: string },
   now: Date,
+  since: Date = i.createdAt,
 ) {
+  const live = !v.former && !flow.isFinished(i),
+    daysLate = live ? flow.daysLate(i, now) : 0;
   return {
+    daysLate,
+    // Days with the same person. A date still to come is an answer, so nobody is keeping it waiting.
+    daysWaiting:
+      live && (daysLate || !flow.isScheduled(i)) ? daysLate || Math.max(0, dayNumber(todayInDenver(now)) - dayNumber(todayInDenver(since))) : 0,
     id: i.id,
     number: i.number,
     type: i.type,
@@ -229,6 +237,7 @@ export async function listItems(a: Actor, id: string, query: unknown) {
         viewers.set(item.id, v);
     }
     const stats = await activity(tx, a, viewers);
+    const since = await latestStep(tx, [...viewers.keys()]);
     const visible = rows.flatMap(({ item: i, contractor, photoCount }) => {
       const v = viewers.get(i.id);
       if (!v) return [];
@@ -247,6 +256,7 @@ export async function listItems(a: Actor, id: string, query: unknown) {
           ctx.community.limit,
           { management: ctx.management, contractor: contractor ?? "Contractor" },
           now,
+          since.get(i.id),
         ),
         locationText: i.locationText,
         photoCount,
@@ -266,6 +276,7 @@ export async function listItems(a: Actor, id: string, query: unknown) {
     const counts = {
       needs_me: visible.filter((x) => x.row.needsMe.needs).length,
       open: visible.filter((x) => !x.done).length,
+      late: visible.filter((x) => x.row.daysLate).length,
       unread: visible.filter((x) => x.row.unread).length,
       done: visible.filter((x) => x.done).length,
     };
@@ -275,6 +286,8 @@ export async function listItems(a: Actor, id: string, query: unknown) {
       .filter(({ row, done, finished }) =>
         filter === "needs_me"
           ? row.needsMe.needs
+          : filter === "late"
+            ? row.daysLate > 0
           : filter === "unread"
             ? row.unread > 0
             : filter === "done"
@@ -285,7 +298,7 @@ export async function listItems(a: Actor, id: string, query: unknown) {
     items.sort((x, y) => {
       if (sort === "oldest" || sort === "newest")
         return (sort === "oldest" ? 1 : -1) * (+x.createdAt - +y.createdAt || x.number - y.number);
-      const rank = (r: typeof x) => (r.needsMe.needs ? 1 + Number(r.safety) : 0);
+      const rank = (r: typeof x) => (r.needsMe.needs ? 1 + Number(!!r.daysLate) + 2 * Number(r.safety) : r.daysLate ? 0.5 : 0);
       return (sort === "needs_me" ? rank(y) - rank(x) : 0) || +y.updatedAt - +x.updatedAt || y.number - x.number;
     });
     const cursor = (row: (typeof items)[number]) => Buffer.from(row.id).toString("base64url");
@@ -449,6 +462,8 @@ export async function dashboardWork(a: Actor, communityIds: string[]) {
   } : null };
 }
 
+export const daysLate = (item: HubItem) => flow.daysLate(item, new Date());
+
 export function dashboardTitle(item: HubItem, crew: boolean) {
   return crew && containsPrice(item.title) ? `#${item.number}` : item.title;
 }
@@ -596,7 +611,7 @@ export async function getHistory(a: Actor, id: string) {
     if (!policy.seesHistory(v)) throw denied();
     const { events } = await eventsFor(tx, v, id);
     const names = await namesFor(tx, item, ctx.management, events, overrides);
-    return { events: events.filter(e => v.kind !== "am" || e.kind !== "screened").map((e) => eventText(e, v, names)) };
+    return { events: events.filter(e => v.kind !== "am" || (e.kind !== "screened" && !(e.kind === "reminded" && e.data.to !== "am"))).map((e) => eventText(e, v, names)) };
   }, readonlySnapshot);
 }
 async function followUp(tx: Tx, a: Actor, item: HubItem, ctx: Awaited<ReturnType<typeof scope>>) {
@@ -654,8 +669,14 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
     .map((f) => ({ fileId: f.id, kind: f.kind, by: by(f.uploadedBy), at: f.createdAt }));
   const companyId = v.former ? v.companyId : i.contractorCompanyId;
   const linked = i.assetId && !v.former ? (await namedAssets(tx, communityId)).get(i.assetId) : null;
+  const since = (await latestStep(tx, [id])).get(id);
   const base = {
-    ...summary(i, v, limit, names, new Date()),
+    ...summary(i, v, limit, names, new Date(), since),
+    // Only a reminder about where things stand now. The contractor never sees one sent to the other side.
+    remindedAt:
+      v.former || v.kind === "crew"
+        ? null
+        : (events.filter((e) => e.kind === "reminded" && (!since || e.at > since) && (v.kind !== "am" || e.data.to === "am")).at(-1)?.at ?? null),
     asset: linked ? { id: linked.id, name: policy.seesPrices(v) || !containsPrice(linked.name) ? linked.name : "Map item" } : null,
     communityId: i.communityId,
     communityName: ctx.community.name,
@@ -1228,8 +1249,13 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
       }
       case "plan": {
         patch.plannedDate = d.plannedDate;
-        const e = await event("planned", { plannedDate: d.plannedDate });
-        if (d.note) b.plannedMessage = await insertActionMessage(tx, i, "everyone", d.note, actor, { crewVisible: false, eventId: e.id });
+        const lateFrom = flow.daysLate(i, now) ? i.plannedDate : undefined;
+        const e = await event("planned", { plannedDate: d.plannedDate, ...(lateFrom ? { lateFrom, note: d.note } : {}) });
+        if (d.note) {
+          const message = await insertActionMessage(tx, i, "everyone", d.note, actor, { crewVisible: false, eventId: e.id });
+          // A late job's new date has its own alert, which already carries the note.
+          if (!lateFrom) b.plannedMessage = message;
+        }
         break;
       }
       case "acknowledge":

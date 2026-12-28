@@ -49,3 +49,9 @@ No personal alert settings at launch.
 **Why:** The product owner chose shared notification behavior in the Dec 24, 2026 settings brief.
 
 **How to apply:** Keep the launch settings focused on approval limits and company crew features, without introducing individual notification preferences.
+
+Keep request-triggered reminder checks alongside startup and periodic checks. A missed morning can be made up during Denver delivery hours, rather than requiring exact 8 a.m. delivery.
+
+**Why:** The owner explicitly kept Autoscale, which can sleep through the morning. A timer alone cannot guarantee catch-up.
+
+**How to apply:** Preserve catch-up on wake and persistent duplicate prevention when changing reminder scheduling. Do not change hosting to provide exact-time delivery without approval.

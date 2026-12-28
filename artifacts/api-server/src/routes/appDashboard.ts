@@ -352,11 +352,13 @@ function workNeeds(work: Work | null, names: Map<string, string>, today: string,
     const { id, number, category, safety, plannedDate } = item;
     const days = dayNumber(today) - dayNumber(todayInDenver(item.updatedAt));
     let detail = days <= 0 ? "waiting since today" : `waiting ${pluralize(days, "day", "days")}`;
-    if (work.crew) detail = !plannedDate ? "No date set" : plannedDate === today ? "Planned for today"
+    const late = work.crew ? 0 : hub.daysLate(item);
+    if (late) detail = `${pluralize(late, "day", "days")} late, planned for ${formatShortDate(plannedDate!)}`;
+    else if (work.crew) detail = !plannedDate ? "No date set" : plannedDate === today ? "Planned for today"
       : `${plannedDate < today ? "Was planned" : "Planned"} for ${formatShortDate(plannedDate)}`;
     return {
       key: `work-${id}`, kind: "work_order", itemId: id, category, number, safety, communityId, propertyName: names.get(communityId)!,
-      tone: !safety ? "wait" : wording === "pastWindow" ? "safety" : "overdue", icon: safety ? "alert" : "wrench",
+      tone: late && !safety ? "overdue" : !safety ? "wait" : wording === "pastWindow" ? "safety" : "overdue", icon: safety ? "alert" : "wrench",
       title: hub.dashboardTitle(item, !!work.crew), detail: `#${number} · ${detail}`,
       action: { label: reason, href: `/synchub/items/${id}` },
     };

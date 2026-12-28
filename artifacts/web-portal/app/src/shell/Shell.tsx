@@ -69,7 +69,7 @@ function Frame({ me, children }: { me: Me | null; children: ReactNode }) {
     <div id="app" className={"vrt-app" + (modal ? " vrt-drawer-open" : "")}>
       {me && canAsk(me.user.role) && <Help key={me.user.id} me={me}/>}
       {me&&<ActionHost toast={toast}/>}
-      {me&&me.user.role!=="contractor"&&<OverrideCheck key={me.user.id} user={me.user.id} toast={toast}/>}
+      {me&&me.user.role!=="contractor"&&<OverrideCheck key={"override-"+me.user.id} user={me.user.id} toast={toast}/>}
       {message&&<div className="aw-toast" role="status" data-testid="action-toast">{message}</div>}
       <Sidebar ref={sideRef} me={me} drawerOpen={drawer} narrow={narrow} onClose={closeDrawer} onKeyDown={trap} />
       {narrow && <div className={"vrt-overlay" + (drawer ? " is-visible" : "")} aria-hidden="true" onClick={closeDrawer} data-testid="overlay-drawer" />}

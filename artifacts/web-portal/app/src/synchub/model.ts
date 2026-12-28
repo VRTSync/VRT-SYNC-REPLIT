@@ -2,7 +2,7 @@
 import { CATEGORY_LABELS, WORK_CATEGORIES, type WorkCategory } from "@workspace/layer-colors";
 import type { HubCounts, HubRow, HubItem, HubEvent } from "./api";
 
-export const FILTERS = ["needs_me", "open", "unread", "done"] as const;
+export const FILTERS = ["needs_me", "open", "late", "unread", "done"] as const;
 export const FINISHED = ["all", "completed", "outside", "cancelled", "declined"] as const;
 export const CATEGORIES = WORK_CATEGORIES;
 export const KINDS = ["service_request", "extra_work"] as const;
@@ -14,7 +14,7 @@ export type Category = WorkCategory;
 export type Kind = (typeof KINDS)[number];
 export type Sort = (typeof SORTS)[number];
 
-export const FILTER_LABEL: Record<Filter, string> = { needs_me: "Needs me", open: "All open", unread: "Unread", done: "Done and closed" };
+export const FILTER_LABEL: Record<Filter, string> = { needs_me: "Needs me", open: "All open", late: "Late", unread: "Unread", done: "Done and closed" };
 export const FINISHED_LABEL: Record<Finished, string> = {
   all: "All finished", completed: "Completed or closed", outside: "Handled outside VRTSync", cancelled: "Cancelled", declined: "Declined",
 };
@@ -97,7 +97,7 @@ export const isFinished = (row: Pick<HubRow,"status">) => FINISHED_STATUS.includ
 
 export const needYou = (n: number) => `${n} ${n === 1 ? "needs" : "need"} you`;
 
-const FOOT: Record<Filter, string> = { needs_me: "waiting on you", open: "open", unread: "unread", done: "finished" };
+const FOOT: Record<Filter, string> = { needs_me: "waiting on you", open: "open", late: "late", unread: "unread", done: "finished" };
 export const footText = (filter: Filter, shown: number, counts: HubCounts) => `${shown} of ${counts[filter]} ${FOOT[filter]}`;
 
 /** Splits a needs-me-first list. `more` means later pages exist, so totals come from the counts. */
@@ -245,7 +245,7 @@ export function nextStep(i: HubItem, revision = "") {
   const card = (tone: string, title: string, ...notes: (string | null | undefined)[]) => ({
     tone,
     title,
-    context: notes.filter(Boolean).join(" · "),
+    context: notes.filter(Boolean).reduce<string>((all, n) => (all ? all + (all.endsWith(".") ? " " : " · ") : "") + n, ""),
   });
   const f = i.finish,
     c = i.completion,
@@ -257,9 +257,28 @@ export function nextStep(i: HubItem, revision = "") {
       "grey",
       `Moved to ${m.toCompany ?? "another contractor"} on ${itemDate(m.removedAt)}${m.reason ? `: “${m.reason}”` : ""}. You can read what happened up to the move.`,
     );
+  const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+  const reminded = i.remindedAt ? `VRTSync sent a reminder ${itemDate(i.remindedAt)}.` : "";
+  if (i.daysLate) {
+    const mine = i.needsMe.needs;
+    return card(
+      "red",
+      mine ? `Late: this was planned for ${itemDate(i.plannedDate)}` : `${days(i.daysLate)} late: ${i.contractor?.name ?? "the contractor"} planned it for ${itemDate(i.plannedDate)}`,
+      i.safety ? "Safety issue" : "",
+      i.instructions
+        ? "Mark it done when you finish."
+        : mine
+          ? "Finish it, or set a new date so everyone knows."
+          : i.actions.some((a) => a.key === "reroute")
+            ? "Ask them in Everyone, or change the contractor from the menu."
+            : "",
+      mine ? "" : reminded,
+    );
+  }
+  const waited = i.daysWaiting >= 2 ? `Waiting ${days(i.daysWaiting)}` : "";
   if (i.needsMe.needs) {
     const can = (k: string) => i.actions.some((a) => a.key === k);
-    const safety = i.safety ? "Safety issue" : "";
+    const safety = [i.safety ? "Safety issue" : "", waited].filter(Boolean).join(" · ");
     if (i.override?.confirmForYou)
       return card("orange", i.needsMe.reason ?? "Confirm a staff approval", p ? `${dollars(p.cents)} · ${limitText(p.limitCents)}` : "");
     if (key === "price_sent" && p && can("approve")) {
@@ -313,6 +332,10 @@ export function nextStep(i: HubItem, revision = "") {
   }
   if (i.crew && i.waitingOn.label === "Your crew")
     return card("teal", "Your crew is on it" + (i.plannedDate ? ", planned for " + itemDate(i.plannedDate) : ""));
+  if (key === "scheduled" && i.plannedDate && !i.instructions)
+    return i.waitingOn.label === "You"
+      ? card("teal", `Planned for ${itemDate(i.plannedDate)}`, "Nothing to do until then. Mark it completed when the work is done.")
+      : card("teal", `${i.contractor?.name ?? "The contractor"} planned it for ${itemDate(i.plannedDate)}`);
   const verbs: Record<string, string> = {
     needs_routing: "choose a contractor",
     submitted: p ? "send a new price" : "acknowledge it",
@@ -325,5 +348,5 @@ export function nextStep(i: HubItem, revision = "") {
     (i.type === "extra_work" && !p && !i.instructions && ["acknowledged", "scheduled"].includes(key)
       ? "send a price"
       : "do the work");
-  return card("grey", `Waiting on ${i.waitingOn.label} to ${what}`);
+  return card("grey", `Waiting on ${i.waitingOn.label} to ${what}`, waited, waited && reminded);
 }

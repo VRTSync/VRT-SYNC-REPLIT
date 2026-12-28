@@ -167,7 +167,7 @@ test("next step: my approval, safety, reopen and revision context", () => {
   assert.equal(m.nextStep(order("price_sent", { ...can("screen"), price: big })).title, "Review the price of $900");
   assert.match(
     m.nextStep(order("price_sent", { ...can("approve"), price: big, screening: { rec: "approve", by: "Sam" } })).context,
-    /over the \$500 limit, so you decide\. · Sam recommends approving/,
+    /over the \$500 limit, so you decide\. Sam recommends approving/,
   );
   assert.match(
     m.nextStep(order("price_sent", { ...can("approve"), price: { ...big, limitCents: 0 } })).context,
@@ -180,6 +180,24 @@ test("next step: my approval, safety, reopen and revision context", () => {
   );
   const note = m.revisionNote([{ text: "<b>Sam</b> asked for a revised price: “Parts &amp; labor”" }]);
   assert.equal(m.nextStep(order("submitted", { needsMe }), note).context, "Parts & labor");
+});
+test("next step: late, waiting and planned work say so", () => {
+  const contractor = { name: "High Plains" };
+  const scheduled = (extra) => order("scheduled", { contractor, plannedDate: "2026-12-10", daysLate: 0, daysWaiting: 0, ...extra });
+  const mine = { waitingOn: { label: "You", tone: "you" }, needsMe: { needs: true, reason: "Finish it or set a new date" } };
+  const late = m.nextStep(scheduled({ ...mine, daysLate: 1, remindedAt: date }));
+  assert.equal(late.tone, "red");
+  assert.equal(late.title, "Late: this was planned for Dec 10");
+  assert.equal(late.context, "Finish it, or set a new date so everyone knows.");
+  const theirs = m.nextStep(
+    scheduled({ waitingOn: { label: "High Plains", tone: "grey" }, daysLate: 4, remindedAt: date, actions: [{ key: "reroute" }] }),
+  );
+  assert.equal(theirs.title, "4 days late: High Plains planned it for Dec 10");
+  assert.match(theirs.context, /change the contractor from the menu\. VRTSync sent a reminder Dec 1\d\.$/);
+  assert.equal(m.nextStep(scheduled({ waitingOn: { label: "You", tone: "you" } })).title, "Planned for Dec 10");
+  const waiting = m.nextStep(order("submitted", { contractor, waitingOn: { label: "High Plains", tone: "grey" }, daysWaiting: 2, remindedAt: date }));
+  assert.match(waiting.context, /^Waiting 2 days · VRTSync sent a reminder/);
+  assert.doesNotMatch(m.nextStep(order("submitted", { contractor, waitingOn: { label: "High Plains", tone: "grey" }, daysWaiting: 1 })).context, /Waiting 1/);
 });
 test("next step: crew assignment and every waiting verb", () => {
   const own = m.nextStep(order("approved", { crew: {}, waitingOn: { label: "Your crew" }, plannedDate: date }));

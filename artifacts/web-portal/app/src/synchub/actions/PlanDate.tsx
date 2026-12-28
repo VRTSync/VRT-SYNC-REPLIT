@@ -54,7 +54,8 @@ export function PlanDate(p: Props) {
   return (
     <>
       <Dates {...p} />
-      <Text p={p} label="Note (optional)" />
+      {p.item.daysLate > 0 && <p className="aw-hint">It was planned for {itemDate(p.item.plannedDate)}. The new date shows on the work order and in the history.</p>}
+      <Text p={p} label={p.item.daysLate > 0 ? "What happened? (optional)" : "Note (optional)"} />
     </>
   );
 }

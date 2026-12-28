@@ -72,6 +72,11 @@ export function Empty({ create, reason, viewer, property, company, q, onClear }:
     no_match: { icon: <Icon name="search" size={22} />, quiet: true, title: q ? `No work orders match “${q}”` : "No work orders match these filters", copy: "Search looks at the number, title, description and location." },
     brand_new: { icon: <HubMark size={26} />, title: "No work orders yet", copy: viewer === "crew" ? crew : `Service Requests and Extra Work for ${property} will show up here.` },
     needs_me: { icon: <Icon name="tick" size={24} />, title: "Nothing needs you", copy: "When a work order is waiting on you it shows up here." },
+    late: {
+      icon: <Icon name="check" size={24} />,
+      title: "Nothing is late",
+      copy: "Every work order with a planned date is on time.",
+    },
     unread: { icon: <Icon name="tick" size={24} />, title: "You're all caught up", copy: "No new messages or changes since you last looked." },
     done: { icon: <Icon name="clock" size={22} />, quiet: true, title: "Nothing finished yet", copy: "Completed, closed, cancelled and declined work orders land here." },
     open: { icon: <Icon name="tick" size={24} />, title: "No open work orders", copy: viewer === "crew" ? crew : `Everything at ${property} is done.` },

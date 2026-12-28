@@ -134,7 +134,7 @@ export function seesBanner(v: HubViewer, event: HubEvent, move?: HubEvent) {
   if (v.former) return move?.id === event.id;
   return v.kind !== "am" || (!!v.addedAt && v.addedAt <= event.at && event.data.fromCompanyId === v.companyId);
 }
-export function needsMe(v: HubViewer, i: HubItem, limit: number, _now: Date) {
+export function needsMe(v: HubViewer, i: HubItem, limit: number, now: Date) {
   const no = { needs: false } as const;
   const yes = (reason: string) => ({ needs: true, reason }) as const;
   if (!offersNeedsMe(v)) return no;
@@ -150,6 +150,9 @@ export function needsMe(v: HubViewer, i: HubItem, limit: number, _now: Date) {
   }
   if (v.kind === "crew" && party === "crew") return yes("Mark it done");
   if (v.kind === "am") {
+    if (flow.daysLate(i, now)) return yes("Finish it or set a new date");
+    // A date still to come is an answer. It comes back on the day.
+    if (flow.isScheduled(i) && !flow.dueToday(i, now)) return no;
     if (i.status === "submitted") {
       if (i.revisionRequestedAt && (!i.priceSentAt || i.revisionRequestedAt > i.priceSentAt))
         return yes("Send a new price");

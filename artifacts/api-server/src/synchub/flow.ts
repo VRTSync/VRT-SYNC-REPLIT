@@ -36,6 +36,13 @@ export function isScheduled({ plannedDate, status }: ItemState) {
   return plannedDate != null && (status === "acknowledged" || status === "approved");
 }
 
+export const dueToday = (item: ItemState, now: Date) => item.plannedDate === denver.format(now);
+/** Whole Denver days since the planned date passed; 0 when it isn't late. */
+export function daysLate(item: ItemState, now: Date) {
+  if (!isScheduled(item)) return 0;
+  return Math.max(0, Math.round((Date.parse(denver.format(now)) - Date.parse(item.plannedDate!)) / 86_400_000));
+}
+
 // Same calendar as scheduleDates, without loading its runtime database dependency.
 const denver = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Denver" });
 const monthDay = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", month: "short", day: "numeric" });
@@ -57,6 +64,7 @@ export function displayStatus(item: ItemState, now: Date) {
   if (isScheduled(item)) {
     // Noon UTC is on the selected calendar date in Denver in both seasons.
     const date = monthDay.format(new Date(`${item.plannedDate}T12:00:00Z`));
+    if (daysLate(item, now)) return { key: "scheduled", label: `Late · Planned for ${date}`, tone: "red" } as const;
     return { key: "scheduled", label: `Scheduled · For ${date}`, tone: "blue" } as const;
   }
   const key = isClosed(item, now)

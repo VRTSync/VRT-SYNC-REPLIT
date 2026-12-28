@@ -30,7 +30,7 @@ function Pill({ label, clear, name }: { label: ReactNode; clear: () => void; nam
 }
 
 export function Toolbar({ query, filter, counts, needsMe, text, onText, onChange, onClear }: ToolbarProps) {
-  const chips = FILTERS.filter((f) => needsMe || f !== "needs_me");
+  const chips = FILTERS.filter((f) => (needsMe || f !== "needs_me") && (f !== "late" || !!counts?.late || filter === "late"));
   const sorts = SORTS.filter((s) => needsMe || s !== "needs_me");
   return (
     <div className="sh-tools" data-testid="synchub-toolbar">
@@ -39,7 +39,7 @@ export function Toolbar({ query, filter, counts, needsMe, text, onText, onChange
           <button key={f} type="button" className="sh-chip" aria-pressed={filter === f}
             onClick={() => onChange({ filter: f, finished: null })} data-testid={"chip-" + f}>
             {FILTER_LABEL[f]}
-            <span className={"n" + (f === "needs_me" && counts?.needs_me ? " hot" : "")}>{counts ? counts[f] : "–"}</span>
+            <span className={"n" + ((f === "needs_me" || f === "late") && counts?.[f] ? " hot" : "")}>{counts ? counts[f] : "–"}</span>
           </button>
         ))}
       </div>

@@ -204,7 +204,7 @@ describe("SyncHub property reads and actions", () => {
       stdin: {
         contents: `import {registerSyncHubRoutes} from './routes/synchub';
  import {registerNotificationRoutes} from './routes/notifications'; import {registerCompanyRoutes} from './routes/companies';
- export {dashboardWork,searchWorkOrders} from "./synchub/storage"; export {onEvents,onMessage} from './synchub/alerts'; export {createNotification} from './storage';
+ export {dashboardWork,searchWorkOrders} from "./synchub/storage"; export {onEvents,onMessage} from './synchub/alerts'; export {createNotification} from './storage'; export {sendReminders} from './synchub/reminders';
  import {loadCurrentUser,enforceOrgScoping,enforceHoaScoping} from './auth';
  export function setup(app){app.use(loadCurrentUser,enforceHoaScoping,enforceOrgScoping);registerSyncHubRoutes(app);registerNotificationRoutes(app);registerCompanyRoutes(app)}`,
         resolveDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -323,6 +323,49 @@ describe("SyncHub property reads and actions", () => {
   });
   after(async () => {
     await pool.end();
+  });
+  it("reminds in one alert per person and property, records it, and never twice", async () => {
+    const day = 86_400_000, now = new Date();
+    // A weekday, so the resting weekend rule can't change the result.
+    while (["Sat", "Sun"].includes(now.toLocaleDateString("en-US", { timeZone: "America/Denver", weekday: "short" }))) now.setTime(now.getTime() + day);
+    const ago = new Date(now.getTime() - 9 * day);
+    await run(`UPDATE hub_items SET created_at=$1`, [ago]);
+    await run(`UPDATE hub_items SET planned_date=$1 WHERE id='a'`, [new Date(now.getTime() - 7 * day).toISOString().slice(0, 10)]);
+    await run(`UPDATE hub_items SET contractor_company_id='hp' WHERE id='b'`);
+    await run(`UPDATE hub_item_companies SET company_id='hp' WHERE item_id='b'`);
+    const alerts = await hub.sendReminders(now);
+    const am = alerts.filter((x: any) => x.recipientUserId === "am"), pm = alerts.filter((x: any) => x.recipientUserId === "pm");
+    assert.deepEqual(alerts.map((x: any) => x.recipientUserId).sort(), ["am", "pm"], "no crew, no board, nobody off the property");
+    assert.equal(am[0].title, "2 work orders need attention");
+    assert.equal(am[0].body, "Villas · 1 late, 1 waiting: #1052, #1053");
+    assert.equal(am[0].hubItemId, null);
+    assert.equal(pm[0].body, "Villas · 1 late, 1 waiting: #1052, #1054");
+    assert.equal((await run(`SELECT count(*)::int n FROM notifications WHERE type='synchub.reminder'`)).rows[0].n, 2);
+    assert.equal(pushes.length, 2);
+    assert.deepEqual(await hub.sendReminders(now), [], "running again the same morning sends nothing");
+    const mine = await api("pm");
+    assert.equal(mine.daysLate, 7 - (now.getTime() > Date.now() + 1000 ? Math.round((now.getTime() - Date.now()) / day) : 0));
+    assert.match(JSON.stringify((await api("pm", item + "/history")).events), /VRTSync reminded the Property Manager/);
+    const theirs = JSON.stringify((await api("am", item + "/history")).events);
+    assert.match(theirs, /VRTSync reminded <b>High Plains/);
+    assert.doesNotMatch(theirs, /reminded the Property Manager/, "a contractor never sees reminders to the other side");
+  });
+  it("a new date on a late job is one alert, with the reason, and the job leaves Needs me until then", async () => {
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Denver" });
+    await run(`UPDATE hub_items SET planned_date=$1 WHERE id='a'`, [day(-4)]);
+    const before = await api("am");
+    assert.equal(before.daysLate, 4);
+    assert.match(before.status.label, /^Late/);
+    assert.deepEqual(before.needsMe, { needs: true, reason: "Finish it or set a new date" });
+    assert.equal((await api("pm", list + "?filter=late")).items.length, 1);
+    await api("am", "/items/a/plan", 200, { version: before.version, plannedDate: day(3), note: "Crew was short" });
+    const told = (await run(`SELECT recipient_user_id u, body FROM notifications ORDER BY 1`)).rows;
+    assert.deepEqual(told.map((t: any) => t.u), ["hoa", "pm"]);
+    assert.match(told[1].body, /New date: .+ \(was .+\)\. .Crew was short/);
+    const after = await api("am");
+    assert.equal(after.daysLate, 0);
+    assert.equal(after.needsMe.needs, false);
+    assert.match(JSON.stringify((await api("am", item + "/history")).events), /moved the date from/);
   });
   it("batches active work and finished pending approvals; omits former contractors from counts and search", async () => {
     const actor = { id: "am", role: "contractor_manager", companyId: "hp", hoaCommunityId: null };
