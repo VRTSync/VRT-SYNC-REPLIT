@@ -116,11 +116,11 @@ export function emptyCase(query: ListQuery, filter: Filter, counts: HubCounts): 
   return filter;
 }
 
-export function subLine(viewer: ViewerKind, company: string): string {
+export function subLine(viewer: ViewerKind, company: string, property = true): string {
   if (viewer === "board") return "Work orders for this property. The HOA Admin acts for the board; you can follow along and talk in Board only.";
   if (viewer === "crew") return `Jobs ${company} has put you on.`;
-  if (viewer === "staff") return "All work orders on this property.";
-  return "Work orders for this property, with everything said and done on each one.";
+  if (viewer === "staff") return property ? "All work orders on this property." : "All work orders on every property.";
+  return property ? "Work orders for this property, with everything said and done on each one." : "Work orders on all your properties, together.";
 }
 
 export const dollars = (n: number) =>

@@ -330,7 +330,7 @@ describe("SyncHub property reads and actions", () => {
     while (["Sat", "Sun"].includes(now.toLocaleDateString("en-US", { timeZone: "America/Denver", weekday: "short" }))) now.setTime(now.getTime() + day);
     const ago = new Date(now.getTime() - 9 * day);
     await run(`UPDATE hub_items SET created_at=$1`, [ago]);
-    await run(`UPDATE hub_items SET planned_date=$1 WHERE id='a'`, [new Date(now.getTime() - 7 * day).toISOString().slice(0, 10)]);
+    await run(`UPDATE hub_items SET planned_date=$1 WHERE id='a'`, [new Date(now.getTime() - 7 * day).toLocaleDateString("en-CA", { timeZone: "America/Denver" })]);
     await run(`UPDATE hub_items SET contractor_company_id='hp' WHERE id='b'`);
     await run(`UPDATE hub_item_companies SET company_id='hp' WHERE item_id='b'`);
     const alerts = await hub.sendReminders(now);
@@ -356,7 +356,7 @@ describe("SyncHub property reads and actions", () => {
     const before = await api("am");
     assert.equal(before.daysLate, 4);
     assert.match(before.status.label, /^Late/);
-    assert.deepEqual(before.needsMe, { needs: true, reason: "Finish it or set a new date" });
+    assert.deepEqual(before.needsMe, { needs: true, reason: "Finish it or set a new date", todo: "Finish it or set a new date" });
     assert.equal((await api("pm", list + "?filter=late")).items.length, 1);
     await api("am", "/items/a/plan", 200, { version: before.version, plannedDate: day(3), note: "Crew was short" });
     const told = (await run(`SELECT recipient_user_id u, body FROM notifications ORDER BY 1`)).rows;
@@ -392,6 +392,22 @@ describe("SyncHub property reads and actions", () => {
     assert.equal(result.byCommunity.home.open, 2);
     assert.equal(result.needed.find((n: any) => n.item.id === "a").reason, "Confirm a staff approval");
     assert.equal(result.needed.length, (await api("hoa", "/needs-you")).total);
+  });
+  it("groups the list across properties, three each, with only the properties this person has", async () => {
+    for (const user of ["staff", "pm", "hoa", "board", "am"]) {
+      const data = await api(user, "/items?filter=open");
+      const names = data.properties.map((p: any) => p.id);
+      assert.equal(new Set(names).size, names.length, user);
+      assert.equal(data.properties.reduce((n: number, p: any) => n + p.total, 0), data.counts.open, user);
+      for (const p of data.properties) {
+        assert.equal(p.items.length, Math.min(3, p.total), user);
+        const one = await api(user, `/communities/${p.id}/items?filter=open`);
+        assert.equal(one.counts.open, p.total, user);
+        assert.equal(one.counts.needs_me, p.needsMe, user);
+        assert.deepEqual(p.items.map((x: any) => x.id), one.items.slice(0, 3).map((x: any) => x.id), user);
+      }
+      if (["hoa", "board"].includes(user)) assert.deepEqual(names.filter((n: string) => n !== "home"), [], user);
+    }
   });
   it("scopes all list roles and hides inaccessible items even with a supplied property", async () => {
     for (const user of ["staff", "pm", "hoa", "board", "am", "crew", "othercrew"]) {

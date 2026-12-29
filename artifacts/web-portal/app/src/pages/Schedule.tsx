@@ -13,6 +13,7 @@ import ServiceDrawer from "../schedule/ServiceDrawer";
 import MarkDoneDialog from "../schedule/MarkDoneDialog";
 import { ContractsCard, NewContractLauncher } from "../contractEditor/ContractsCard";
 import { openContractPdf } from "../contractEditor/data";
+import { PageBand } from "../ui/PageBand";
 import { PropertyPicker } from "../ui/PropertyPicker";
 import { Section } from "../ui/Section";
 import { StatStrip } from "../ui/StatStrip";
@@ -61,7 +62,7 @@ export default function SchedulePage() {
   else body = <CommunitySchedule key={activeId} communityId={activeId} communityName={active?.name ?? ""} role={role} notify={notify} retryStore={retryStore} />;
 
   return (
-    <section className="vrt-page vrt-sched" aria-labelledby="sched-title">
+    <section className="vrt-page vrt-sched" aria-label="Schedule">
       {body}
       {notice && (
         <div className="sc-toast" role="status" data-testid="toast-notice">
@@ -77,14 +78,15 @@ function CommunitySchedule({ communityId, communityName, role, notify, retryStor
   const q = useQuery({ queryKey: scheduleKey(communityId), queryFn: ({ signal }) => getSchedule(communityId, signal) });
   const [contractId, setContractId] = useState<string | null>(null);
   const header = (meta?: ReactNode, actions?: ReactNode) => (
-    <div className="page-header sc-header">
-      <div>
-        <h1 id="sched-title" data-testid="text-page-title">Schedule</h1>
-        {meta && <p className="sc-meta" data-testid="text-schedule-meta">{meta}</p>}
-      </div>
-      {role === "hoa_member" && <span className="badge sc-badge-gray" data-testid="badge-read-only">Read-only access</span>}
-      {actions}
-    </div>
+    <PageBand
+      icon="calendar"
+      kicker="Schedule"
+      title={communityName || "Schedule"}
+      tag={role === "hoa_member" && <span className="vrt-tag vrt-tag--caps" data-testid="badge-read-only">Read-only access</span>}
+      sub={meta && <span data-testid="text-schedule-meta">{meta}</span>}
+      actions={actions}
+      data-testid="band-schedule"
+    />
   );
   if (q.isPending) return <>{header()}<div className="vrt-state-card" data-testid="state-loading">Loading schedule…</div></>;
   if (q.isError) {
@@ -96,7 +98,7 @@ function CommunitySchedule({ communityId, communityName, role, notify, retryStor
   }
   const data: ScheduleResponse = q.data;
   if (!data.contracts.length) {
-    return <>{header(<strong>{communityName}</strong>)}<div className="vrt-state-card" data-testid="state-no-contract">
+    return <>{header()}<div className="vrt-state-card" data-testid="state-no-contract">
       <p className="vrt-state-copy">There is no contract schedule for {communityName} yet.</p>
       {isStaff(role) && <NewContractLauncher communityId={communityId} communityName={communityName} />}
     </div>{role === "admin" && <ContractsCard communityId={communityId} communityName={communityName} today={data.today} />}</>;
@@ -104,8 +106,8 @@ function CommunitySchedule({ communityId, communityName, role, notify, retryStor
   const contract = data.contracts.find((c) => c.id === contractId) ?? data.contracts[0];
   const meta = (
     <>
-      <strong>{communityName}</strong> · {contract.title} · {fmt(contract.startDate, true)} – {fmt(contract.endDate, true)}
-      {contract.company && <> · <strong>{contract.company.name}</strong></>}
+      {contract.company && <>{contract.company.name} · </>}
+      {contract.title} · {fmt(contract.startDate, true)} to {fmt(contract.endDate, true)}
     </>
   );
   return (

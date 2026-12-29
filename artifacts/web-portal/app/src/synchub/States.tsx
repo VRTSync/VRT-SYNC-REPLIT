@@ -87,7 +87,7 @@ export function Empty({ create, reason, viewer, property, company, q, onClear }:
       <div className="sh-empty" data-testid={"state-empty-" + reason.replace("_", "-")}>
         <div className={"sh-eico" + (s.quiet ? " quiet" : "")}>{s.icon}</div>
         <b>{s.title}</b>
-        {s.copy}
+        <p>{s.copy}</p>
         {reason === "brand_new" && create}
         {reason === "no_match" && <div><button type="button" className="btn btn-secondary" onClick={onClear} data-testid="button-empty-clear">Clear search and filters</button></div>}
       </div>

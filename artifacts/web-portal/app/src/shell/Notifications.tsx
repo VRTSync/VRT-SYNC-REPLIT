@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { api, errorMessage } from "../api";
@@ -40,6 +40,8 @@ export function Notifications({ role }: { role: string }) {
   const [legacyTask, setLegacyTask] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [fresh, setFresh] = useState(false);
+  const seen = useRef<number | null>(null);
 
   const unread = useQuery({
     queryKey: ["notifications", "unread"],
@@ -65,6 +67,16 @@ export function Notifications({ role }: { role: string }) {
   });
 
   const count = unread.data?.count ?? 0;
+  // The bell rings when something arrives, then rests. An old unread count is not news.
+  useEffect(() => {
+    if (!unread.data) return;
+    const before = seen.current;
+    seen.current = count;
+    if (before === null || count <= before) return;
+    setFresh(true);
+    const timer = setTimeout(() => setFresh(false), 6000);
+    return () => clearTimeout(timer);
+  }, [count, unread.data]);
   const items = Array.isArray(list.data) ? list.data : [];
 
   const openItem = async (n: Notification, close: (f?: boolean) => void) => {
@@ -127,7 +139,7 @@ export function Notifications({ role }: { role: string }) {
     <Menu
       kind="dialog"
       buttonId="notif-btn"
-      buttonClassName={"topbar-icon-btn" + (count > 0 ? " has-unread" : "")}
+      buttonClassName={"topbar-icon-btn" + (count > 0 ? " has-unread" : "") + (fresh ? " fresh" : "")}
       buttonLabel={count > 0 ? "Notifications, " + count + " unread" : "Notifications"}
       buttonTestId="button-notifications"
       panelLabel="Notifications"

@@ -1,5 +1,6 @@
 /* SC2 Schedule page. Every rule is scoped under .vrt-app .vrt-sched. */
 .vrt-app .vrt-sched { --sc-line: var(--gray-200, #e2e8f0); --sc-muted: var(--gray-500, #64748b); max-width: 1240px; padding-bottom: 80px; }
+.vrt-app .vrt-sched > .vrt-band { margin-bottom: 16px; }
 .vrt-app .vrt-sched .sc-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .vrt-app .vrt-sched .sc-meta { margin: 4px 0 0; color: var(--sc-muted); font-size: 13px; }
 .vrt-app .vrt-sched .sc-meta strong { color: var(--navy); }

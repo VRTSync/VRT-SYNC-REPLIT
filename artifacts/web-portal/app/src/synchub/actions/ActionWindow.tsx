@@ -305,7 +305,7 @@ function Editor({ initial, action, toast }: { initial: HubItem; action: ActionKe
       saveDraft(draft, { round: item.price?.round, v });
     },
     role,
-    limit: info?.community.approvalLimitCents,
+    limit: info?.community?.approvalLimitCents,
     crewOn: info?.viewer.crewFeatures ?? undefined,
     confirmation,
     switchTo,

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "../shell/icons";
 import type { HubCounts } from "./api";
 import {
@@ -31,6 +31,8 @@ function Pill({ label, clear, name }: { label: ReactNode; clear: () => void; nam
 
 export function Toolbar({ query, filter, counts, needsMe, text, onText, onChange, onClear }: ToolbarProps) {
   const chips = FILTERS.filter((f) => (needsMe || f !== "needs_me") && (f !== "late" || !!counts?.late || filter === "late"));
+  const [open, setOpen] = useState(false);
+  const chosen = [query.category, query.kind, query.finished && query.finished !== "all", query.sort].filter(Boolean).length;
   const sorts = SORTS.filter((s) => needsMe || s !== "needs_me");
   return (
     <div className="sh-tools" data-testid="synchub-toolbar">
@@ -43,7 +45,7 @@ export function Toolbar({ query, filter, counts, needsMe, text, onText, onChange
           </button>
         ))}
       </div>
-      <div className="sh-bar2">
+      <div className={"sh-bar2" + (open ? " open" : "")} id="sh-filters">
         <select className="sh-sel" aria-label="Category" value={query.category ?? ""} onChange={(e) => onChange({ category: e.target.value })} data-testid="select-category">
           <option value="">All categories</option>
           {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
@@ -66,6 +68,9 @@ export function Toolbar({ query, filter, counts, needsMe, text, onText, onChange
         <input type="text" value={text} onChange={(e) => onText(e.target.value)} placeholder="Search #, title or location" aria-label="Search work orders" autoComplete="off" data-testid="input-synchub-search" />
         {text && <button type="button" className="clr" aria-label="Clear search" onClick={() => onText("")} data-testid="button-clear-search"><Icon name="close" size={13} /></button>}
       </div>
+      <button type="button" className="sh-filter" aria-expanded={open} aria-controls="sh-filters" onClick={() => setOpen(!open)} data-testid="button-filters">
+        <Icon name="settings" size={16} /> Filters{chosen > 0 && <b>{chosen}</b>}
+      </button>
       {isNarrowed(query) && (
         <div className="sh-active">
           Showing only:

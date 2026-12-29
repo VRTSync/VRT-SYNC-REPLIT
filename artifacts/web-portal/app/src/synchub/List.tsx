@@ -3,13 +3,13 @@ import {useMe} from '../session';
 import {useMutation,useQueryClient} from "@tanstack/react-query";
 import {requestCrew} from "./api";
 import { ItemPanel } from "./item/ItemView";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { ApiError } from "../api";
 import { Icon } from "../shell/icons";
 import { HubMark } from "../ui/HubMark";
 import { PageBand } from "../ui/PageBand";
-import { useHubList, type HubRow } from "./api";
+import { ALL, useHubList, type HubProperty, type HubRow } from "./api";
 import { dollars, buildQuery, emptyCase, footText, groupRows, needYou, offersNeedsMe, parseQuery, subLine, type ViewerKind } from "./model";
 import { Row } from "./Row";
 import { CrewFeaturesOff, Empty, ListHead, LoadError, LoadingRows, NoAccess } from "./States";
@@ -18,9 +18,9 @@ import { Toolbar, type Patch } from "./Toolbar";
 /** Done and closed grows by this many rows at a time, whatever the API's page size. */
 const DONE_STEP = 25;
 
-interface ListProps { communityId: string; communityName: string; viewer: ViewerKind; company: string; onLeave?: () => void }
+interface ListProps { communityId: string; communityName: string; viewer: ViewerKind; company: string; onLeave?: () => void; onProperty: (id: string) => void; onBack?: () => void }
 
-export function List({ communityId, communityName, viewer, company, onLeave }: ListProps) {
+export function List({ communityId, communityName, viewer, company, onLeave, onProperty, onBack }: ListProps) {
   const [changing,change]=useState(false), [saved,toast]=useState(false);
   useEffect(()=>{if(saved){const timer=setTimeout(()=>toast(false),3500);return ()=>clearTimeout(timer)}},[saved]);
   const search = useSearch();
@@ -79,17 +79,27 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
   const last = list.data?.pages.at(-1);
   const counts = last?.counts ?? null;
   const need = needsMe && counts ? counts.needs_me : 0;
+  const all = communityId === ALL;
   const createButton = (target:string) => first?.viewer.canCreate && (
     <button type="button" className="btn btn-primary" data-testid={"new-order-"+target} onClick={()=>navigate(location+buildQuery(search,{new:viewer==="am"?"extra_work":"service_request",item:null,followUp:null}))}>+ New work order</button>
   );
   const band = (
     <PageBand
       iconNode={<HubMark />}
-      actions={createButton("band")}
       kicker="SyncHub"
       title={communityName}
       tag={need > 0 && <button type="button" className="vrt-tag vrt-tag--caps sh-need" onClick={() => patch({ filter: "needs_me", finished: null })} data-testid="button-need-you">{needYou(need)}</button>}
-      sub={subLine(viewer, company)}
+      sub={
+        <>
+          <span className="sh-about">{subLine(viewer, company, !all)}</span>
+          {/* Phone browser: where things stand, in one line. */}
+          <span className="sh-now" data-testid="synchub-now">
+            {counts
+              ? [needsMe && !need && "You're all caught up", `${counts.open} open`, counts.late > 0 && `${counts.late} late`].filter(Boolean).join(" · ")
+              : "Loading"}
+          </span>
+        </>
+      }
       data-testid="band-synchub"
     />
   );
@@ -103,14 +113,14 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
   if (!first || !counts) {
     body = list.isError ? <LoadError onRetry={() => void list.refetch()} busy={list.isFetching} /> : <LoadingRows />;
   } else {
-    const all = uniqueRows(list.data!.pages.flatMap((p) => p.items));
-    const rows = first.filter === "done" ? all.slice(0, limit) : all;
-    const more = list.hasNextPage || rows.length < all.length;
+    const loaded = uniqueRows(list.data!.pages.flatMap((p) => p.items));
+    const rows = first.filter === "done" ? loaded.slice(0, limit) : loaded;
+    const more = list.hasNextPage || rows.length < loaded.length;
     const showMore = () => {
       if (first.filter === "done") {
         // After a failed load the rows never came, so ask again without skipping ahead.
-        if (limit <= all.length) setOpened({ view, limit: limit + DONE_STEP });
-        if (limit + DONE_STEP <= all.length || !list.hasNextPage) return;
+        if (limit <= loaded.length) setOpened({ view, limit: limit + DONE_STEP });
+        if (limit + DONE_STEP <= loaded.length || !list.hasNextPage) return;
       }
       // A place in the list can disappear while it is open; loading from the top finds it again.
       if (list.isFetchNextPageError) void list.refetch().then((r) => { if (!r.isError) void list.fetchNextPage(); });
@@ -123,7 +133,14 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
     body = (
       <div className={list.isPlaceholderData ? "sh-stale" : undefined} aria-busy={list.isPlaceholderData}>
         {rows.length === 0 ? (
-          <Empty create={createButton("empty")} reason={emptyCase(first.query, first.filter, counts)} viewer={viewer} property={communityName} company={company} q={first.query.q} onClear={clearAll} />
+          <Empty create={createButton("empty")} reason={emptyCase(first.query, first.filter, counts)} viewer={viewer} property={all ? "your properties" : communityName} company={company} q={first.query.q} onClear={clearAll} />
+        ) : first.properties ? (
+          <div data-testid="list-properties">
+            <ListHead />
+            {first.properties.map((p) => (
+              <Property key={p.id} property={p} onOpen={() => onProperty(p.id)}>{draw(p.items)}</Property>
+            ))}
+          </div>
         ) : (
           <div className="sh-list" data-testid="list-items">
             <ListHead />
@@ -153,9 +170,10 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
   return (
     <>
       {item && <ItemPanel id={item} rows={ordered} filter={chip} />}
+      {onBack && <button type="button" className="linkbtn sh-back" onClick={onBack} data-testid="back-all-properties">‹ All properties</button>}
       {band}
       {saved&&<div className="ib-toast" role="status">Limit saved</div>}
-      {changing&&first&&<LimitWindow community={first.community} staff={viewer==='staff'} close={()=>change(false)} done={()=>{change(false);toast(true)}}/>}
+      {changing&&first?.community&&<LimitWindow community={first.community} staff={viewer==='staff'} close={()=>change(false)} done={()=>{change(false);toast(true)}}/>}
       <div className="sh-tabrow">
         <div className="usr-tabs" role="tablist" aria-label="SyncHub sections">
           <button type="button" role="tab" id="sh-tab-work-orders" aria-selected="true" aria-controls="sh-panel" className="usr-tab is-active" data-testid="tab-work-orders">
@@ -163,7 +181,7 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
             <span className={"usr-tab-pill" + (need > 0 ? " hot" : "")} data-testid="pill-work-orders">{counts ? (need > 0 ? `${need} for you` : `${counts.open} open`) : "–"}</span>
           </button>
         </div>
-        {viewer!=="crew"&&first?.community.approvalLimitCents!=null&&<span className="hf-limit" data-testid="approval-limit">Approval limit <b>{dollars(first.community.approvalLimitCents)}</b> {['pm','staff'].includes(viewer)&&<button className="linkbtn" data-testid="limit-change" onClick={()=>change(true)}>Change</button>}</span>}
+        {viewer!=="crew"&&first?.community?.approvalLimitCents!=null&&<span className="hf-limit" data-testid="approval-limit">Approval limit <b>{dollars(first.community.approvalLimitCents)}</b> {['pm','staff'].includes(viewer)&&<button className="linkbtn" data-testid="limit-change" onClick={()=>change(true)}>Change</button>}</span>}
         {viewer !== "crew" && <Link href="/schedule" className="sh-schedlink" data-testid="link-contract-schedule"><Icon name="calendar" size={15} /> Contract schedule ›</Link>}
       </div>
       <div id="sh-panel" role="tabpanel" aria-labelledby="sh-tab-work-orders" className="sh">
@@ -177,6 +195,33 @@ export function List({ communityId, communityName, viewer, company, onLeave }: L
         )}
       </div>
     </>
+  );
+}
+
+/** One property on the list across all of them. Past three work orders, the rest are inside the property. */
+function Property({ property: p, onOpen, children }: { property: HubProperty; onOpen: () => void; children: ReactNode }) {
+  const hidden = p.total - p.items.length;
+  const hiddenNeeds = p.needsMe - p.items.filter((r) => r.needsMe.needs).length;
+  return (
+    <section className="sh-prop" aria-labelledby={"prop-" + p.id} data-testid={"property-" + p.id}>
+      <h2 id={"prop-" + p.id}>
+        <button type="button" onClick={onOpen} data-testid={"open-property-" + p.id}>{p.name}</button>
+        <small>
+          {p.needsMe > 0 && <><b>{p.needsMe}</b> {p.needsMe === 1 ? "needs" : "need"} you</>}
+          {p.needsMe > 0 && p.late > 0 && " · "}
+          {p.late > 0 && <><b className="late">{p.late}</b> late</>}
+        </small>
+      </h2>
+      <div className="sh-list">
+        {children}
+        {hidden > 0 && (
+          <button type="button" className="sh-all" onClick={onOpen} data-testid={"see-all-" + p.id}>
+            <span><b>See all {p.total}</b> at {p.name}{hiddenNeeds > 0 && `, ${hiddenNeeds} more for you`}</span>
+            <Icon name="caret" size={16} />
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 

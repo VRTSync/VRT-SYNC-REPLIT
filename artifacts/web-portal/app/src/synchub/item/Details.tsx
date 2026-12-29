@@ -7,12 +7,14 @@ export function Details({ item: i }: { item: HubItem }) {
   const p = i.price,
     a = i.approval,
     parent = i.followUpOf;
-  const field = (name: string, value?: ReactNode) => (
-    <div>
-      <dt>{name}</dt>
-      <dd>{value || <span className="ib-muted">Not set</span>}</dd>
-    </div>
-  );
+  // Nothing to say, nothing shown.
+  const field = (name: string, value?: ReactNode) =>
+    value ? (
+      <div>
+        <dt>{name}</dt>
+        <dd>{value}</dd>
+      </div>
+    ) : null;
   return (
     <Section title="Details" icon="file" tone="navy" data-testid="details">
       <dl className="ib-fields">

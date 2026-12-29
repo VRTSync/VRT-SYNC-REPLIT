@@ -206,13 +206,18 @@ function Editor({
   }, [id]);
   // Only a plain new work order is kept. One started from the map or a finished job already knows its details.
   const userId = useMe().data?.user.id;
-  const [store] = useState(() => (parent || linked || missing || area ? null : draftKey(userId, "new", kind)));
+  const [store] = useState(() =>
+    parent || linked || missing || area ? null : draftKey(userId, "new", kind),
+  );
   const [kept] = useState(() => readDraft<{ property: string; d: Partial<Draft> }>(store));
   const [restored, restore] = useState(!!kept);
   const [d, set] = useState<Draft>(() => ({
     type: (parent?.type as Kind) || kind,
     asset: linked ? { id: linked.id, name: linked.name } : undefined,
-    category: (parent?.category as Category) || (linked && groupOf(linked.layerKey, linked.subLayerKey).category) || "",
+    category:
+      (parent?.category as Category) ||
+      (linked && groupOf(linked.layerKey, linked.subLayerKey).category) ||
+      "",
     title: parent ? ("Follow-up: " + parent.title).slice(0, 120) : "",
     description: area?.description ?? "",
     locationText: parent?.location.text ?? linked?.name ?? "",
@@ -283,7 +288,7 @@ function Editor({
   }
   const list = useHubList(id, parseQuery(search, offersNeedsMe(viewer)));
   const first = list.data?.pages[0];
-  const limits = first?.community.id === id ? first.community : undefined;
+  const limits = first?.community?.id === id ? first.community : undefined;
   const allowed = !!limits && first?.viewer.canCreate;
   const token = useMapConfig(!!id).data?.mapboxToken;
   const routeKey = ["synchub", "route-options", id, d.category];
@@ -325,6 +330,20 @@ function Editor({
   const hint = (k: string) =>
     tried && errors[k] ? <div className="cr-error">{hints[k] ?? errors[k]}</div> : null;
   const disabled = !id || !allowed || !!progress;
+  // On a phone the form is three short steps. Everywhere else it is one page.
+  const narrow = useNarrow();
+  const [step, goTo] = useState(0);
+  const here = Object.keys(errors).filter((k) => !narrow || STEPS[step].keys.includes(k));
+  function move(to: number) {
+    if (to > step && here.length) {
+      check(true);
+      focusNotice();
+      return;
+    }
+    check(false);
+    goTo(to);
+    body.current?.scrollTo(0, 0);
+  }
   function pickPhotos(files: File[]) {
     mark(true);
     if (files.some((f) => !f.type.startsWith("image/")) || files.length + d.photos.length > 10) {
@@ -339,6 +358,8 @@ function Editor({
     if (lock.current || discard) return;
     check(true);
     if (Object.keys(errors).length) {
+      const first = STEPS.findIndex((s) => s.keys.some((k) => errors[k]));
+      if (first >= 0) goTo(first);
       focusNotice();
       return;
     }
@@ -442,7 +463,21 @@ function Editor({
           <>
             {missing && <p role="alert">That map item couldn't be found.</p>}
             {parent && <div className="cr-follow">Follow-up to #{parent.number}</div>}
-            <div className="cr-body" ref={body}>
+            {narrow && (
+              <ol className="cr-steps" aria-label="Steps" data-testid="create-steps">
+                {STEPS.map((s, n) => (
+                  <li
+                    key={s.name}
+                    aria-current={n === step ? "step" : undefined}
+                    className={n < step ? "done" : ""}
+                  >
+                    <i>{n < step ? <Icon name="tick" size={12} /> : n + 1}</i>
+                    {s.name}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <div className="cr-body" ref={body} data-step={narrow ? step : undefined}>
               <div ref={notice}>
                 {discard ? (
                   <div className="cr-alert amber" tabIndex={-1} role="alert">
@@ -454,7 +489,14 @@ function Editor({
                     >
                       Keep editing
                     </button>
-                    <button className="btn" data-testid="discard" onClick={() => { clearDraft(store); close(); }}>
+                    <button
+                      className="btn"
+                      data-testid="discard"
+                      onClick={() => {
+                        clearDraft(store);
+                        close();
+                      }}
+                    >
                       Discard
                     </button>
                   </div>
@@ -465,12 +507,12 @@ function Editor({
                         <b>Couldn't send.</b> {error}
                       </div>
                     )}
-                    {tried && Object.keys(errors).length > 0 && (
+                    {tried && here.length > 0 && (
                       <div className="cr-alert" tabIndex={-1} role="alert" data-testid="missing-fields">
                         <b>A few things are missing</b>
                         <ul>
-                          {Object.values(errors).map((v) => (
-                            <li key={v}>{v}</li>
+                          {here.map((k) => (
+                            <li key={k}>{errors[k]}</li>
                           ))}
                         </ul>
                       </div>
@@ -497,7 +539,7 @@ function Editor({
                   </div>
                 )}
                 {picker && (
-                  <>
+                  <div className="cr-s0">
                     <Heading icon="home">Property</Heading>
                     <select
                       data-testid="create-property"
@@ -519,7 +561,7 @@ function Editor({
                       ))}
                     </select>
                     {hint("property")}
-                  </>
+                  </div>
                 )}
                 {id && list.isError && (
                   <button
@@ -532,298 +574,357 @@ function Editor({
                 )}
                 {limits && !allowed && <div role="alert">You can't send work orders here</div>}
                 <fieldset disabled={disabled}>
-                  <Heading icon="file">What kind of work</Heading>
-                  <div className="cr-radios" role="radiogroup" aria-label="Kind">
-                    {KINDS.map((k, n) => (
-                      <label key={k}>
+                  <div className="cr-s0">
+                    <Heading icon="file">What kind of work</Heading>
+                    <div className="cr-radios kinds" role="radiogroup" aria-label="Kind">
+                      {KINDS.map((k, n) => (
+                        <label key={k}>
+                          <input
+                            type="radio"
+                            name="order-kind"
+                            data-testid={"kind-" + k}
+                            checked={d.type === k}
+                            onChange={() => patch({ type: k })}
+                          />
+                          <i className={n ? "xw" : "sr"} aria-hidden="true">
+                            <Icon name={n ? "dollar" : "tick"} size={18} />
+                          </i>
+                          <span>
+                            <b>{KIND_LABEL[k]}</b>
+                            <small>
+                              {am
+                                ? n
+                                  ? "Price a job"
+                                  : "Log covered work"
+                                : n
+                                  ? "Outside the contract. Needs a price and approval."
+                                  : "Covered by the contract. No charge."}
+                            </small>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <Heading icon="grid">Category *</Heading>
+                    <div
+                      className={"cr-radios cats " + bad("category")}
+                      role="radiogroup"
+                      aria-label="Category"
+                    >
+                      {CATEGORIES.map((c) => (
+                        <label key={c}>
+                          <input
+                            type="radio"
+                            name="order-category"
+                            data-testid={"category-" + c}
+                            checked={d.category === c}
+                            onChange={() => patch({ category: c, routeTo: "auto" })}
+                          />
+                          <i className={"cat-" + c} aria-hidden="true">
+                            <CategoryIcon category={c} />
+                          </i>
+                          <span>{CATEGORY_LABEL[c]}</span>
+                        </label>
+                      ))}
+                    </div>
+                    {hint("category")}
+                    <div className={bad("contractor")}>
+                      <RoutePreview
+                        key={id + d.category}
+                        d={d}
+                        viewer={viewer}
+                        options={options}
+                        limit={limits?.approvalLimitCents}
+                        choose={(routeTo) => patch({ routeTo })}
+                        retry={route.isError ? () => void route.refetch() : undefined}
+                      />
+                    </div>
+                    {hint("contractor")}
+                  </div>
+                  <div className="cr-s1">
+                    <Heading icon="file">Details</Heading>
+                    <label>
+                      Title * <small>{d.title.length} / 120</small>
+                      <input
+                        className={bad("title")}
+                        data-testid="order-title"
+                        maxLength={120}
+                        value={d.title}
+                        onChange={(e) => patch({ title: e.target.value })}
+                        placeholder={d.asset ? `What's wrong with ${d.asset.name}?` : "What needs doing?"}
+                      />
+                    </label>
+                    {hint("title")}
+                    <label>
+                      Description <small>{d.description.length} / 2,000</small>
+                      <textarea
+                        className={bad("description")}
+                        data-testid="order-description"
+                        maxLength={2000}
+                        value={d.description}
+                        onChange={(e) => patch({ description: e.target.value })}
+                        placeholder="Add details for the contractor (optional)"
+                      />
+                    </label>
+                    {hint("description")}
+                    {!am && (
+                      <label className={"cr-safety" + (d.safety ? " on" : "")}>
+                        <i aria-hidden="true">
+                          <Icon name="alert" size={18} />
+                        </i>
                         <input
-                          type="radio"
-                          name="order-kind"
-                          data-testid={"kind-" + k}
-                          checked={d.type === k}
-                          onChange={() => patch({ type: k })}
+                          type="checkbox"
+                          data-testid="order-safety"
+                          checked={d.safety}
+                          onChange={(e) => patch({ safety: e.target.checked })}
                         />
                         <span>
-                          <b>{KIND_LABEL[k]}</b>
-                          <small>
-                            {am
-                              ? n
-                                ? "Price a job"
-                                : "Log covered work"
-                              : n
-                                ? "Outside the contract. Needs a price and approval."
-                                : "Covered by the contract. No charge."}
-                          </small>
+                          <b>Safety issue</b>
+                          <small>Someone could get hurt. It goes to the top of everyone's list.</small>
                         </span>
-                      </label>
-                    ))}
-                  </div>
-                  <Heading icon="grid">Category *</Heading>
-                  <div
-                    className={"cr-radios cats " + bad("category")}
-                    role="radiogroup"
-                    aria-label="Category"
-                  >
-                    {CATEGORIES.map((c) => (
-                      <label key={c}>
-                        <input
-                          type="radio"
-                          name="order-category"
-                          data-testid={"category-" + c}
-                          checked={d.category === c}
-                          onChange={() => patch({ category: c, routeTo: "auto" })}
-                        />
-                        <i className={"cat-" + c} aria-hidden="true">
-                          <CategoryIcon category={c} />
-                        </i>
-                        <span>{CATEGORY_LABEL[c]}</span>
-                      </label>
-                    ))}
-                  </div>
-                  {hint("category")}
-                  <div className={bad("contractor")}>
-                    <RoutePreview
-                      key={id + d.category}
-                      d={d}
-                      viewer={viewer}
-                      options={options}
-                      limit={limits?.approvalLimitCents}
-                      choose={(routeTo) => patch({ routeTo })}
-                      retry={route.isError ? () => void route.refetch() : undefined}
-                    />
-                  </div>
-                  {hint("contractor")}
-                  <Heading icon="file">Details</Heading>
-                  <label>
-                    Title * <small>{d.title.length} / 120</small>
-                    <input
-                      className={bad("title")}
-                      data-testid="order-title"
-                      maxLength={120}
-                      value={d.title}
-                      onChange={(e) => patch({ title: e.target.value })}
-                      placeholder={d.asset ? `What's wrong with ${d.asset.name}?` : "What needs doing?"}
-                    />
-                  </label>
-                  {hint("title")}
-                  <label>
-                    Description <small>{d.description.length} / 2,000</small>
-                    <textarea
-                      className={bad("description")}
-                      data-testid="order-description"
-                      maxLength={2000}
-                      value={d.description}
-                      onChange={(e) => patch({ description: e.target.value })}
-                      placeholder="Add details for the contractor (optional)"
-                    />
-                  </label>
-                  {hint("description")}
-                  {!am && (
-                    <label className={"cr-check " + (d.safety ? "danger" : "")}>
-                      <input
-                        type="checkbox"
-                        data-testid="order-safety"
-                        checked={d.safety}
-                        onChange={(e) => patch({ safety: e.target.checked })}
-                      />
-                      Safety issue: someone could get hurt
-                    </label>
-                  )}
-                  <Heading icon="map" note={token ? "A pin, a description, or both" : "Description required"}>
-                    Where *
-                  </Heading>
-                  {d.asset && (
-                    <div data-testid="linked-asset">
-                      On the map: {d.asset.name}{" "}
-                      <button
-                        type="button"
-                        className="linkbtn"
-                        data-testid="unlink-asset"
-                        onClick={() => {
-                          clearAssetParam();
-                          patch({ asset: undefined, location: null, locationText: "" });
-                        }}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  )}
-                  {!token && d.location && (
-                    <div>
-                      <small>
-                        {d.location.lat.toFixed(6)}, {d.location.lng.toFixed(6)}
-                      </small>
-                      <button
-                        className="linkbtn"
-                        data-testid="remove-pin"
-                        onClick={() => patch({ location: null })}
-                      >
-                        Remove pin
-                      </button>
-                    </div>
-                  )}
-                  {id && token && (
-                    <Suspense fallback={<p>Loading map…</p>}>
-                      <PinPicker
-                        key={id}
-                        community={id}
-                        token={token}
-                        pin={d.location}
-                        change={(location) => patch({ location })}
-                      />
-                    </Suspense>
-                  )}
-                  <label>
-                    Describe the spot <small>{d.locationText.length} / 200</small>
-                    <input
-                      className={bad("where")}
-                      data-testid="order-spot"
-                      maxLength={200}
-                      value={d.locationText}
-                      onChange={(e) => patch({ locationText: e.target.value })}
-                      placeholder="Near the clubhouse entrance"
-                    />
-                  </label>
-                  {hint("where")}
-                  <Heading icon="upload" note="Optional · up to 10">
-                    Photos
-                  </Heading>
-                  <div className={"cr-photos " + bad("photos")}>
-                    {d.photos.map((p) => (
-                      <Thumbnail
-                        key={p.key}
-                        photo={p}
-                        done={urls.has(p.key)}
-                        busy={!!progress}
-                        remove={() => {
-                          fileWarning("");
-                          patch({ photos: d.photos.filter((f) => f !== p) });
-                        }}
-                      />
-                    ))}
-                    {d.photos.length < 10 && (
-                      <label className="cr-add">
-                        + Add photos
-                        <input
-                          data-testid="order-photos"
-                          type="file"
-                          multiple
-                          accept="image/*"
-                          onChange={(e) => {
-                            pickPhotos(Array.from(e.target.files ?? []));
-                            e.target.value = "";
-                          }}
-                        />
                       </label>
                     )}
                   </div>
-                  {hint("photos")}
-                  {fileError && (
-                    <button
-                      className="linkbtn"
-                      data-testid="clear-photo-error"
-                      onClick={() => fileWarning("")}
+                  <div className="cr-s2">
+                    <Heading
+                      icon="map"
+                      note={token ? "A pin, a description, or both" : "Description required"}
                     >
-                      Keep current photos
-                    </button>
-                  )}
-                  <label className="cr-check">
-                    <input
-                      type="checkbox"
-                      data-testid="require-completion"
-                      checked={d.requireCompletionPhoto}
-                      onChange={(e) => patch({ requireCompletionPhoto: e.target.checked })}
-                    />
-                    Require a photo when it's completed
-                  </label>
-                  {priced && (
-                    <>
-                      <Heading icon="dollar">Price *</Heading>
-                      <label>
-                        Job total
-                        <input
-                          data-testid="order-price"
-                          inputMode="decimal"
-                          className={bad("price")}
-                          placeholder="$0.00"
-                          value={d.price}
-                          onChange={(e) => patch({ price: e.target.value })}
-                          onBlur={() => {
-                            const n = cents(d.price);
-                            if (n && Number.isFinite(n))
-                              patch({
-                                price: (n / 100).toLocaleString("en-US", {
-                                  style: "currency",
-                                  currency: "USD",
-                                }),
-                              });
+                      Where *
+                    </Heading>
+                    {d.asset && (
+                      <div data-testid="linked-asset">
+                        On the map: {d.asset.name}{" "}
+                        <button
+                          type="button"
+                          className="linkbtn"
+                          data-testid="unlink-asset"
+                          onClick={() => {
+                            clearAssetParam();
+                            patch({ asset: undefined, location: null, locationText: "" });
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    )}
+                    {!token && d.location && (
+                      <div>
+                        <small>
+                          {d.location.lat.toFixed(6)}, {d.location.lng.toFixed(6)}
+                        </small>
+                        <button
+                          className="linkbtn"
+                          data-testid="remove-pin"
+                          onClick={() => patch({ location: null })}
+                        >
+                          Remove pin
+                        </button>
+                      </div>
+                    )}
+                    {id && token && (
+                      <Suspense fallback={<p>Loading map…</p>}>
+                        <PinPicker
+                          key={id}
+                          community={id}
+                          token={token}
+                          pin={d.location}
+                          change={(location) => patch({ location })}
+                        />
+                      </Suspense>
+                    )}
+                    <label>
+                      Describe the spot <small>{d.locationText.length} / 200</small>
+                      <input
+                        className={bad("where")}
+                        data-testid="order-spot"
+                        maxLength={200}
+                        value={d.locationText}
+                        onChange={(e) => patch({ locationText: e.target.value })}
+                        placeholder="Near the clubhouse entrance"
+                      />
+                    </label>
+                    {hint("where")}
+                  </div>
+                  <div className="cr-s1">
+                    <Heading icon="upload" note="Optional · up to 10">
+                      Photos
+                    </Heading>
+                    <div className={"cr-photos " + bad("photos")}>
+                      {d.photos.map((p) => (
+                        <Thumbnail
+                          key={p.key}
+                          photo={p}
+                          done={urls.has(p.key)}
+                          busy={!!progress}
+                          remove={() => {
+                            fileWarning("");
+                            patch({ photos: d.photos.filter((f) => f !== p) });
                           }}
                         />
-                      </label>
-                      {hint("price")}
-                      <label>
-                        Quote or invoice PDF <small>Optional · up to 20 MB</small>
-                      </label>
-                      <div className={bad("pdf")}>
-                        {d.pdf ? (
-                          <div className="cr-file">
-                            {d.pdf.file.name} ·{" "}
-                            {(d.pdf.file.size / 1024).toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
-                            KB{" "}
-                            <button
-                              aria-label="Remove PDF"
-                              data-testid="remove-pdf"
-                              onClick={() => patch({ pdf: null })}
-                            >
-                              ×
-                            </button>
-                          </div>
-                        ) : (
-                          <label className="cr-add">
-                            + Attach PDF
-                            <input
-                              type="file"
-                              accept="application/pdf"
-                              data-testid="order-pdf"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                if (f) patch({ pdf: newPending([f])[0] });
-                              }}
-                            />
-                          </label>
-                        )}
-                      </div>
-                      {hint("pdf")}
-                      <p className="cr-later">Fill in from the PDF · Coming later</p>
-                    </>
-                  )}
+                      ))}
+                      {d.photos.length < 10 && (
+                        <label className="cr-add">
+                          + Add photos
+                          <input
+                            data-testid="order-photos"
+                            type="file"
+                            multiple
+                            accept="image/*"
+                            onChange={(e) => {
+                              pickPhotos(Array.from(e.target.files ?? []));
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+                    {hint("photos")}
+                    {fileError && (
+                      <button
+                        className="linkbtn"
+                        data-testid="clear-photo-error"
+                        onClick={() => fileWarning("")}
+                      >
+                        Keep current photos
+                      </button>
+                    )}
+                  </div>
+                  <div className="cr-s2">
+                    <label className="cr-check">
+                      <input
+                        type="checkbox"
+                        data-testid="require-completion"
+                        checked={d.requireCompletionPhoto}
+                        onChange={(e) => patch({ requireCompletionPhoto: e.target.checked })}
+                      />
+                      Require a photo when it's completed
+                    </label>
+                    {priced && (
+                      <>
+                        <Heading icon="dollar">Price *</Heading>
+                        <label>
+                          Job total
+                          <input
+                            data-testid="order-price"
+                            inputMode="decimal"
+                            className={bad("price")}
+                            placeholder="$0.00"
+                            value={d.price}
+                            onChange={(e) => patch({ price: e.target.value })}
+                            onBlur={() => {
+                              const n = cents(d.price);
+                              if (n && Number.isFinite(n))
+                                patch({
+                                  price: (n / 100).toLocaleString("en-US", {
+                                    style: "currency",
+                                    currency: "USD",
+                                  }),
+                                });
+                            }}
+                          />
+                        </label>
+                        {hint("price")}
+                        <label>
+                          Quote or invoice PDF <small>Optional · up to 20 MB</small>
+                        </label>
+                        <div className={bad("pdf")}>
+                          {d.pdf ? (
+                            <div className="cr-file">
+                              {d.pdf.file.name} ·{" "}
+                              {(d.pdf.file.size / 1024).toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
+                              KB{" "}
+                              <button
+                                aria-label="Remove PDF"
+                                data-testid="remove-pdf"
+                                onClick={() => patch({ pdf: null })}
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ) : (
+                            <label className="cr-add">
+                              + Attach PDF
+                              <input
+                                type="file"
+                                accept="application/pdf"
+                                data-testid="order-pdf"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) patch({ pdf: newPending([f])[0] });
+                                }}
+                              />
+                            </label>
+                          )}
+                        </div>
+                        {hint("pdf")}
+                      </>
+                    )}
+                  </div>
                 </fieldset>
               </div>
             </div>
             <footer>
               <span role="status">{progress || summary}</span>
-              <button
-                className="btn btn-secondary"
-                data-testid="cancel-create"
-                disabled={!!progress || discard}
-                onClick={cancel}
-              >
-                Cancel
-              </button>
-              <button
-                className="btn btn-primary"
-                data-testid="send-order"
-                disabled={!!progress || discard}
-                onClick={submit}
-              >
-                {error ? "Try again" : priced ? "Send for approval" : "Send"}
-              </button>
+              {narrow && step > 0 ? (
+                <button
+                  className="btn btn-secondary"
+                  data-testid="create-back"
+                  disabled={!!progress || discard}
+                  onClick={() => move(step - 1)}
+                >
+                  Back
+                </button>
+              ) : (
+                <button
+                  className="btn btn-secondary"
+                  data-testid="cancel-create"
+                  disabled={!!progress || discard}
+                  onClick={cancel}
+                >
+                  Cancel
+                </button>
+              )}
+              {narrow && step < STEPS.length - 1 ? (
+                <button
+                  className="btn btn-primary"
+                  data-testid="create-next"
+                  disabled={disabled || discard}
+                  onClick={() => move(step + 1)}
+                >
+                  Next
+                </button>
+              ) : (
+                <button
+                  className="btn btn-primary"
+                  data-testid="send-order"
+                  disabled={!!progress || discard}
+                  onClick={submit}
+                >
+                  {error ? "Try again" : priced ? "Send for approval" : "Send"}
+                </button>
+              )}
             </footer>
           </>
         )}
       </div>
     </div>
   );
+}
+const STEPS = [
+  { name: "What", keys: ["property", "category", "contractor"] },
+  { name: "Details", keys: ["title", "description", "photos"] },
+  { name: "Where", keys: ["where", "price", "pdf"] },
+];
+function useNarrow() {
+  const query = "(max-width: 599px)";
+  const [narrow, set] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const change = () => set(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  return narrow;
 }
 function Sent({ item, open, another }: { item: HubItem; open: () => void; another: () => void }) {
   const row: HubRow = {

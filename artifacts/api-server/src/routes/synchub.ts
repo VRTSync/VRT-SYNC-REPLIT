@@ -39,6 +39,11 @@ export function registerSyncHubRoutes(app: Express) {
     hubRoute((req, a) => storage.listItems(a, String(req.params.communityId), req.query)),
   );
   app.get(
+    "/api/synchub/items",
+    requireAuth,
+    hubRoute((req, a) => storage.listAllItems(a, req.query)),
+  );
+  app.get(
     "/api/synchub/items/:id",
     requireAuth,
     hubRoute((req, a) => storage.getItem(a, String(req.params.id))),

@@ -72,6 +72,11 @@ async function start(page: Page, s: Setup) {
       if (status) return json({ error: 'nope' }, status);
       return json(answer(s, p));
     }
+    if (url.pathname === '/api/synchub/items') {
+      const all = answer(s, url.searchParams);
+      const properties = all.items.length ? communities.map((c) => ({ ...c, total: all.items.length, needsMe: all.items.filter((i) => i.needsMe.needs).length, late: 0, items: all.items.slice(0, 3).map((i) => ({ ...i, id: c.id + i.id, communityId: c.id, communityName: c.name })) })) : [];
+      return json({ ...all, community: null, properties, items: properties.flatMap((p) => p.items), nextCursor: null });
+    }
     if (url.pathname.startsWith("/api/synchub/items/")) return json({error:"Not found"},404);
     if (url.pathname.startsWith('/api/')) return json(url.pathname.endsWith('unread-count') ? { count: 0 } : []);
     return route.abort();
@@ -114,11 +119,8 @@ for (const role of ['admin', 'property_manager', 'hoa_admin', 'hoa_member', 'con
   test(`sidebar for ${role}: SyncHub replaces Tasks and Requests, badge only where something can wait`, async ({ page }) => {
     await start(page, { role, needsYou: { total: 1, communities: [{ id: 'villas', count: 1 }] } });
     await go(page, '?filter=open');
-    // Staff start on All properties, and never see counts on the picker either.
-    if (role === 'admin') {
-      await expect(page.getByTestId('badge-waiting-villas')).toHaveCount(0);
-      await page.getByTestId('button-pick-community-villas').click();
-    }
+    // Staff start on All properties.
+    if (role === 'admin') await page.getByTestId('open-property-villas').click();
     await expect(page.getByTestId('link-nav-' + id)).toHaveAttribute('aria-current', 'page');
     for (const label of ['tasks', 'my-tasks', 'requests']) await expect(page.getByTestId('link-nav-' + label)).toHaveCount(0);
     await expect(rows(page)).toHaveCount(3);
@@ -128,17 +130,39 @@ for (const role of ['admin', 'property_manager', 'hoa_admin', 'hoa_member', 'con
   });
 }
 
-test('All properties shows the picker with what waits on each; picking one opens its list', async ({ page }) => {
+test('All properties lists three work orders each; opening one shows them all, with a way back', async ({ page }) => {
   await start(page, {
     role: 'property_manager', communities: [{ id: 'villas', name: 'Villas at The Boulders' }, { id: 'college', name: 'College Hills' }],
-    needsYou: { total: 2, communities: [{ id: 'villas', count: 2 }] },
+    items: [1, 2, 3, 4, 5].map((n) => item(n, n < 5 ? you : {})),
   });
-  await go(page);
-  await expect(page.getByTestId('badge-waiting-villas')).toHaveText('2 waiting on you');
-  await expect(page.getByTestId('badge-waiting-college')).toHaveCount(0);
-  await page.getByTestId('button-pick-community-villas').click();
-  await expect(row(page, 1052)).toBeVisible();
+  await go(page, '?filter=open&q=work');
+  await go(page, '?filter=open');
+  await expect(page.getByTestId('band-synchub')).toContainText('All properties');
+  const villas = page.getByTestId('property-villas');
+  await expect(villas.locator('[data-testid^="row-item-"]')).toHaveCount(3);
+  await expect(villas.locator('h2')).toContainText('4 need you');
+  await expect(page.getByTestId('see-all-villas')).toHaveText('See all 5 at Villas at The Boulders, 1 more for you');
+  await page.getByTestId('see-all-villas').click();
+  await expect(rows(page)).toHaveCount(5);
   await expect(page.getByTestId('band-synchub')).toContainText('Villas at The Boulders');
+  await expect(page).toHaveURL(/filter=open/);
+  await page.getByTestId('back-all-properties').click();
+  await expect(page.getByTestId('property-college')).toBeVisible();
+});
+
+test('phone: one row style, with what to do in the label', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mine = item(7, { ...you, title: 'Repair the drip line', locationText: 'Building 4', daysWaiting: 5, needsMe: { needs: true, reason: 'Approve or decline', todo: 'Approve $420' } });
+  const late = item(8, { title: 'Prune the crabapples', daysLate: 1 });
+  await start(page, { role: 'property_manager', items: [mine, late] });
+  await go(page, '?filter=open');
+  await expect(page.getByTestId('mini-7')).toHaveText('Repair the drip lineBuilding 4Approve $4205 days');
+  await expect(page.getByTestId('mini-8')).toHaveText('Prune the crabapples1 day lateHigh Plains');
+  await expect(page.getByTestId('synchub-now')).toHaveText('2 open');
+  await expect(page.getByTestId('select-category')).toBeHidden();
+  await page.getByTestId('button-filters').click();
+  await expect(page.getByTestId('select-category')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test('defaults to Needs me when something waits, else All open', async ({ page }) => {
@@ -322,15 +346,15 @@ test("couldn't load offers Try again", async ({ page }) => {
   await expect(row(page, 1052)).toBeVisible();
 });
 
-test('no access: contractor wording, and choosing another property opens the picker', async ({ page }) => {
+test('no access: contractor wording, and choosing another property opens the full list', async ({ page }) => {
   await start(page, { role: 'contractor_manager', communities: [{ id: 'villas', name: 'Villas' }, { id: 'college', name: 'College Hills' }], onList: () => 403 });
   await go(page);
-  await page.getByTestId('button-pick-community-villas').click();
+  await page.getByTestId('open-property-villas').click();
   await expect(page.getByTestId('state-no-access')).toContainText("You're not on this property any more");
   await expect(page.getByTestId('state-no-access')).toContainText("Your company's contract here has ended or you were taken off this property.");
   await expect(page.getByTestId('state-error')).toHaveCount(0);
   await page.getByTestId('button-choose-property').click();
-  await expect(page.getByTestId('button-pick-community-college')).toBeVisible();
+  await expect(page.getByTestId('open-property-college')).toBeVisible();
 });
 
 test('each empty state', async ({ page }) => {
@@ -673,10 +697,8 @@ for (const panel of [true, false])
     for (const id of ["tracker", "description", "details", "photos", "history"])
       await expect(page.getByTestId(id)).toBeVisible();
   });
-test("work orders and Schedule picker wording", async ({ page }) => {
+test("Schedule picker wording", async ({ page }) => {
   await start(page, { role: "admin" });
-  await go(page);
-  await expect(page.locator(".vrt-picker-sub")).toHaveText("Choose a property to see its work orders.");
   await page.goto("/app/schedule");
   await expect(page.locator(".vrt-picker-sub")).toHaveText("Choose a property to see its schedule.");
 });
@@ -868,9 +890,13 @@ async function creation(page: Page, role: Role = "property_manager") {
 }
 async function fillOrder(page: Page) {
   const t = by(page);
+  // Phone browsers get the form in three steps.
+  const next = async () => { if (await t("create-next").isVisible()) await t("create-next").click(); };
   await t("category-irrigation").check();
   await expect(t("route-preview")).toBeVisible();
+  await next();
   await t("order-title").fill("Fix the sprinkler");
+  await next();
   await t("order-spot").fill("North garden");
 }
 async function captureOrder(page: Page, name: string) {
@@ -886,7 +912,7 @@ for (const role of ["property_manager", "hoa_admin", "contractor_manager"] as Ro
     await creation(page, role);
     const t = by(page);
     await go(page);
-    await expect(t("new-order-band")).toBeVisible();
+    await expect(t("new-order-band")).toHaveCount(0);
     await expect(t("new-order-empty")).toBeVisible();
     await t("button-plus").click();
     const labels = await page.locator('[data-testid^="link-plus-"] b').allTextContents();
@@ -897,7 +923,7 @@ for (const role of ["property_manager", "hoa_admin", "contractor_manager"] as Ro
     await t("link-plus-extra-work").click();
     await expect(t("kind-extra_work")).toBeChecked();
     await t("cancel-create").click();
-    await t("new-order-band").click();
+    await t("new-order-empty").click();
     await expect(t(role === "contractor_manager" ? "kind-extra_work" : "kind-service_request")).toBeChecked();
   });
 for (const role of ["hoa_member", "contractor"] as Role[])

@@ -13,24 +13,32 @@ export interface HubRow {
   createdAt: string;
   status: { key: string; label: string; tone: string; detail: string | null };
   waitingOn: { label: string; tone: string };
-  needsMe: { needs: boolean; reason: string | null };
+  needsMe: { needs: boolean; reason: string | null; todo?: string | null };
+  communityId?: string;
+  communityName?: string;
   /** Whole days past the planned date, or 0. */
   daysLate: number;
   /** Whole days with the same person, or 0. */
   daysWaiting: number;
   locationText: string | null;
   photoCount: number;
+  /** The first photo, for the phone list. */
+  photoId?: string | null;
   /** Last activity. */
   updatedAt: string;
   unread: number;
   reopened: boolean;
 }
+export interface HubProperty { id: string; name: string; total: number; needsMe: number; late: number; items: HubRow[] }
 export interface HubListResponse {
-  community: { id: string; name: string; approvalLimitCents:number };
+  /** Null on the list across all properties. */
+  community: { id: string; name: string; approvalLimitCents:number } | null;
   viewer: { kind: string; canCreate: boolean; crewFeatures: boolean | null; crewFeaturesRequestedAt: string | null };
   counts: HubCounts;
   items: HubRow[];
   nextCursor: string | null;
+  /** Only on the list across all properties: up to three work orders each, most urgent first. */
+  properties?: HubProperty[];
   crewFeaturesOff?: boolean;
 }
 export interface NeedsYouResponse {
@@ -41,6 +49,8 @@ export interface NeedsYouResponse {
 /** One loaded page, with the question it answers: old rows stay up while a new choice loads. */
 export interface HubPage extends HubListResponse { query: ListQuery; filter: Filter }
 
+/** Stands in for a property id on the list across all of them. */
+export const ALL = "all";
 export const listKey = (communityId: string, q: ListQuery) =>
   ["synchub", "list", communityId, q.filter, q.finished, q.category, q.kind, q.sort, q.q] as const;
 
@@ -48,7 +58,7 @@ export function getItems(communityId: string, q: ListQuery, cursor: string | nul
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries({ ...q, cursor })) if (v) p.set(k, v);
   const search = p.toString();
-  return api<HubListResponse>("/api/synchub/communities/" + encodeURIComponent(communityId) + "/items" + (search ? "?" + search : ""), { signal });
+  return api<HubListResponse>((communityId === ALL ? "/api/synchub/items" : "/api/synchub/communities/" + encodeURIComponent(communityId) + "/items") + (search ? "?" + search : ""), { signal });
 }
 
 export function useHubList(communityId: string, query: ListQuery) {

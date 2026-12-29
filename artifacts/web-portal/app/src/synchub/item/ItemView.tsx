@@ -257,9 +257,11 @@ function ItemView({
               </button>
             </div>
           )}
-          <Section title="Description" icon="file" tone="navy" data-testid="description">
-            <div className="ib-text">{item.description || <span className="ib-muted">No description.</span>}</div>
-          </Section>
+          {item.description && (
+            <Section title="Description" icon="file" tone="navy" data-testid="description">
+              <div className="ib-text">{item.description}</div>
+            </Section>
+          )}
           <Photos item={item} open={open} />
           {viewer === "crew" && (
             <Section title={"Instructions from " + company} icon="inbox" tone="amber" data-testid="instructions">

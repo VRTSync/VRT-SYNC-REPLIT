@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { CreatePanel } from "../synchub/create/CreatePanel";
-import { ItemPanel } from "../synchub/item/ItemView";
 import { errorMessage } from "../api";
 import { useCommunity } from "../community";
 import { isHoa, useMe } from "../session";
-import { useNeedsYou } from "../synchub/api";
+import { ALL } from "../synchub/api";
 import { List } from "../synchub/List";
-import { buildQuery, offersNeedsMe, viewerKind } from "../synchub/model";
-import { PropertyPicker } from "../ui/PropertyPicker";
+import { buildQuery, viewerKind } from "../synchub/model";
 
 export default function SyncHubPage() {
   const { ready, activeId, active, error, retry, setActive } = useCommunity();
@@ -23,6 +21,8 @@ export default function SyncHubPage() {
     follow = params.get("followUp");
   const item = params.get("item");
   const [denied, setDenied] = useState(false);
+  // The property opened from the list across all of them, so there is a way back.
+  const [cameFromAll, setCameFromAll] = useState<string | null>(null);
   const allowed = viewer !== "crew" && viewer !== "board";
   const close = (itemId: string | null = null) =>
     navigate("/synchub" + buildQuery(search, { new: null, asset:null, followUp: null, item: itemId }), { replace: true });
@@ -60,24 +60,23 @@ export default function SyncHubPage() {
         </div>
       </>
     );
-  else if (!activeId)
-    body = (
-      <>
-        {item && <ItemPanel id={item} />}
-        <PickProperty counted={offersNeedsMe(viewer)} />
-      </>
-    );
   else
     body = (
       <List
-        key={activeId}
-        communityId={activeId}
-        communityName={active?.name ?? ""}
+        key={activeId ?? ALL}
+        communityId={activeId ?? ALL}
+        communityName={active?.name ?? "All properties"}
         viewer={viewer}
         company={me.data?.user.companyName || "your company"}
+        onProperty={(id) => {
+          setCameFromAll(id);
+          setActive(id);
+          document.getElementById("page-content")?.scrollTo(0, 0);
+        }}
+        onBack={activeId && cameFromAll === activeId ? () => setActive(null) : undefined}
         // HOA roles belong to one property, so they have no other to choose.
         onLeave={
-          isHoa(role)
+          isHoa(role) || !activeId
             ? undefined
             : () => {
                 setActive(null);
@@ -116,20 +115,3 @@ export default function SyncHubPage() {
   );
 }
 
-function PickProperty({ counted }: { counted: boolean }) {
-  const waiting = useNeedsYou(counted).data?.communities ?? [];
-  return (
-    <PropertyPicker
-      pageTitle="SyncHub"
-      subjectLabel="work orders"
-      badgeFor={(id) => {
-        const count = waiting.find((c) => c.id === id)?.count;
-        return count ? (
-          <span className="sh-waiting" data-testid={"badge-waiting-" + id}>
-            {count} waiting on you
-          </span>
-        ) : null;
-      }}
-    />
-  );
-}

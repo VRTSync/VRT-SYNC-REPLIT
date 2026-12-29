@@ -26,7 +26,7 @@ export function ItemHeader({
   const href = "/synchub/items/" + encodeURIComponent(i.id);
   const row: HubRow = {
     ...i,
-    needsMe: { needs: i.needsMe.needs, reason: i.needsMe.reason ?? null },
+    needsMe: { needs: i.needsMe.needs, reason: i.needsMe.reason ?? null, todo: null },
     locationText: i.location.text,
     photoCount: i.photos.length,
     updatedAt: i.createdAt,

@@ -10,7 +10,7 @@ export function LimitWindow({
   close,
   done,
 }: {
-  community: HubListResponse["community"];
+  community: NonNullable<HubListResponse["community"]>;
   staff: boolean;
   close: () => void;
   done: () => void;

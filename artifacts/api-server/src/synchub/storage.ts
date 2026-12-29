@@ -170,7 +170,8 @@ function summary(
   since: Date = i.createdAt,
 ) {
   const live = !v.former && !flow.isFinished(i),
-    daysLate = live ? flow.daysLate(i, now) : 0;
+    daysLate = live ? flow.daysLate(i, now) : 0,
+    need = policy.needsMe(v, i, limit, now);
   return {
     daysLate,
     // Days with the same person. A date still to come is an answer, so nobody is keeping it waiting.
@@ -185,125 +186,154 @@ function summary(
     createdAt: i.createdAt,
     status: statusFor(v, i, limit, now),
     waitingOn: policy.waitingOnFor(v, i, limit, names),
-    needsMe: policy.needsMe(v, i, limit, now),
+    needsMe: { ...need, todo: need.needs ? todo(need.reason, v, i) : null },
+  };
+}
+/** The next step in a few words, with the amount when there is one to decide. */
+function todo(reason: string, v: HubViewer, i: HubItem) {
+  const price = policy.seesPrices(v) && i.priceCents != null ? " " + money(i.priceCents) : "";
+  if (reason === "Approve or decline") return "Approve" + price;
+  if (reason.startsWith("Review the price")) return "Review" + price;
+  return reason.replace("Send it to", "Send to").replace("Reopened: acknowledge", "Acknowledge again");
+}
+type ListQuery = z.infer<typeof listQuery>;
+/** Everything on one property that this person may see, before any filter is chosen. */
+async function listRows(tx: Tx, a: Actor, id: string, access: boolean, q: ListQuery, now: Date) {
+  const ctx = await scope(tx, a, id, false, access);
+  const off = policy.crewFeaturesOff(ctx.viewer, ctx.company);
+  const rows = off
+    ? []
+    : await tx
+        .select({
+          item: hubItems,
+          link: hubItemCompanies,
+          contractor: companies.name,
+          pendingOverride: sql<boolean>`exists(select 1 from hub_overrides o where o.item_id=${hubItems.id} and o.authorized_by_user_id=${a.id} and o.state='pending')`,
+          // The item page's photos: a former contractor sees those from before it was moved.
+          photoCount: sql<number>`(select count(*)::int from hub_files f where f.item_id=${hubItems.id} and f.kind='item_photo' and (${hubItemCompanies.removedAt} is null or f.created_at<=${hubItemCompanies.removedAt}))`,
+          photoId: sql<string | null>`(select f.id from hub_files f where f.item_id=${hubItems.id} and f.kind='item_photo' and (${hubItemCompanies.removedAt} is null or f.created_at<=${hubItemCompanies.removedAt}) order by f.created_at, f.id limit 1)`,
+        })
+        .from(hubItems)
+        .leftJoin(
+          hubItemCompanies,
+          and(
+            policy.visibleHubLink(),
+            eq(hubItemCompanies.itemId, hubItems.id),
+            eq(hubItemCompanies.companyId, a.companyId ?? ""),
+          ),
+        )
+        .leftJoin(companies, eq(companies.id, hubItems.contractorCompanyId))
+        .where(
+          and(
+            eq(hubItems.communityId, id),
+            inArray(hubItems.type, ["service_request", "extra_work"]),
+            q.category ? eq(hubItems.category, q.category) : undefined,
+            q.kind ? eq(hubItems.type, q.kind) : undefined,
+          ),
+        );
+  const viewers = new Map<string, HubViewer>();
+  for (const { item, link, pendingOverride } of rows) {
+    const v = policy.hubViewer(a, item, { ...ctx, companies: link ? [link] : [], pendingOverride });
+    if (
+      v &&
+      (!q.q ||
+        [item.title, item.description, item.locationText, `#${item.number}`].some((x) =>
+          x?.toLowerCase().includes(q.q!.toLowerCase()),
+        ))
+    )
+      viewers.set(item.id, v);
+  }
+  const stats = await activity(tx, a, viewers);
+  const since = await latestStep(tx, [...viewers.keys()]);
+  const visible = rows.flatMap(({ item: i, contractor, photoCount, photoId }) => {
+    const v = viewers.get(i.id);
+    if (!v) return [];
+    const lanes = stats.get(i.id) ?? [];
+    const unread = lanes.reduce((n, l) => n + l.unread, 0);
+    const updatedAt = new Date(
+      lanes.reduce(
+        (max, l) => (l.latest ? Math.max(max, new Date(l.latest).getTime()) : max),
+        +(v.removedAt ?? i.updatedAt),
+      ),
+    );
+    const row = {
+      ...summary(
+        i,
+        v,
+        ctx.community.limit,
+        { management: ctx.management, contractor: contractor ?? "Contractor" },
+        now,
+        since.get(i.id),
+      ),
+      communityId: id,
+      communityName: ctx.community.name,
+      locationText: i.locationText,
+      photoCount,
+      photoId,
+      updatedAt,
+      unread,
+      reopened: !v.former && flow.isReopened(i),
+    };
+    return [
+      {
+        row,
+        // Reroutes happen before completion. Later finishes are outside the former viewer’s snapshot.
+        done: !v.former && flow.isFinished(i),
+        finished: v.former ? "moved" : i.status === "handled_outside" ? "outside" : i.status,
+      },
+    ];
+  });
+  return { ctx, off, visible };
+}
+type ListRows = Awaited<ReturnType<typeof listRows>>["visible"];
+function pickRows(visible: ListRows, viewer: HubViewer, q: ListQuery) {
+  const counts = {
+    needs_me: visible.filter((x) => x.row.needsMe.needs).length,
+    open: visible.filter((x) => !x.done).length,
+    late: visible.filter((x) => x.row.daysLate).length,
+    unread: visible.filter((x) => x.row.unread).length,
+    done: visible.filter((x) => x.done).length,
+  };
+  const filter = q.filter ?? (counts.needs_me ? "needs_me" : "open");
+  const sort = q.sort ?? (policy.offersNeedsMe(viewer) ? "needs_me" : "recent");
+  const items = visible
+    .filter(({ row, done, finished }) =>
+      filter === "needs_me"
+        ? row.needsMe.needs
+        : filter === "late"
+          ? row.daysLate > 0
+        : filter === "unread"
+          ? row.unread > 0
+          : filter === "done"
+            ? done && (!q.finished || q.finished === "all" || q.finished === finished)
+            : !done,
+    )
+    .map((x) => x.row);
+  const openSafety = new Set(visible.filter((x) => !x.done && x.row.safety).map((x) => x.row.id));
+  items.sort((x, y) => {
+    if (sort === "oldest" || sort === "newest")
+      return (sort === "oldest" ? 1 : -1) * (+x.createdAt - +y.createdAt || x.number - y.number);
+    const rank = (r: typeof x) => (r.needsMe.needs ? 1 + Number(!!r.daysLate) + 2 * Number(r.safety) : openSafety.has(r.id) ? 0.75 : r.daysLate ? 0.5 : 0);
+    return (sort === "needs_me" ? rank(y) - rank(x) : 0) || +y.updatedAt - +x.updatedAt || y.number - x.number;
+  });
+  return { counts, items };
+}
+function listPage(visible: ListRows, viewer: HubViewer, q: ListQuery) {
+  const { counts, items } = pickRows(visible, viewer, q);
+  const cursor = (row: (typeof items)[number]) => Buffer.from(row.id).toString("base64url");
+  const start = q.cursor === undefined ? 0 : items.findIndex((r) => cursor(r) === q.cursor) + 1;
+  if (q.cursor !== undefined && !start) throw new SyncHubError(400, "Invalid cursor");
+  return {
+    counts,
+    items: items.slice(start, start + 50),
+    nextCursor: items.length > start + 50 ? cursor(items[start + 49]) : null,
   };
 }
 export async function listItems(a: Actor, id: string, query: unknown) {
   const access = await policy.canAccessCommunity(a, id);
   return db.transaction(async (tx) => {
-    const ctx = await scope(tx, a, id, false, access),
-      q = listQuery.parse(query),
-      now = new Date();
-    const off = policy.crewFeaturesOff(ctx.viewer, ctx.company);
-    const rows = off
-      ? []
-      : await tx
-          .select({
-            item: hubItems,
-            link: hubItemCompanies,
-            contractor: companies.name,
-            pendingOverride: sql<boolean>`exists(select 1 from hub_overrides o where o.item_id=${hubItems.id} and o.authorized_by_user_id=${a.id} and o.state='pending')`,
-            // The item page's photos: a former contractor sees those from before it was moved.
-            photoCount: sql<number>`(select count(*)::int from hub_files f where f.item_id=${hubItems.id} and f.kind='item_photo' and (${hubItemCompanies.removedAt} is null or f.created_at<=${hubItemCompanies.removedAt}))`,
-          })
-          .from(hubItems)
-          .leftJoin(
-            hubItemCompanies,
-            and(
-              policy.visibleHubLink(),
-              eq(hubItemCompanies.itemId, hubItems.id),
-              eq(hubItemCompanies.companyId, a.companyId ?? ""),
-            ),
-          )
-          .leftJoin(companies, eq(companies.id, hubItems.contractorCompanyId))
-          .where(
-            and(
-              eq(hubItems.communityId, id),
-              inArray(hubItems.type, ["service_request", "extra_work"]),
-              q.category ? eq(hubItems.category, q.category) : undefined,
-              q.kind ? eq(hubItems.type, q.kind) : undefined,
-            ),
-          );
-    const viewers = new Map<string, HubViewer>();
-    for (const { item, link, pendingOverride } of rows) {
-      const v = policy.hubViewer(a, item, { ...ctx, companies: link ? [link] : [], pendingOverride });
-      if (
-        v &&
-        (!q.q ||
-          [item.title, item.description, item.locationText, `#${item.number}`].some((x) =>
-            x?.toLowerCase().includes(q.q!.toLowerCase()),
-          ))
-      )
-        viewers.set(item.id, v);
-    }
-    const stats = await activity(tx, a, viewers);
-    const since = await latestStep(tx, [...viewers.keys()]);
-    const visible = rows.flatMap(({ item: i, contractor, photoCount }) => {
-      const v = viewers.get(i.id);
-      if (!v) return [];
-      const lanes = stats.get(i.id) ?? [];
-      const unread = lanes.reduce((n, l) => n + l.unread, 0);
-      const updatedAt = new Date(
-        lanes.reduce(
-          (max, l) => (l.latest ? Math.max(max, new Date(l.latest).getTime()) : max),
-          +(v.removedAt ?? i.updatedAt),
-        ),
-      );
-      const row = {
-        ...summary(
-          i,
-          v,
-          ctx.community.limit,
-          { management: ctx.management, contractor: contractor ?? "Contractor" },
-          now,
-          since.get(i.id),
-        ),
-        locationText: i.locationText,
-        photoCount,
-        updatedAt,
-        unread,
-        reopened: !v.former && flow.isReopened(i),
-      };
-      return [
-        {
-          row,
-          // Reroutes happen before completion. Later finishes are outside the former viewer’s snapshot.
-          done: !v.former && flow.isFinished(i),
-          finished: v.former ? "moved" : i.status === "handled_outside" ? "outside" : i.status,
-        },
-      ];
-    });
-    const counts = {
-      needs_me: visible.filter((x) => x.row.needsMe.needs).length,
-      open: visible.filter((x) => !x.done).length,
-      late: visible.filter((x) => x.row.daysLate).length,
-      unread: visible.filter((x) => x.row.unread).length,
-      done: visible.filter((x) => x.done).length,
-    };
-    const filter = q.filter ?? (counts.needs_me ? "needs_me" : "open");
-    const sort = q.sort ?? (policy.offersNeedsMe(ctx.viewer) ? "needs_me" : "recent");
-    const items = visible
-      .filter(({ row, done, finished }) =>
-        filter === "needs_me"
-          ? row.needsMe.needs
-          : filter === "late"
-            ? row.daysLate > 0
-          : filter === "unread"
-            ? row.unread > 0
-            : filter === "done"
-              ? done && (!q.finished || q.finished === "all" || q.finished === finished)
-              : !done,
-      )
-      .map((x) => x.row);
-    items.sort((x, y) => {
-      if (sort === "oldest" || sort === "newest")
-        return (sort === "oldest" ? 1 : -1) * (+x.createdAt - +y.createdAt || x.number - y.number);
-      const rank = (r: typeof x) => (r.needsMe.needs ? 1 + Number(!!r.daysLate) + 2 * Number(r.safety) : r.daysLate ? 0.5 : 0);
-      return (sort === "needs_me" ? rank(y) - rank(x) : 0) || +y.updatedAt - +x.updatedAt || y.number - x.number;
-    });
-    const cursor = (row: (typeof items)[number]) => Buffer.from(row.id).toString("base64url");
-    const start = q.cursor === undefined ? 0 : items.findIndex((r) => cursor(r) === q.cursor) + 1;
-    if (q.cursor !== undefined && !start) throw new SyncHubError(400, "Invalid cursor");
+    const q = listQuery.parse(query);
+    const { ctx, off, visible } = await listRows(tx, a, id, access, q, new Date());
     return {
       community: ctx.community,
       viewer: {
@@ -311,9 +341,58 @@ export async function listItems(a: Actor, id: string, query: unknown) {
         canCreate: policy.canCreateHubItem(ctx.viewer),
         ...policy.crewFeaturesView(ctx.viewer, ctx.company),
       },
-      counts,
-      items: items.slice(start, start + 50),
-      nextCursor: items.length > start + 50 ? cursor(items[start + 49]) : null,
+      ...listPage(visible, ctx.viewer, q),
+      ...(off ? { crewFeaturesOff: true } : {}),
+    };
+  }, readonlySnapshot);
+}
+/** How many work orders each property shows on the list across all of them. */
+const PER_PROPERTY = 3;
+/** The sorted list split by property: most waiting on this person first, then most late, then by name. */
+function byProperty(visible: ListRows, viewer: HubViewer, q: ListQuery) {
+  const { counts, items } = pickRows(visible, viewer, q);
+  const groups = new Map<string, typeof items>();
+  for (const row of items) groups.set(row.communityId, [...(groups.get(row.communityId) ?? []), row]);
+  const properties = [...groups].map(([id, rows]) => ({
+    id,
+    name: rows[0].communityName,
+    total: rows.length,
+    needsMe: rows.filter((r) => r.needsMe.needs).length,
+    late: rows.filter((r) => r.daysLate).length,
+    items: rows.slice(0, PER_PROPERTY),
+  }));
+  if ((q.sort ?? "needs_me") === "needs_me")
+    properties.sort((x, y) => y.needsMe - x.needsMe || y.late - x.late || x.name.localeCompare(y.name));
+  return { counts, properties, items: properties.flatMap((p) => p.items), nextCursor: null };
+}
+/** The same list across every property this person has. Only properties with work orders are read. */
+export async function listAllItems(a: Actor, query: unknown) {
+  return db.transaction(async (tx) => {
+    const q = listQuery.parse(query),
+      now = new Date();
+    const [company] = a.companyId ? await tx.select().from(companies).where(eq(companies.id, a.companyId)) : [];
+    const viewer = policy.communityViewer(a, true, company);
+    if (!viewer) throw denied();
+    const ids = await tx
+      .selectDistinct({ id: hubItems.communityId })
+      .from(hubItems)
+      .where(
+        a.role === "admin"
+          ? undefined
+          : sql`(${hubItems.communityId}=${a.hoaCommunityId} or exists
+              (select 1 from community_members m where m.user_id=${a.id} and m.community_id=${hubItems.communityId}))`,
+      );
+    const off = policy.crewFeaturesOff(viewer, company);
+    const visible: ListRows = [];
+    if (!off) for (const { id } of ids) visible.push(...(await listRows(tx, a, id, true, q, now)).visible);
+    return {
+      community: null,
+      viewer: {
+        kind: viewer.kind,
+        canCreate: policy.canCreateHubItem(viewer),
+        ...policy.crewFeaturesView(viewer, company),
+      },
+      ...byProperty(visible, viewer, q),
       ...(off ? { crewFeaturesOff: true } : {}),
     };
   }, readonlySnapshot);

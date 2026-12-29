@@ -47,6 +47,8 @@ export function CommunityProvider({ me, children }: { me: Me; children: ReactNod
       return;
     }
     const saved = storageGet(key);
+    // Someone who chose All properties gets it back, instead of a default they did not pick.
+    if (storageGet(key + ":all") === "1" && !saved && (staff || communities.length > 1)) return;
     let pick: string | null = null;
     if (saved && ids.has(saved)) pick = saved;
     else if (!staff && me.defaultCommunityId && ids.has(me.defaultCommunityId)) pick = me.defaultCommunityId;
@@ -68,9 +70,11 @@ export function CommunityProvider({ me, children }: { me: Me; children: ReactNod
     setActiveId(id);
     if (id) {
       storageSet(key, id);
+      storageRemove(key + ":all");
       recordRecentProperty(userId, id);
     } else {
       storageRemove(key);
+      storageSet(key + ":all", "1");
     }
   }, [hoa, staff, key, userId, communities]);
 

@@ -27,7 +27,7 @@ export function RoutePreview({
         {d.type === "extra_work" && limit != null && (
           <div>
             {cents(d.price) > limit
-              ? `Over the ${dollars(limit)} limit: the HOA Admin approves after the Property Manager screens it`
+              ? `Over the ${dollars(limit)} limit: the HOA Admin approves after the Property Manager reviews it`
               : `The Property Manager approves (up to ${dollars(limit)})`}
           </div>
         )}

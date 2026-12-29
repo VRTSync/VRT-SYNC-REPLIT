@@ -61,15 +61,17 @@ export function Photos({ item, open }: { item: HubItem; open: (p: HubPhoto) => v
   }
   const group = (kind: string, label: string) => {
     const photos = item.photos.filter((p) => p.kind === kind);
-    return (
+    return photos.length ? (
       <>
         <h3>{label}</h3>
-        {photos.length ? <Thumbnails photos={photos} open={open} /> : <p className="ib-muted">No photos yet.</p>}
+        <Thumbnails photos={photos} open={open} />
       </>
-    );
+    ) : null;
   };
+  if (!item.photos.length && !item.canAddItemPhotos) return null;
   return (
     <Section
+      className={item.photos.length || progress || error ? undefined : "ib-bare"}
       title="Photos"
       icon="upload"
       count={item.photos.length}
