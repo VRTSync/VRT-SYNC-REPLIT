@@ -134,6 +134,7 @@ async function open(page: Page, mode = "full", role = "admin", params = "&view=o
         },
       });
     });
+  const printed: Record<string, unknown> = {};
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url()),
       p = url.pathname;
@@ -199,6 +200,12 @@ async function open(page: Page, mode = "full", role = "admin", params = "&view=o
             clearWhen: route.request().postDataJSON().steps[0].when,
           });
       return json({});
+    }
+    if (p.includes("/map-print")) {
+      const canSave = ["admin", "property_manager", "contractor_manager"].includes(role);
+      if (route.request().method() !== "PUT") return json({ canSave, maps: printed });
+      if (!canSave || printed.refuse) return json({}, 500);
+      return json((printed[p.split("/").at(-1)!] = route.request().postDataJSON()));
     }
     if (p.endsWith("/map-items"))
       return json({
@@ -1198,4 +1205,91 @@ test("badges and shapes can be clicked on the map itself", async ({ page }) => {
     await page.getByTestId("whole").click();
     await expect.poll(() => page.evaluate(() => (window as any).testMap.isMoving())).toBe(false);
   }
+});
+
+test("Print: pick a map, change the paper, save the words, download the PDF", async ({ page }) => {
+  await open(page, "views", "property_manager");
+  const t = (id: string) => page.getByTestId(id);
+  await t("print-map").click();
+  await expect(t("print-window")).toBeFocused();
+  await expect(t("print-map-property")).toHaveAttribute("aria-pressed", "true");
+  await t("print-map-water").click();
+  await expect(t("print-page-1")).toContainText("Irrigation map");
+  await expect(t("print-notes")).toHaveValue(/Pipes are not shown/);
+  await t("print-paper-big").click();
+  await expect(t("print-count")).toHaveText("1 page, 11 × 17 in");
+  await t("print-checklist").check();
+  await expect(t("print-page-2")).toContainText("zone checklist");
+  await t("print-callout").fill("Shut off at the street first");
+  await expect(t("print-page-1")).toContainText("Shut off at the street first");
+  await expect(t("print-saved")).toHaveText(/^Saved\. Everyone/);
+  const file = page.waitForEvent("download");
+  await t("print-pdf").click();
+  const download = await file;
+  expect(download.suggestedFilename()).toBe("Test Ranch Irrigation map.pdf");
+  const pdf = readFileSync((await download.path())!, "latin1");
+  expect(pdf.startsWith("%PDF-")).toBe(true);
+  expect(pdf.match(/\/Type\/Page\//g)).toHaveLength(2);
+  await expect(t("print-done")).toHaveText("Saved: Test Ranch Irrigation map.pdf");
+  await page.keyboard.press("Escape");
+  await expect(t("print-window")).toHaveCount(0);
+  await expect(t("print-map")).toBeFocused();
+  // The paper and the words are still there the next time.
+  await t("print-map").click();
+  await t("print-map-water").click();
+  await expect(t("print-paper-big")).toHaveAttribute("aria-pressed", "true");
+  await expect(t("print-callout")).toHaveValue("Shut off at the street first");
+});
+test("Print: an HOA Admin's words stay on that print; maps with nothing on them can't be picked", async ({ page }) => {
+  await open(page, "water", "hoa_admin");
+  const t = (id: string) => page.getByTestId(id);
+  await t("print-map").click();
+  await expect(t("print-map-snow")).toBeDisabled();
+  await expect(t("print-map-trees")).toBeDisabled();
+  await t("print-notes").fill("Only mine");
+  await expect(t("print-saved")).toHaveText("Your changes are only for this print.");
+  await expect(t("print-page-1")).toContainText("Only mine");
+});
+test("Print: a satellite picture that won't load says so, and No photo still prints", async ({ page }) => {
+  await open(page, "pictures", "property_manager");
+  const t = (id: string) => page.getByTestId(id);
+  await t("print-map").click();
+  await expect(t("print-retry")).toBeVisible({ timeout: 15000 });
+  await t("print-pdf").click();
+  await expect(t("print-failed")).toBeVisible({ timeout: 15000 });
+  await t("print-failed").getByText("Close").click();
+  await t("print-background-none").click();
+  const file = page.waitForEvent("download");
+  await t("print-pdf").click();
+  await file;
+});
+test("Print: the browser gets one sheet for each page, at the size of the paper", async ({ page }) => {
+  await open(page, "views", "property_manager");
+  const t = (id: string) => page.getByTestId(id);
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.sheets = [...document.querySelectorAll(".pm-sheets svg")].map((s) => s.getAttribute("width")).join();
+    };
+  });
+  await t("print-map").click();
+  await t("print-closeups-0").click();
+  await t("print-tall-true").click();
+  await t("print-now").click();
+  await expect(page.locator("body")).toHaveAttribute("data-sheets", "8.5in", { timeout: 15000 });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await expect(page.locator(".pm-sheets")).toHaveCount(0);
+});
+test.describe("Print on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("opens from More and fits the screen", async ({ page }) => {
+    await open(page, "views", "property_manager");
+    const t = (id: string) => page.getByTestId(id);
+    await t("phone-more").click();
+    await t("print-map").click();
+    await expect(t("print-page-1")).toBeVisible();
+    await expect(t("print-paper-letter")).toBeHidden();
+    await t("print-details").click();
+    await expect(t("print-paper-letter")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  });
 });

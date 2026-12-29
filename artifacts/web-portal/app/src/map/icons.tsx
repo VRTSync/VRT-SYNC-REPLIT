@@ -25,6 +25,12 @@ const paths = {
       <path d="M8 21h8M12 17v4" />
     </>
   ),
+  print: (
+    <>
+      <path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" />
+      <path d="M6 14h12v8H6z" />
+    </>
+  ),
   flag: <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7" />,
   edit: <path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" />,
   directions: <path d="M3 11l19-9-9 19-2-8z" />,

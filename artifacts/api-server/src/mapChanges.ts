@@ -7,6 +7,7 @@ import {
   communities,
   companies,
   users,
+  mapPrintNotes as printNotes,
   mapSuggestions as suggestions,
 } from "@workspace/db";
 import { db } from "./db";
@@ -216,4 +217,28 @@ export async function decide(a: policy.Actor, suggestionId: string, input: unkno
     );
     return row;
   });
+}
+
+const printMap = z.enum(["property", "water", "trees", "snow", "work"]);
+const words = z.object({ callout: z.string().trim().max(120), notes: z.string().trim().max(600) });
+/** The saved words for each printed map. A map nobody has changed is left out, and the page uses its own. */
+export async function printWords(a: policy.Actor, communityId: string) {
+  policy.assertCan(await policy.canUseCommunityMapData(a, communityId), "Access denied");
+  const rows = await db.select().from(printNotes).where(eq(printNotes.communityId, communityId));
+  return {
+    canSave: await policy.canSavePrintNotes(a, communityId),
+    maps: Object.fromEntries(rows.map((r) => [r.map, { callout: r.callout, notes: r.notes }])),
+  };
+}
+export async function savePrintWords(a: policy.Actor, communityId: string, map: unknown, input: unknown) {
+  policy.assertCan(await policy.canSavePrintNotes(a, communityId), "Access denied");
+  const key = printMap.parse(map),
+    saved = { ...words.parse(input), updatedBy: a.id, updatedAt: new Date() };
+  const [property] = await db.select({ id: communities.id }).from(communities).where(eq(communities.id, communityId));
+  if (!property) throw new MapError(404, "Property not found");
+  await db
+    .insert(printNotes)
+    .values({ communityId, map: key, ...saved })
+    .onConflictDoUpdate({ target: [printNotes.communityId, printNotes.map], set: saved });
+  return { callout: saved.callout, notes: saved.notes };
 }

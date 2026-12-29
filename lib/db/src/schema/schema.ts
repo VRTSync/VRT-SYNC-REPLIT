@@ -1977,3 +1977,18 @@ export const mapSuggestions = pgTable("map_suggestions", {
   check("map_suggestions_check1", sql`${t.status} <> 'declined' OR coalesce(trim(${t.reason}),'') <> ''`),
   check("map_suggestions_check2", sql`(${t.status}='open')=(${t.decidedBy} IS NULL) AND (${t.status}='open')=(${t.decidedAt} IS NULL)`),
 ]);
+
+/** The words people add to a property's printed maps, one row for each kind of map. */
+export const mapPrintNotes = pgTable("map_print_notes", {
+  communityId: varchar("community_id").notNull().references(() => communities.id, { onDelete: "cascade" }),
+  map: varchar("map").notNull(),
+  callout: text("callout").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  updatedBy: varchar("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, t => [
+  primaryKey({ columns: [t.communityId, t.map] }),
+  check("map_print_notes_map_check", sql`${t.map} in ('property','water','trees','snow','work')`),
+  check("map_print_notes_callout_check", sql`length(${t.callout}) <= 120`),
+  check("map_print_notes_notes_check", sql`length(${t.notes}) <= 600`),
+]);

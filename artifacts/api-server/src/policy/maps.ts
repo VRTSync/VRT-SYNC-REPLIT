@@ -23,6 +23,10 @@ export function seesFullSearchIndex(actor: Actor): boolean {
 export const managesMap = (a: Actor) => a.role === "admin";
 export const mapAlertRecipients = () => and(eq(users.role, "admin"), eq(users.isActive, true));
 export const seesMissingDetails = (a: Actor) => managesMap(a) || a.role === "contractor_manager";
+/** Who may change the notes every printed map of a property carries. Others can still add their own to one print. */
+export const canSavePrintNotes = async (a: Actor, id: string) =>
+  (managesMap(a) || a.role === "property_manager" || a.role === "contractor_manager") &&
+  (await canUseCommunityMapData(a, id));
 export const canSuggestMap = async (a: Actor, id: string) =>
   !isClientRole(a.role) && (await canUseCommunityMapData(a, id));
 

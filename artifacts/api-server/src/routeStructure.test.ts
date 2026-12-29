@@ -1582,6 +1582,7 @@ describe("map layers, asset types and offline pack route structure", () => {
       file: "mapLayers", register: "registerMapLayerRoutes",
       inventory: [
         "get /api/communities/:id/map-items", "put /api/communities/:id/snow-order",
+        "get /api/communities/:id/map-print", "put /api/communities/:id/map-print/:map",
         "post /api/communities/:id/map-suggestions", "get /api/communities/:id/map-suggestions",
         "get /api/communities/:id/map-suggestions/mine", "post /api/map-suggestions/:id/decide",
         "get /api/map-layers", "get /api/map-layers/:id/geojson", "get /api/layer-hierarchy",

@@ -20,7 +20,7 @@ import { Trees } from "./views/Trees";
 import { Snow } from "./views/Snow";
 import { Work, WorkCard, Slider, YearPins } from "./views/Work";
 import { Services } from "./views/Services";
-import { useEffect, useState, useRef, useMemo } from "react";
+import { lazy, Suspense, useEffect, useState, useRef, useMemo } from "react";
 import type { Map as GL, MapMouseEvent } from "maplibre-gl";
 import type { Common } from "../pages/Map";
 import type { MeUser } from "../session";
@@ -43,6 +43,8 @@ import { More, PhoneBar, PhoneSheet, summary, usePhone, usePull, Views, type She
 import { MapIcon } from "./icons";
 import { itemCategory, itemColor } from "./panels/Rows";
 
+// Only loaded when someone prints.
+const PrintMap = lazy(() => import("./print/PrintMap").then((m) => ({ default: m.PrintMap })));
 type Props = {
   common: Common;
   id: string;
@@ -141,6 +143,14 @@ export function Property({
     aside = useRef<HTMLElement>(null);
   const [tool, chooseTool] = useState<"circle" | "measure">();
   const [tour, present] = useState(false);
+  const [printing, print] = useState(false);
+  function openPrint() {
+    if (!guard.current()) return;
+    map?.stop();
+    v.pause();
+    setSheet(undefined);
+    print(true);
+  }
   const deck = useMemo(
     () => (data && scene && done ? slides(data, scene, work.isError ? undefined : work.data) : []),
     [data, scene, done, work.data, work.isError],
@@ -524,6 +534,7 @@ export function Property({
   const empty = done && !scene.extent.length && !failed.size;
   const allFailed = done && !!failed.size && !scene.extent.length;
   const edit = data.can.edit ? id : undefined;
+  const printable = done && !failed.size && !!scene.extent.length && !work.isPending;
   function change(k: string, v: boolean) {
     if (k === "pins") setPins(v);
     else if (k === "border") setBorder(v);
@@ -712,6 +723,15 @@ export function Property({
   );
   return (
     <>
+      {printing && (
+        <Suspense fallback={null}>
+          <PrintMap
+            {...{ id, user, data, scene, view, phone }}
+            work={work.isError ? undefined : work.data?.open}
+            close={() => print(false)}
+          />
+        </Suspense>
+      )}
       {showing && (
         <Present
           {...{ data, scene, street, simple, visit }}
@@ -826,6 +846,12 @@ export function Property({
                       <b>Suggest a change</b>
                     </button>
                   )}
+                  {printable && (
+                    <button data-testid="print-map" onTouchEnd={tapTool} onClick={openPrint}>
+                      <MapIcon name="print" size={15} />
+                      <b>Print</b>
+                    </button>
+                  )}
                 </>
               )
             }
@@ -925,6 +951,7 @@ export function Property({
                       }
                       layers={() => openSheet("layers")}
                       suggest={data.can.suggest ? () => openPanel("suggest") : undefined}
+                      print={printable ? openPrint : undefined}
                       back={back}
                     />
                   ) : (

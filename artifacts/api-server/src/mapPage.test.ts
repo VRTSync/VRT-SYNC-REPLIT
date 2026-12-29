@@ -382,6 +382,26 @@ it("10. Staff replaces snow steps atomically", async () => {
   assert.deepEqual(await props(plow), {});
   assert.equal((await props(shovel)).clearOrder, "1");
 });
+it("Printed words are shared by the property, and only those who run it can change them", async () => {
+  const print = root + "/map-print",
+    words = { callout: "Ramps first", notes: "Clear the shaded areas.\nCall first." };
+  assert.deepEqual(await call(print, "hoa_member"), { canSave: false, maps: {} });
+  for (const role of ["admin", "property_manager", "contractor_manager"])
+    assert.equal((await call(print, role)).canSave, true, role);
+  assert.deepEqual(await call(print + "/snow", "property_manager", words, 200, "PUT"), words);
+  await call(print + "/snow", "contractor_manager", { ...words, callout: "  Stairs first " }, 200, "PUT");
+  await call(print + "/water", "admin", { callout: "", notes: "" }, 200, "PUT");
+  assert.deepEqual((await call(print, "hoa_member")).maps, {
+    snow: { ...words, callout: "Stairs first" },
+    water: { callout: "", notes: "" },
+  });
+  for (const role of ["hoa_admin", "hoa_member", "contractor", "outsider"])
+    await call(print + "/snow", role, words, 403, "PUT");
+  await call(print, "outsider", undefined, 403);
+  await call(print + "/roads", "admin", words, 400, "PUT");
+  await call(print + "/snow", "admin", { ...words, notes: "x".repeat(601) }, 400, "PUT");
+  await call(print + "/snow", "admin", { ...words, callout: "x".repeat(121) }, 400, "PUT");
+});
 it("11. Photos are read only for members", async () => {
   const path = `/api/assets/${tree}/attachments`;
   await sql(

@@ -216,12 +216,14 @@ export function More({
   toggle,
   layers,
   suggest,
+  print,
   back,
 }: {
   street: boolean;
   toggle?: () => void;
   layers: () => void;
   suggest?: () => void;
+  print?: () => void;
   back?: () => void;
 }) {
   return (
@@ -240,6 +242,12 @@ export function More({
         <button data-testid="map-suggest" onClick={suggest}>
           <MapIcon name="flag" />
           Suggest a change
+        </button>
+      )}
+      {print && (
+        <button data-testid="print-map" onClick={print}>
+          <MapIcon name="print" />
+          Print map
         </button>
       )}
       {back && (

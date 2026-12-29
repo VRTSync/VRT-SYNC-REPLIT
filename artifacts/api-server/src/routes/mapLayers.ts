@@ -45,6 +45,8 @@ export function registerMapLayerRoutes(app: Express): void {
     return data;
   }));
   app.put("/api/communities/:id/snow-order", requireAuth, mapRoute((a, id, req) => changes.snowOrder(a, id, req.body)));
+  app.get("/api/communities/:id/map-print", requireAuth, mapRoute(changes.printWords));
+  app.put("/api/communities/:id/map-print/:map", requireAuth, mapRoute((a, id, req) => changes.savePrintWords(a, id, req.params.map, req.body)));
   app.post("/api/communities/:id/map-suggestions", requireAuth, mapRoute(async (a, id, req, res) => {
     const saved = await changes.suggest(a, id, req.body);
     res.status(saved.created ? 201 : 200);
