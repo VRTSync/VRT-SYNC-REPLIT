@@ -768,7 +768,7 @@ test("community tabs, records, links, remembered property and CRM", async ({
   await expect(t("panel-invoices")).toContainText("$500.00");
   await expect(t("invoices-open")).toHaveAttribute(
     "href",
-    "/web/admin/invoices?communityId=a",
+    "/app/invoices?community=a",
   );
   await page.goto("/app/communities/unknown");
   await expect(page.getByText("Page not found")).toBeVisible();

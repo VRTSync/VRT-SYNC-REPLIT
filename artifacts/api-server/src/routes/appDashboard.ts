@@ -339,7 +339,7 @@ async function invoiceNeeds(actor: policy.Actor, names: Map<string, string>, id?
     ...nonWork, kind: "invoice", communityId, propertyName: names.get(communityId)!,
     key: totals.size === 1 ? "draft-invoices" : `draft-invoices-${communityId}`, tone: "wait", icon: "dollar",
     title: count === 1 ? "Draft invoice to send" : `${count} draft invoices to send`, detail: formatDollars(cost),
-    action: { label: "Open invoices", href: "/web/contractor/invoices" },
+    action: { label: "Open invoices", href: "/invoices" },
   }));
 }
 

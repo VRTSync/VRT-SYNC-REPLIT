@@ -629,6 +629,12 @@ app.get("/web/admin/users", requireRole(["admin"]), (req: Request, res: Response
   res.redirect(302, dest);
 });
 
+app.get("/web/admin/invoices", requireRole(["admin"]), (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const id = req.query.communityId;
+  res.redirect(302, "/app/invoices" + (typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) ? "?community=" + encodeURIComponent(id) : ""));
+});
+
 app.get(/^\/web\/admin\/(?!login).*$/, requireRole(["admin"]), (_req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -667,6 +673,7 @@ function customerPortal(base: string, roles: string[], shell: string) {
       res.redirect(302, req.query.action === action ? "/app/synchub?new=service_request" : "/app/synchub");
     });
   }
+  app.get(base + "/invoices", noStore, guard, (_req, res) => res.redirect(302, "/app/invoices"));
   retireWorkPage("tasks", "create_task");
   if (base === "/web/hoa") {
     retireWorkPage("requests", "create_request");

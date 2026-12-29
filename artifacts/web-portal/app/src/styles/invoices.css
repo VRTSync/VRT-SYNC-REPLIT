@@ -1,0 +1,54 @@
+/* Invoices. Drawer, chips, filters and empty states come from users.css, category colors from synchub.css. */
+.vrt-app .inv-page { min-width: 0; }
+.vrt-app .inv-month { position: relative; }
+.vrt-app .inv-month > h3 { margin: 0; padding: 20px 20px 9px; font-size: 18px; font-weight: 800; letter-spacing: -.45px; color: var(--navy); }
+.vrt-app .inv-month + .inv-month { border-top: 1px solid var(--gray-200); }
+.vrt-app .inv-row { display: grid; grid-template-columns: 38px 44px minmax(0, 1fr) auto; align-items: center; gap: 0 16px; width: 100%; padding: 12px 20px; border: 0; border-top: 1px solid var(--gray-100); background: var(--white); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background .12s; }
+.vrt-app .inv-row:hover { background: var(--gray-50); }
+.vrt-app .inv-row:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--teal); }
+.vrt-app .inv-day { text-align: center; line-height: 1.1; }
+.vrt-app .inv-day b { display: block; font-size: 20px; font-weight: 800; letter-spacing: -.6px; color: var(--navy); font-variant-numeric: tabular-nums; }
+.vrt-app .inv-day small { font-size: 12px; color: var(--gray-500); }
+.vrt-app .inv-row > .sh-tile { width: 44px; height: 44px; }
+.vrt-app .inv-row > .sh-tile svg { width: 21px; height: 21px; }
+.vrt-app .inv-main { min-width: 0; }
+.vrt-app .inv-main b { display: block; font-size: 15px; font-weight: 700; letter-spacing: -.2px; line-height: 1.3; color: var(--navy); }
+.vrt-app .inv-main small { display: block; margin-top: 2px; font-size: 13px; color: var(--gray-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vrt-app .inv-end { font-size: 14px; color: var(--gray-600); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vrt-app .inv-foothint { margin: 0; padding: 14px 20px; border-top: 1px solid var(--gray-200); font-size: 12.5px; color: var(--gray-500); }
+
+.vrt-app .inv-page .usr-drawer-band .sh-tile { width: 46px; height: 46px; flex: none; }
+.vrt-app :is(.inv-facts, .inv-note) { margin: 0; padding: 5px 16px; border: 1px solid var(--gray-200); border-radius: 12px; background: var(--white); }
+.vrt-app .inv-facts > div { display: flex; justify-content: space-between; gap: 18px; padding: 10px 0; font-size: 14px; }
+.vrt-app .inv-facts > div + div { border-top: 1px solid var(--gray-100); }
+.vrt-app .inv-facts dt { color: var(--gray-500); }
+.vrt-app .inv-facts dd { margin: 0; font-weight: 600; color: var(--navy); text-align: right; }
+.vrt-app .inv-note { padding-block: 12px; font-size: 14px; color: var(--navy); }
+.vrt-app .inv-note p { margin: 3px 0 0; line-height: 1.5; white-space: pre-wrap; color: var(--gray-700); }
+.vrt-app .inv-links { display: grid; gap: 9px; }
+.vrt-app .inv-link { position: relative; display: flex; align-items: center; gap: 13px; padding: 12px 14px; border: 1px solid var(--gray-200); border-radius: 12px; background: var(--white); color: var(--navy); text-decoration: none; cursor: pointer; }
+.vrt-app .inv-link:hover { border-color: var(--teal); }
+.vrt-app .inv-link:is(:focus-visible, :focus-within) { outline: 2px solid var(--teal); outline-offset: 2px; }
+.vrt-app .inv-link > span:nth-child(2) { flex: 1; min-width: 0; }
+.vrt-app .inv-link b { display: block; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.vrt-app .inv-link small { font-size: 12.5px; font-weight: 400; color: var(--gray-500); }
+.vrt-app .inv-link i { font: 400 22px/1 Inter, sans-serif; color: var(--gray-400); }
+.vrt-app .inv-ico { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 11px; background: color-mix(in srgb, var(--teal) 13%, #fff); color: var(--teal-dark); }
+.vrt-app .inv-ico--band { width: 46px; height: 46px; background: rgba(255, 255, 255, .12); color: var(--white); }
+.vrt-app .inv-drop { border: 1.5px dashed var(--gray-300); }
+.vrt-app .inv-drop.has-file { border-style: solid; border-color: var(--teal); }
+.vrt-app .inv-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.vrt-app .inv-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.vrt-app .inv-bad { font-size: 12.5px; font-weight: 600; color: #b91c1c; }
+.vrt-app .inv-edit { align-self: flex-start; min-height: 40px; border: 0; background: none; padding: 2px; color: var(--teal-dark); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.vrt-app .inv-foot { display: flex; padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--gray-200); background: var(--white); }
+.vrt-app .inv-foot .btn { flex: 1; min-height: 46px; justify-content: center; }
+
+@media (max-width: 699.98px) {
+  .vrt-app .inv-month > h3 { padding: 20px 16px 9px; font-size: 20px; }
+  .vrt-app .inv-row { grid-template-columns: 30px 44px minmax(0, 1fr) auto; gap: 0 13px; padding: 14px 16px; }
+  .vrt-app .inv-main small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .vrt-app .inv-page :is(.usr-input, .usr-select) { font-size: 16px; min-height: 44px; }
+}
+.vrt-app .inv-more { display: flex; gap: 22px; }
+.vrt-app .inv-link--main { border-color: var(--teal); background: color-mix(in srgb, var(--teal) 6%, #fff); }

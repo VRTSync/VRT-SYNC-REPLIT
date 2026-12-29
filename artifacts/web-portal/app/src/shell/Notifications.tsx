@@ -119,7 +119,9 @@ export function Notifications({ role }: { role: string }) {
         if (!href) throw new Error("That task has no community, so it can't be opened.");
       } else if (type.includes("invoice")) {
         if (n.communityId && !c.persistFor(n.communityId)) throw new Error("That invoice belongs to a community you can't open from here.");
-        href = webBase(role) + "/invoices";
+        close(false);
+        setLocation("/invoices" + (n.communityId ? "?community=" + encodeURIComponent(n.communityId) : ""));
+        return;
       } else if (type.includes("document")) {
         if (isStaff(role)) throw new Error("Documents are not available in the staff portal.");
         if (n.communityId && !c.persistFor(n.communityId)) throw new Error("That document belongs to a community you can't open from here.");

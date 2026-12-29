@@ -55,3 +55,9 @@ Keep request-triggered reminder checks alongside startup and periodic checks. A 
 **Why:** The owner explicitly kept Autoscale, which can sleep through the morning. A timer alone cannot guarantee catch-up.
 
 **How to apply:** Preserve catch-up on wake and persistent duplicate prevention when changing reminder scheduling. Do not change hosting to provide exact-time delivery without approval.
+
+Invoices are a record of work, not accounting. Keep paid/unpaid tracking, due dates, drafts and totals off the invoice list. Location selection must never block finishing a job.
+
+**Why:** The owner wants an incomplete invoice history to remain useful without suggesting it represents all spending. Staff can place work later.
+
+**How to apply:** Keep reports and commercial billing separate from the property invoice record. Do not extend the one-time approval for removing five identified Miramonte samples to any other records.

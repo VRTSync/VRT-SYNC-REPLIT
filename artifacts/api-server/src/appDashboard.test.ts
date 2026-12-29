@@ -571,7 +571,7 @@ describe("D2a role-aware app dashboard API (real routes, isolated PostgreSQL fix
     assert.equal(dashWithDraft.status, 200);
     const draftNeed = dashWithDraft.body.needs.find((n: any) => n.key === "draft-invoices");
     assert.ok(draftNeed, "Draft invoice need should appear when drafts exist");
-    assert.equal(draftNeed.action.href, "/web/contractor/invoices");
+    assert.equal(draftNeed.action.href, "/invoices");
     assert.ok(draftNeed.detail.includes("$1,250.50"), `Expected $1,250.50 in ${draftNeed.detail}`);
     assert.ok(!draftNeed.detail.includes("9,999"), "Must not include another company's invoice");
 

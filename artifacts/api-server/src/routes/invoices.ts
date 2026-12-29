@@ -25,9 +25,9 @@ export function registerInvoiceRoutes(app: Express): void {
           return void res.json(await storage.getManagerInvoices(user.id, plan.communityId));
         case "all":
         case "community":
-          return void res.json(await storage.getInvoices(plan.communityId));
+          return void res.json((await storage.getInvoices(plan.communityId)).filter((i) => plan.kind === "all" || i.status !== "draft"));
         case "organization":
-          return void res.json(await storage.getInvoicesByOrganization(plan.orgId));
+          return void res.json((await storage.getInvoicesByOrganization(plan.orgId)).filter((i) => i.status !== "draft"));
       }
     } catch (error) {
       console.error("Get invoices error:", error);
@@ -46,7 +46,8 @@ export function registerInvoiceRoutes(app: Express): void {
       if (!invoice) return void res.status(404).json({ error: "Invoice not found" });
       const access = await policy.invoiceReadAccess(actor, invoice);
       if (access === "no_organization") return void res.status(403).json({ error: "Access denied: no organization" });
-      if (access === "denied") return void res.status(403).json({ error: "Access denied" });
+      // A contractor's draft is nobody else's business.
+      if (access === "denied" || (invoice.status === "draft" && !policy.canManageInvoices(actor))) return void res.status(403).json({ error: "Access denied" });
       res.json(invoice);
     } catch (error) {
       console.error("Get invoice error:", error);

@@ -1,12 +1,18 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Section } from "../../ui/Section";
+import { isStaff, useMe } from "../../session";
+import { PlaceFix } from "../../place/PlaceQueue";
 import { filePath, type HubItem } from "../api";
 import { CATEGORY_LABEL, KIND_LABEL, type Kind, type Category, dollars, itemDate, eventTime } from "../model";
 export function Details({ item: i }: { item: HubItem }) {
   const p = i.price,
     a = i.approval,
     parent = i.followUpOf;
+  const staff = isStaff(useMe().data?.user.role ?? "");
+  const [placing, setPlacing] = useState(false);
+  const [said, say] = useState("");
+  const finished = i.status.key === "completed" || i.status.key === "work_done";
   // Nothing to say, nothing shown.
   const field = (name: string, value?: ReactNode) =>
     value ? (
@@ -69,6 +75,18 @@ export function Details({ item: i }: { item: HubItem }) {
               )}
           </>
         )}
+        {finished &&
+          field(
+            "Where",
+            <>
+              {i.place?.whole ? "Whole property" : i.place?.items.map((x) => x.name).join(", ") || i.asset?.name || (staff ? "Not on the map yet" : "VRTSync is adding this to the map")}
+              {staff && (
+                <button type="button" className="linkbtn" onClick={() => setPlacing(true)} data-testid="change-place">
+                  Change
+                </button>
+              )}
+            </>,
+          )}
         {field("Sent by", i.createdBy.name)}
         {field("Sent", eventTime(i.createdAt))}
         {field("Number", "#" + i.number)}
@@ -80,6 +98,8 @@ export function Details({ item: i }: { item: HubItem }) {
             </Link>,
           )}
       </dl>
+      {placing && <PlaceFix kind="work_order" id={i.id} close={() => setPlacing(false)} toast={say} />}
+      {said && <div className="aw-toast" role="status">{said}</div>}
     </Section>
   );
 }

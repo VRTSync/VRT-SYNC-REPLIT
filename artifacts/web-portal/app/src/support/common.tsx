@@ -45,9 +45,18 @@ export function useBadge() {
     (staff ? staffPath : myPath + "/mine") + "?countsOnly=1",
     staff || canAsk(role),
   ).data;
+  // Finished work nobody could place on the map waits on staff too.
+  const places = useQuery({
+    queryKey: ["to-place", "count"],
+    enabled: staff,
+    retry: false,
+    refetchInterval: 60000,
+    queryFn: ({ signal }) => api<{ count: number }>("/api/staff/places?countsOnly=1", { signal }),
+  }).data?.count;
+  const waiting = data?.counts?.waitingOnUs;
   return {
     open: data?.counts?.open,
-    waiting: staff ? data?.counts?.waitingOnUs : data?.unseen,
+    waiting: staff ? (waiting == null && places == null ? undefined : (waiting ?? 0) + (places ?? 0)) : data?.unseen,
   };
 }
 export function useSend() {

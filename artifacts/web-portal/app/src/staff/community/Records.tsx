@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { api } from "../../api";
 import { Row } from "../../synchub/Row";
 import { parseQuery } from "../../synchub/model";
@@ -265,9 +265,9 @@ export function Invoices({ id }: { id: string }) {
       title="Invoices"
       icon="dollar"
       action={
-        <a data-testid="invoices-open" href={"/web/admin/invoices" + filter}>
+        <Link data-testid="invoices-open" href={"/invoices?community=" + encodeURIComponent(id)}>
           Open Invoices
-        </a>
+        </Link>
       }
     >
       {!q.data || q.isError ? (

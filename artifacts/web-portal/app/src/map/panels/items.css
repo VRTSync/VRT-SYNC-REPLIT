@@ -239,3 +239,7 @@
     min-height: 0;
   }
 }
+
+.vrt-app a.mp-row { color: var(--navy); font-weight: 600; text-decoration: none; }
+.vrt-app a.mp-row small { font-weight: 400; text-decoration: none; }
+.vrt-app a.mp-row:hover { color: var(--teal-dark); }

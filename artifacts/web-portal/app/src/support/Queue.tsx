@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { roleLabel } from "@workspace/roles";
 import { Section } from "../ui/Section";
 import { PageBand } from "../ui/PageBand";
 import { PropertyBadge } from "../ui/PropertyBadge";
 import { errorMessage } from "../api";
+import { PlaceQueue } from "../place/PlaceQueue";
 import {
   Failed,
   Panel,
@@ -281,6 +282,11 @@ function Answer({ r }: { r: SupportDetail }) {
 export default function Queue() {
   const [search, find] = useState(""),
     [status, filter] = useState<"open" | "solved">("open");
+  const [said, say] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => say(""), 3500);
+    return () => clearTimeout(timer);
+  }, [said]);
   const community = new URLSearchParams(useSearch()).get("communityId");
   const { value: id, set } = useParam("id");
   const query = new URLSearchParams({ status, q: search });
@@ -307,6 +313,8 @@ export default function Queue() {
           </Link>
         }
       />
+      <PlaceQueue toast={say} />
+      {said && <div className="usr-toast" role="status">{said}</div>}
       <Section title="Requests" icon="inbox" tone="amber">
         <div className="sp-actions">
           <input

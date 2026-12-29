@@ -26,11 +26,12 @@
     contractor_manager: [
       ...appLinks,
       { href: '/app/map', label: 'Map', icon: iconMap() },
+      { href: '/app/invoices', label: 'Invoices', icon: iconDollar() },
     ],
     hoa_admin: [
       ...appLinks,
       { href: '/app/map', label: 'Map', icon: iconMap() },
-      { route: 'invoices',   label: 'Invoices',        icon: iconDollar() },
+      { href: '/app/invoices', label: 'Invoices',        icon: iconDollar() },
       { route: 'documents',  label: 'Documents',       icon: iconFile() },
       { route: 'reports',    label: 'Reports',         icon: iconBarChart() },
       { route: 'users',      label: 'Users',           icon: iconUser() },
@@ -39,7 +40,7 @@
     hoa_member: [
       ...appLinks,
       { href: '/app/map', label: 'Map', icon: iconMap() },
-      { route: 'invoices',   label: 'Invoices',        icon: iconDollar() },
+      { href: '/app/invoices', label: 'Invoices',        icon: iconDollar() },
       { route: 'documents',  label: 'Documents',       icon: iconFile() },
       { route: 'reports',    label: 'Reports',         icon: iconBarChart() },
       { route: 'contacts',   label: 'Contacts',        icon: iconUsers() },
@@ -47,7 +48,7 @@
     property_manager: [
       ...appLinks,
       { href: '/app/map', label: 'Map', icon: iconMap() },
-      { route: 'invoices',   label: 'Invoices',        icon: iconDollar() },
+      { href: '/app/invoices', label: 'Invoices',        icon: iconDollar() },
       { route: 'documents',  label: 'Documents',       icon: iconFile() },
       { route: 'reports',    label: 'Reports',         icon: iconBarChart() },
       { route: 'users',      label: 'Users',           icon: iconUser() },

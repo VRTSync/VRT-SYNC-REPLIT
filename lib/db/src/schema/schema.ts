@@ -11,6 +11,7 @@ export const scheduleRunStatusEnum = pgEnum("schedule_run_status", ["success", "
 export const exportStatusEnum = pgEnum("export_status", ["queued", "running", "complete", "failed"]);
 export const serviceTypeEnum = pgEnum("service_type", ["mowing_visit", "snow_clearing", "irrigation_service", "tree_care", "landscape_service", "general_service"]);
 export const serviceVisitStatusEnum = pgEnum("service_visit_status", ["scheduled", "completed", "skipped", "missed"]);
+export const serviceCategoryEnum = pgEnum("service_category", ["landscape", "irrigation", "tree", "snow", "buildings", "pavement", "amenities", "site"]);
 export const invoiceStatusEnum = pgEnum("invoice_status", ["draft", "submitted", "approved", "paid", "void"]);
 
 export const organizations = pgTable("organizations", {
@@ -1188,9 +1189,16 @@ export const invoices = pgTable("invoices", {
   contractor: text("contractor").notNull(),
   completionDate: date("completion_date").notNull(),
   serviceType: text("service_type").notNull(),
-  cost: doublePrecision("cost").notNull(),
+  /** Null when nobody entered an amount. */
+  cost: doublePrecision("cost"),
   notes: text("notes"),
+  /** What it was for, and the kind of work. Older rows only have a service type. */
+  title: text("title"),
+  category: serviceCategoryEnum("category"),
+  wholeProperty: boolean("whole_property").notNull().default(false),
+  createdBy: varchar("created_by").references(() => users.id, { onDelete: "set null" }),
   pdfObjectKey: text("pdf_object_key"),
+  pdfName: text("pdf_name"),
   attachmentLabel: text("attachment_label"),
   attachmentLayerId: varchar("attachment_layer_id").references(() => mapLayers.id, { onDelete: 'set null' }),
   status: invoiceStatusEnum("status"),
@@ -1255,6 +1263,12 @@ export const updateInvoiceSchema = z.object({
   sourceBatch: z.string().optional().nullable(),
 });
 
+/** The map items an invoice was for. */
+export const invoiceAssets = pgTable("invoice_assets", {
+  invoiceId: varchar("invoice_id").notNull().references(() => invoices.id, { onDelete: "cascade" }),
+  assetId: varchar("asset_id").notNull().references(() => assets.id, { onDelete: "cascade" }),
+}, t => [primaryKey({ columns: [t.invoiceId, t.assetId] }), index("invoice_assets_asset_idx").on(t.assetId)]);
+
 export const invoicesRelations = relations(invoices, ({ one }) => ({
   community: one(communities, { fields: [invoices.communityId], references: [communities.id] }),
   attachmentLayer: one(mapLayers, { fields: [invoices.attachmentLayerId], references: [mapLayers.id] }),
@@ -1313,7 +1327,6 @@ export const updateContractSchema = z.object({
 });
 
 export const contractServiceKindEnum = pgEnum("contract_service_kind", ["counted", "repeating", "as_needed", "on_request"]);
-export const serviceCategoryEnum = pgEnum("service_category", ["landscape", "irrigation", "tree", "snow", "buildings", "pavement", "amenities", "site"]);
 
 export const contractServices = pgTable("contract_services", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1777,6 +1790,8 @@ export const hubItems = pgTable("hub_items", {
   outsideVendor: text("outside_vendor"),
   outsideNote: text("outside_note"),
   outsideDoneOn: date("outside_done_on"),
+  /** The work was for the property as a whole, not one thing on its map. */
+  wholeProperty: boolean("whole_property").notNull().default(false),
   followUpOfItemId: varchar("follow_up_of_item_id").references((): AnyPgColumn => hubItems.id, { onDelete: "set null" }),
   version: integer("version").notNull().default(1),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -1795,6 +1810,12 @@ export const hubItems = pgTable("hub_items", {
 export const insertHubItemSchema = createInsertSchema(hubItems).omit({ id: true, number: true, createdAt: true, updatedAt: true });
 export type HubItem = typeof hubItems.$inferSelect;
 export type InsertHubItem = z.infer<typeof insertHubItemSchema>;
+
+/** Every map item a finished work order was done on. The item's own assetId is the first of them. */
+export const hubItemAssets = pgTable("hub_item_assets", {
+  itemId: varchar("item_id").notNull().references(() => hubItems.id, { onDelete: "cascade" }),
+  assetId: varchar("asset_id").notNull().references(() => assets.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.itemId, t.assetId] }), index("hub_item_assets_asset_idx").on(t.assetId)]);
 
 export const hubItemCompanies = pgTable("hub_item_companies", {
   itemId: varchar("item_id").notNull().references(() => hubItems.id, { onDelete: "cascade" }),

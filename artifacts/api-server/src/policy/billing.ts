@@ -56,6 +56,21 @@ export async function invoiceReadAccess(actor: Actor, invoice: InvoiceScope): Pr
   return await isCommunityMember(actor, invoice.communityId) ? "ok" : "denied";
 }
 
+/** The Invoices page: everyone on a property except crews. */
+export function canOpenInvoices(actor: Actor): boolean {
+  return ["admin", "property_manager", "hoa_admin", "hoa_member", "contractor_manager"].includes(actor.role) && !isUnassignedHoa(actor);
+}
+
+/** Work nobody could place on the map is VRTSync's job to place. */
+export function canPlaceWork(actor: Actor): boolean {
+  return actor.role === "admin";
+}
+
+/** Account Managers keep to what their own company added by hand. Imported rows belong to staff. */
+export async function canEditInvoice(actor: Actor, invoice: InvoiceScope & { source: string | null }): Promise<boolean> {
+  return actor.role === "admin" || (hasFixedInvoiceCompany(actor) && !invoice.source && await managerCanWriteInvoice(actor, invoice));
+}
+
 export function canManageInvoices(actor: Actor): boolean {
   return actor.role === "admin" || actor.role === "contractor_manager";
 }

@@ -10,6 +10,7 @@ import { roleLabel } from "@workspace/roles";
 import { units, type Item, type Scene, type Data, type Work, type XY } from "../data";
 import { label } from "../kinds";
 import { Zones } from "../views/Water";
+import { date, money, type InvoiceList } from "../../invoices/model";
 import { MapIcon } from "../icons";
 
 const tabs = ["Details", "Work", "Notes", "Photos"];
@@ -124,7 +125,7 @@ export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, poin
     enabled: seen.includes(1),
     retry: false,
     queryFn: async ({ signal }) => {
-      const [jobs, history, schedule] = await Promise.all([
+      const [jobs, history, schedule, bills] = await Promise.all([
         api<{ items: Work[] }>(path + "/work", { signal }),
         crew
           ? []
@@ -132,7 +133,11 @@ export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, poin
               signal,
             }),
         !crew && data.can.seeSchedule ? getSchedule(community, signal) : null,
+        crew
+          ? null
+          : api<InvoiceList>("/api/app/invoices?" + new URLSearchParams({ communityId: community, assetId: i.id }), { signal }),
       ]);
+      const invoices = bills?.invoices ?? [];
       const visits = (schedule?.contracts ?? [])
         .flatMap((c) =>
           c.services
@@ -144,7 +149,7 @@ export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, poin
             ),
         )
         .sort((a, b) => b.date.localeCompare(a.date));
-      return { jobs: jobs.items, history, visits, count: jobs.items.length + history.length + visits.length };
+      return { jobs: jobs.items, history, visits, invoices, count: jobs.items.length + history.length + visits.length + invoices.length };
     },
   });
   const notes = useQuery({
@@ -361,6 +366,15 @@ export function ItemPanel({ data, item: i, user, scene, box, pick, suggest, poin
                   #{j.number} {j.title}
                   <small>{j.status.label}</small>
                 </Link>
+              ))}
+              {!!work.data?.invoices.length && <h4>Invoices</h4>}
+              {work.data?.invoices.map((v) => (
+                <a key={v.id} className="mp-row" data-testid={"asset-invoice-" + v.id} href={v.pdf?.href} target="_blank" rel="noreferrer">
+                  {v.work && v.pdf ? v.pdf.name : v.title}
+                  <small>
+                    {[date(v.invoiceDate, { month: "short", day: "numeric", year: "numeric" }), v.amount != null && money(v.amount), v.contractor].filter(Boolean).join(" · ")}
+                  </small>
+                </a>
               ))}
               {!!work.data?.visits.length && <h4>Contract visits</h4>}
               {work.data?.visits.map((v) => (

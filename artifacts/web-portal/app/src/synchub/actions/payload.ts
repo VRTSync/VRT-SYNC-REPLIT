@@ -1,6 +1,7 @@
 import { uploadFiles } from "../create/send";
 import { cents } from "../create/validate";
 import { instant } from "./validate";
+import { placeOf } from "./Complete";
 import type { Props } from "./Fields";
 export async function payload(p: Props, urls: Map<string, string>, progress: (s: string) => void) {
   const { action: key, item: i, d, confirmation } = p,
@@ -40,6 +41,7 @@ export async function payload(p: Props, urls: Map<string, string>, progress: (s:
         note,
         photos,
         invoicePdf: pdf,
+        place: i.status.key === "work_done" ? undefined : placeOf(p),
       };
     case "override":
       return {

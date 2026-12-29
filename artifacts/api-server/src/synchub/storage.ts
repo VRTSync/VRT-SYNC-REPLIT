@@ -36,6 +36,7 @@ import type { Actor, HubViewer } from "../policy";
 import { dayNumber, todayInDenver } from "../scheduleDates";
 import * as flow from "./flow";
 import { dateLabel, eventText, laneLabel, money, priceStatements, reasonLabel, type Names } from "./history";
+import { placesOf, placeWork } from "../places";
 import { attachHubFile } from "./files";
 import { latestStep } from "./steps";
 import { updateCompany } from "../storage";
@@ -436,13 +437,38 @@ async function visibleWork(a: Actor, { ids, filter, activeOnly }: {
   return { visible, crewFeaturesOff };
 }
 
+const onAsset = (id: string) =>
+  sql`(${hubItems.assetId}=${id} or exists(select 1 from hub_item_assets l where l.item_id=${hubItems.id} and l.asset_id=${id}))`;
+
+/** Finished work orders that came with an invoice this person may open. */
+export async function workInvoices(a: Actor, ids: string[], assetId?: string) {
+  if (!ids.length) return [];
+  const { visible } = await visibleWork(a, {
+    ids, filter: and(eq(hubItems.type, "extra_work"), eq(hubItems.status, "completed"), assetId ? onAsset(assetId) : undefined),
+  });
+  const mine = visible.filter(({ viewer }) => !viewer.former && policy.seesPrices(viewer));
+  if (!mine.length) return [];
+  const itemIds = mine.map(({ item }) => item.id);
+  const files = await db.select({ id: hubFiles.id, itemId: hubFiles.itemId, name: hubFiles.fileName, at: hubFiles.createdAt })
+    .from(hubFiles).where(and(inArray(hubFiles.itemId, itemIds), eq(hubFiles.kind, "invoice_pdf"))).orderBy(hubFiles.createdAt);
+  // The latest one stands, and one from before a reopening does not count.
+  const latest = new Map(files.map((f) => [f.itemId, f]));
+  const names = new Map((await db.select({ id: companies.id, name: companies.name }).from(companies)
+    .where(inArray(companies.id, mine.flatMap(({ item }) => item.contractorCompanyId ?? [])))).map((c) => [c.id, c.name]));
+  return mine.flatMap(({ item, community }) => {
+    const file = latest.get(item.id);
+    return file && (!item.reopenedAt || file.at > item.reopenedAt)
+      ? [{ item, community, file, contractor: names.get(item.contractorCompanyId ?? "") ?? "Contractor" }] : [];
+  });
+}
+
 async function mapRows(a: Actor, id: string, assetId?: string) {
   if (!await policy.canUseCommunityMapData(a, id)) throw denied();
   const access = await policy.canAccessCommunity(a, id);
   return db.transaction(async tx => {
     const ctx = await scope(tx, a, id, false, access);
     const { visible, crewFeaturesOff } = await visibleWork(a, {
-      ids: [id], filter: assetId ? eq(hubItems.assetId, assetId) : undefined,
+      ids: [id], filter: assetId ? onAsset(assetId) : undefined,
     }, tx);
     const now = new Date();
     const current = visible.filter(({ viewer, item }) => !viewer.former && item.status !== "cancelled" && item.status !== "declined")
@@ -757,6 +783,11 @@ async function itemView(tx: Tx, a: Actor, id: string, communityId: string) {
         ? null
         : (events.filter((e) => e.kind === "reminded" && (!since || e.at > since) && (v.kind !== "am" || e.data.to === "am")).at(-1)?.at ?? null),
     asset: linked ? { id: linked.id, name: policy.seesPrices(v) || !containsPrice(linked.name) ? linked.name : "Map item" } : null,
+    // Every item it was done on, once it is finished. A name that shows a price stays hidden from crews.
+    place: v.former ? null : {
+      whole: i.wholeProperty,
+      items: ((await placesOf(tx, "work", [i])).get(i.id) ?? []).map((x) => policy.seesPrices(v) || !containsPrice(x.name) ? x : { ...x, name: "Map item" }),
+    },
     communityId: i.communityId,
     communityName: ctx.community.name,
     description: i.description,
@@ -1491,6 +1522,7 @@ export function changeItem(a: Actor, id: string, key: HubChange["key"], input: o
             .limit(1);
           photoCount += Number(previous?.data.photoCount ?? 0);
         }
+        if (!invoicing && d.place) Object.assign(patch, await placeWork(tx, i, d.place));
         patch.completedOn = completedOn;
         patch.completionNote = d.note ?? (invoicing ? i.completionNote : null);
         if (d.key === "crew_done") {

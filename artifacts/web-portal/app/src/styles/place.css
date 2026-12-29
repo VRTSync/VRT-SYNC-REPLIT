@@ -1,0 +1,29 @@
+/* Where was this work? Used when finishing a work order, adding an invoice, and by staff. */
+.vrt-app .pl { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 9px; }
+.vrt-app .pl legend { padding: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--navy); }
+.vrt-app .pl legend small { display: inline; margin-left: 4px; font-weight: 400; font-size: 12.5px; color: var(--gray-500); }
+.vrt-app .pl-list { display: grid; border: 1px solid var(--gray-200); border-radius: 12px; background: var(--white); overflow: hidden; }
+.vrt-app .pl-list > p { padding: 12px 14px; }
+.vrt-app .pl-row { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 8px 14px; border: 0; background: none; font: inherit; text-align: left; color: var(--navy); cursor: pointer; }
+.vrt-app .pl-row + .pl-row { border-top: 1px solid var(--gray-100); }
+.vrt-app .pl-row:hover { background: var(--gray-50); }
+.vrt-app .pl-row.is-on { background: color-mix(in srgb, var(--teal) 9%, #fff); }
+.vrt-app .pl :is(button, input):focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.vrt-app .pl-row b { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+.vrt-app .pl-row small { font-size: 12.5px; color: var(--gray-500); white-space: nowrap; }
+.vrt-app .pl-tick { width: 21px; height: 21px; flex: none; display: grid; place-items: center; border: 1.5px solid var(--gray-300); border-radius: 7px; background: var(--white); color: var(--white); }
+.vrt-app .is-on .pl-tick { border-color: var(--teal-dark); background: var(--teal-dark); }
+.vrt-app .pl-find { position: relative; }
+.vrt-app .pl-find svg { position: absolute; left: 13px; top: 50%; translate: 0 -50%; color: var(--gray-400); }
+.vrt-app .pl .pl-find input[type="search"] { width: 100%; min-height: 42px; padding: 8px 12px 8px 36px; border: 1px solid var(--gray-300); border-radius: 10px; background: var(--white); font: inherit; font-size: 14px; color: var(--navy); }
+.vrt-app .pl-more { display: flex; flex-wrap: wrap; gap: 8px; }
+.vrt-app .pl-more :is(button, a) { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 8px 14px; border: 1px solid var(--gray-300); border-radius: 10px; background: var(--white); font: inherit; font-size: 13.5px; font-weight: 600; color: var(--navy); text-decoration: none; cursor: pointer; }
+.vrt-app .pl-more button.is-on { border-color: var(--teal-dark); background: color-mix(in srgb, var(--teal) 10%, #fff); color: var(--teal-dark); }
+.vrt-app .pl-skip { margin: 0; font-size: 13px; color: var(--gray-500); }
+.vrt-app .pl-map { position: relative; height: 300px; border-radius: 12px; overflow: hidden; background: var(--gray-200); }
+.vrt-app .pl-map > div { position: absolute; inset: 0; }
+.vrt-app .pl-map > small { position: absolute; left: 0; bottom: 0; padding: 2px 7px; background: rgba(255, 255, 255, .8); font-size: 10.5px; color: var(--gray-700); }
+.pl-pop .maplibregl-popup-content { padding: 5px 10px; border-radius: 8px; background: #0c1d31; color: #fff; font: 600 12.5px Inter, sans-serif; }
+.pl-pop .maplibregl-popup-tip { display: none; }
+.vrt-app .inv-row.pl-queue { grid-template-columns: 44px minmax(0, 1fr) auto; }
+@media (max-width: 599.98px) { .vrt-app .pl .pl-find input[type="search"] { font-size: 16px; } }

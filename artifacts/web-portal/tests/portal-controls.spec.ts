@@ -138,7 +138,8 @@ for (const [role, shell] of Object.entries({
     await page.goto(account);
     await expect(page.getByTestId('link-nav-map')).toHaveAttribute('href', '/app/map?community=a');
     if (shell !== 'contractor') {
-      const tools = ['Invoices', 'Documents', 'Reports', 'Contacts'];
+      await expect(page.getByTestId('link-nav-invoices')).toHaveAttribute('href', '/app/invoices');
+      const tools = ['Documents', 'Reports', 'Contacts'];
       if (role !== 'hoa_member') tools.push('Users');
       for (const tool of tools) {
         await page.getByTestId('link-nav-' + tool.toLowerCase()).click();

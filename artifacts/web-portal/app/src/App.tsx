@@ -8,6 +8,7 @@ import Dashboard from "./pages/Dashboard";
 import SchedulePage from "./pages/Schedule";
 import ContractEditorPage from "./pages/ContractEditor";
 import SyncHubPage from "./pages/SyncHub";
+import InvoicesPage from "./pages/Invoices";
 import UsersPage from "./pages/Users";
 import NotFound from "./pages/NotFound";
 
@@ -60,6 +61,7 @@ function App() {
         </Route>
         <Route path="/synchub" component={SyncHubPage} />
         <Route path="/support" component={staff ? Queue : NotFound} />
+        <Route path="/invoices" component={InvoicesPage} />
         <Route path="/users" component={UsersPage} />
         <Route component={NotFound} />
       </Switch>

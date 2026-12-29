@@ -23,6 +23,9 @@ export const hubCategory = z.enum([
   "amenities",
   "site",
 ]);
+/** Where finished work happened. Neither one is fine: VRTSync staff place it later. */
+export const placeBody = z.object({ items: z.array(id).max(20).default([]), whole: z.boolean().default(false) });
+export type PlaceBody = z.infer<typeof placeBody>;
 export const hubCreate = z
   .object({
     type: z.enum(["service_request", "extra_work"]),
@@ -82,12 +85,13 @@ export const hubChange = z.discriminatedUnion("key", [
     proof: upload.nullish(),
     confirm: z.literal(true),
   }),
-  body("crew_done", { completedOn: z.iso.date(), note: note.optional(), photos }),
+  body("crew_done", { completedOn: z.iso.date(), note: note.optional(), photos, place: placeBody.nullish() }),
   body("complete", {
     completedOn: z.iso.date().optional(),
     note: note.optional(),
     photos,
     invoicePdf: upload.nullish(),
+    place: placeBody.nullish(),
   }),
   body("reopen", { reason: z.enum(["not_done", "not_right", "damage", "came_back", "other"]), note, photos }),
   body("cancel", {

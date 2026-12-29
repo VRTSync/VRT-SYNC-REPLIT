@@ -10,6 +10,7 @@ import { registerHoaRoutes } from "./hoa";
 import { registerPortfolioRoutes } from "./portfolio";
 import { registerPortfolioWorkOrderRoutes } from "./portfolioWorkOrders";
 import { registerInvoiceRoutes } from "./invoices";
+import { registerInvoicePageRoutes } from "./invoicePage";
 import { registerReportRoutes } from "./reports";
 import { registerContractRoutes } from "./contracts";
 import { registerScheduleRoutes } from "./schedule";
@@ -106,6 +107,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerSyncHubRoutes(app);
   registerAppDashboardRoutes(app);
   registerStaffCommunityRoutes(app);
+  registerInvoicePageRoutes(app);
 
   const httpServer = createServer(app);
   return httpServer;

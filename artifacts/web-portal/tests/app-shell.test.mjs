@@ -145,7 +145,7 @@ for (const [portal, allowed] of Object.entries({
     }
     for (const role of allowed) {
       const pages = ['account'];
-      if (portal !== 'contractor') pages.push('invoices', 'documents', 'reports', 'contacts');
+      if (portal !== 'contractor') pages.push('documents', 'reports', 'contacts');
       if (role === 'hoa_admin' || role === 'property_manager') pages.push('users');
       for (const page of pages) assert.equal(await (await get(`/web/${portal}/${page}`, role)).text(), portal);
     }

@@ -150,7 +150,7 @@ describe("admin-only route extraction", () => {
       "registerHoaRoutes", "registerNotificationRoutes", "registerInvoiceRoutes",
       "registerReportRoutes", "registerContractRoutes", "registerDriveRoutes",
       "registerContactRoutes", "registerPortfolioRoutes", "registerPortfolioWorkOrderRoutes",
-      "registerOrganizationRoutes", "registerScheduleRoutes", "registerSyncHubRoutes", "registerAppDashboardRoutes", "registerStaffCommunityRoutes",
+      "registerOrganizationRoutes", "registerScheduleRoutes", "registerSyncHubRoutes", "registerAppDashboardRoutes", "registerStaffCommunityRoutes", "registerInvoicePageRoutes",
     ]);
   });
   it("retains the task insertion and extraction boundaries", () => {
@@ -1773,23 +1773,23 @@ describe("billing handler response compatibility", () => {
 
   it("dispatches each invoice list plan and rejects stale session organizations", async () => {
     await withBilling({
-      getInvoices: async (communityId: string | undefined) => ({ communityId: communityId ?? "all" }),
+      getInvoices: async (communityId: string | undefined) => [{ communityId: communityId ?? "all" }, { status: "draft" }].slice(0, communityId === "member-community" ? 2 : 1),
       getManagerInvoices: async (id: string, communityId: string | undefined) => ({ id, communityId: communityId ?? "all" }),
-      getInvoicesByOrganization: async (orgId: string) => ({ orgId }),
+      getInvoicesByOrganization: async (orgId: string) => [{ orgId }, { status: "draft" }],
     }, async request => {
-      assert.deepEqual(await request("admin", "/api/invoices"), { status: 200, body: { communityId: "all" } });
-      assert.deepEqual((await request("admin", "/api/invoices?communityId=selected")).body, { communityId: "selected" });
-      assert.deepEqual((await request("hoa", "/api/invoices?communityId=ignored")).body, { communityId: "member-community" });
+      assert.deepEqual(await request("admin", "/api/invoices"), { status: 200, body: [{ communityId: "all" }] });
+      assert.deepEqual((await request("admin", "/api/invoices?communityId=selected")).body, [{ communityId: "selected" }]);
+      assert.deepEqual((await request("hoa", "/api/invoices?communityId=ignored")).body, [{ communityId: "member-community" }]);
       assert.deepEqual((await request("manager", "/api/invoices")).body, { id: "manager", communityId: "all" });
       assert.deepEqual(await request("manager", "/api/invoices?communityId=outside"), { status: 403, body: { error: "Access denied" } });
-      assert.deepEqual((await request("client", "/api/invoices", "GET", undefined, "ignored")).body, { orgId: "org" });
+      assert.deepEqual((await request("client", "/api/invoices", "GET", undefined, "ignored")).body, [{ orgId: "org" }]);
       assert.deepEqual(await request("sessionClient", "/api/invoices", "GET", undefined, "session"),
         { status: 403, body: { error: "Access denied: no organization" } });
       assert.deepEqual(await request("sessionClient", "/api/invoices?communityId=selected", "GET", undefined, "session"),
         { status: 403, body: { error: "Access denied: no organization" } });
       assert.deepEqual(await request("sessionClient", "/api/invoices"), { status: 403, body: { error: "Access denied: no organization" } });
       assert.deepEqual(await request("pm", "/api/invoices"), { status: 400, body: { error: "communityId is required" } });
-      assert.deepEqual((await request("pm", "/api/invoices?communityId=member-community")).body, { communityId: "member-community" });
+      assert.deepEqual((await request("pm", "/api/invoices?communityId=member-community")).body, [{ communityId: "member-community" }]);
       assert.deepEqual(await request("pm", "/api/invoices?communityId=outside"), { status: 403, body: { error: "Access denied" } });
     });
   });

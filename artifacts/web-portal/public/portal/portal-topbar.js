@@ -182,7 +182,7 @@ window.PortalTopbar = (function () {
       window._pendingOpenTaskDetail = taskId;
       router.navigate('tasks', true, {});
     } else if (type && type.includes('invoice')) {
-      router.navigate('invoices', true, {});
+      window.location.assign('/app/invoices');
     } else if (type && type.includes('document')) {
       router.navigate('documents', true, {});
     } else {
