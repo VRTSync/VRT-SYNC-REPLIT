@@ -9,6 +9,7 @@ const hub: NavItem = { label: "SyncHub", icon: "hub", href: "/synchub", app: tru
 const propertyMap: NavItem = { label: "Map", icon: "map", href: "/map", app: true };
 const invoices: NavItem = { label: "Invoices", icon: "dollar", href: "/invoices", app: true };
 const documents: NavItem = { label: "Documents", icon: "folder", href: "/documents", app: true };
+const contacts: NavItem = { label: "Contacts", icon: "contact", href: "/contacts", app: true };
 // Staff and Board Members have no waiting badge.
 const hubCounted: NavItem = { ...hub, badgeKey: "synchub" };
 
@@ -23,7 +24,7 @@ function admin(): NavGroup[] {
     ] },
     { heading: "People", items: [
       { label: "Users", icon: "users", href: "/users", app: true },
-      { label: "Contacts", icon: "contact", href: b + "/contacts" },
+      contacts,
     ] },
     { heading: "Contracts and billing", items: [
       { label: "Contracts", icon: "file", href: b + "/contracts" },
@@ -51,14 +52,14 @@ export function navFor(role: string): NavGroup[] {
     case "property_manager": { const b = "/web/pm"; return [{ items: [dash, schedule, hubCounted,
       propertyMap, invoices,
       documents, it(b, "Reports", "bar", "/reports"), it(b, "Users", "users", "/users"),
-      it(b, "Contacts", "contact", "/contacts")] }]; }
+      contacts] }]; }
     case "hoa_admin": { const b = "/web/hoa"; return [{ items: [dash, schedule, hubCounted,
       propertyMap,
       invoices, documents, it(b, "Reports", "bar", "/reports"),
-      it(b, "Users", "users", "/users"), it(b, "Contacts", "contact", "/contacts")] }]; }
+      it(b, "Users", "users", "/users"), contacts] }]; }
     case "hoa_member": { const b = "/web/hoa"; return [{ items: [dash, schedule, hub,
       propertyMap, invoices,
-      documents, it(b, "Reports", "bar", "/reports"), it(b, "Contacts", "contact", "/contacts")] }]; }
+      documents, it(b, "Reports", "bar", "/reports"), contacts] }]; }
     case "contractor_manager": { return [{ items: [dash, schedule, hubCounted,
       propertyMap, invoices] }]; }
     case "contractor": { return [{ items: [dash, { ...hubCounted, label: "My work" },

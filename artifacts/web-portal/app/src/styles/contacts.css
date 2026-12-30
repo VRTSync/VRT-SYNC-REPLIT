@@ -1,0 +1,42 @@
+/* Contacts. Drawer pieces come from invoices.css and users.css. */
+.vrt-app .ct-page { min-width: 0; }
+.vrt-app .ct-search { flex: none; width: 100%; max-width: 420px; }
+.vrt-app .ct-search .usr-input--search { background: var(--white); }
+.vrt-app .ct-group > h2 { margin: 4px 0 11px; font-size: 18px; font-weight: 800; letter-spacing: -.45px; color: var(--navy); }
+.vrt-app .ct-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.vrt-app .ct-card { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--gray-200); border-radius: 14px; background: var(--white); box-shadow: 0 1px 2px rgba(12, 29, 49, .05); transition: border-color .12s, box-shadow .12s; }
+.vrt-app .ct-card:hover { border-color: var(--teal); box-shadow: 0 5px 16px rgba(12, 29, 49, .09); }
+.vrt-app .ct-card[data-type=Emergency] { border-color: #fecaca; }
+.vrt-app .ct-who { flex: 1; display: flex; align-items: center; gap: 13px; padding: 15px 15px 12px; border: 0; background: none; font: inherit; text-align: left; color: var(--navy); cursor: pointer; }
+.vrt-app .ct-who > span:last-child { min-width: 0; }
+.vrt-app .ct-who b { display: block; font-size: 15.5px; font-weight: 700; letter-spacing: -.25px; line-height: 1.25; overflow-wrap: anywhere; }
+.vrt-app .ct-who small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: 13px; line-height: 1.35; color: var(--gray-500); }
+.vrt-app .ct-tile { width: 46px; height: 46px; flex: none; display: grid; place-items: center; border-radius: 13px; font-size: 15px; font-weight: 800; background: var(--gray-100); color: var(--gray-600); }
+.vrt-app .ct-tile[data-type=Emergency] { background: #fef2f2; color: #b91c1c; }
+.vrt-app .ct-tile[data-type="HOA Board"] { background: #f5f3ff; color: #6d28d9; }
+.vrt-app .ct-tile[data-type="Property Management"] { background: #eff6ff; color: #1d4ed8; }
+.vrt-app .ct-tile[data-type=Contractor] { background: color-mix(in srgb, var(--teal) 15%, #fff); color: var(--teal-dark); }
+.vrt-app .ct-tile[data-type=Vendor] { background: #fffbeb; color: #b45309; }
+.vrt-app .ct-tile[data-type="City/Municipality"] { background: #ecfeff; color: #0e7490; }
+.vrt-app .ct-reach { display: flex; border-top: 1px solid var(--gray-100); }
+.vrt-app .ct-reach a { flex: 1.5; min-width: 0; min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 10px; font-size: 14px; font-weight: 700; color: var(--teal-dark); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vrt-app .ct-reach a.ct-mail { flex: 1; }
+.vrt-app .ct-reach a + a { border-left: 1px solid var(--gray-100); }
+.vrt-app .ct-reach a:hover { background: color-mix(in srgb, var(--teal) 7%, #fff); }
+.vrt-app .ct-reach a:first-child { border-bottom-left-radius: 13px; }
+.vrt-app .ct-reach a:last-child { border-bottom-right-radius: 13px; }
+.vrt-app .ct-reach a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vrt-app .ct-card[data-type=Emergency] .ct-reach a { color: #b91c1c; }
+.vrt-app .ct-page :is(.ct-who, .ct-reach a):focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; border-radius: 12px; }
+.vrt-app .ct-nothing { display: grid; justify-items: center; gap: 10px; padding: 54px 20px; border: 1.5px dashed var(--gray-300); border-radius: 14px; color: var(--navy); }
+.vrt-app .ct-first { margin-top: 16px; }
+.vrt-app .ct-types { flex-wrap: wrap; }
+.vrt-app .ct-types .usr-chip { font-family: inherit; }
+.vrt-app .ct-hint { font-size: 12.5px; font-weight: 400; color: var(--gray-500); }
+.vrt-app .ct-remove { color: #b91c1c !important; }
+.vrt-app .ct-sure { display: grid; gap: 10px; }
+.vrt-app .ct-page textarea.usr-input { height: auto; padding-block: 10px; resize: vertical; }
+@media (max-width: 699.98px) {
+  .vrt-app .ct-search { max-width: none; }
+  .vrt-app .ct-cards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}

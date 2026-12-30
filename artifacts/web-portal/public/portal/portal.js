@@ -35,7 +35,7 @@
       { href: '/app/documents', label: 'Documents',      icon: iconFile() },
       { route: 'reports',    label: 'Reports',         icon: iconBarChart() },
       { route: 'users',      label: 'Users',           icon: iconUser() },
-      { route: 'contacts',   label: 'Contacts',        icon: iconUsers() },
+      { href: '/app/contacts', label: 'Contacts',       icon: iconUsers() },
     ],
     hoa_member: [
       ...appLinks,
@@ -43,7 +43,7 @@
       { href: '/app/invoices', label: 'Invoices',        icon: iconDollar() },
       { href: '/app/documents', label: 'Documents',      icon: iconFile() },
       { route: 'reports',    label: 'Reports',         icon: iconBarChart() },
-      { route: 'contacts',   label: 'Contacts',        icon: iconUsers() },
+      { href: '/app/contacts', label: 'Contacts',       icon: iconUsers() },
     ],
     property_manager: [
       ...appLinks,
@@ -52,7 +52,7 @@
       { href: '/app/documents', label: 'Documents',      icon: iconFile() },
       { route: 'reports',    label: 'Reports',         icon: iconBarChart() },
       { route: 'users',      label: 'Users',           icon: iconUser() },
-      { route: 'contacts',   label: 'Contacts',        icon: iconUsers() },
+      { href: '/app/contacts', label: 'Contacts',       icon: iconUsers() },
     ],
   };
 

@@ -1172,6 +1172,8 @@ describe("contact handler response compatibility", () => {
           assert.deepEqual(await request(user, "/api/contacts/existing", method, {}),
             { status: 403, body: { error: user === "pm" ? "Not a member of this community" : "Access denied" } });
         }
+        for (const bad of [{ name: "  " }, { name: "x".repeat(201) }, { name: "A", contactType: "Nope" }, { name: "A", notes: "x".repeat(5001) }])
+          assert.equal((await request(user, "/api/contacts", "POST", { communityId: "member-community", ...bad })).status, 400);
         const invalid = await request(user, "/api/contacts", "POST", {});
         assert.equal(invalid.status, 400);
         assert.equal(invalid.body.error, "Invalid input");

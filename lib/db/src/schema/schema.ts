@@ -745,27 +745,19 @@ export const contactsRelations = relations(contacts, ({ one }) => ({
 export type Contact = typeof contacts.$inferSelect;
 export type InsertContact = typeof contacts.$inferInsert;
 
+const contactText = (max: number) => z.string().trim().max(max).nullable().optional();
 export const insertContactSchema = z.object({
   communityId: z.string().min(1),
-  name: z.string().min(1),
-  title: z.string().nullable().optional(),
-  company: z.string().nullable().optional(),
-  phone: z.string().nullable().optional(),
-  email: z.string().nullable().optional(),
+  name: z.string().trim().min(1).max(200),
+  title: contactText(200),
+  company: contactText(200),
+  phone: contactText(200),
+  email: contactText(320),
   contactType: z.enum(CONTACT_TYPES).default('Other'),
-  notes: z.string().nullable().optional(),
+  notes: contactText(5000),
 });
 
-export const updateContactSchema = z.object({
-  communityId: z.string().min(1).optional(),
-  name: z.string().min(1).optional(),
-  title: z.string().nullable().optional(),
-  company: z.string().nullable().optional(),
-  phone: z.string().nullable().optional(),
-  email: z.string().nullable().optional(),
-  contactType: z.enum(CONTACT_TYPES).optional(),
-  notes: z.string().nullable().optional(),
-});
+export const updateContactSchema = insertContactSchema.extend({ contactType: z.enum(CONTACT_TYPES) }).partial();
 
 export const publicRegisterSchema = createInsertSchema(users).pick({
   username: true,

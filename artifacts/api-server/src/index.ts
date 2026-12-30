@@ -5,7 +5,7 @@ import { registerRoutes } from "./routes/routes";
 import { logger } from "./lib/logger";
 import { sendDueReminders, processReceiptsForPendingTickets } from "./pushNotifications";
 import { pool, db } from "./db";
-import { users, invoices, communities, contacts, runMigrations } from "@workspace/db";
+import { users, runMigrations } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import path from "path";
@@ -93,47 +93,6 @@ async function seedProductionAdmin() {
   }
 }
 
-async function seedInvoices() {
-  try {
-    const existing = await db.select().from(invoices).limit(1);
-    if (existing.length > 0) return;
-    const allCommunities = await db.select().from(communities).limit(3);
-    if (allCommunities.length === 0) return;
-    const seedData = [
-      { contractor: "Green Valley Landscaping", completionDate: "2026-02-15", serviceType: "Landscape Maintenance", cost: 2450.0, notes: "Spring bed cleanup and mulching" },
-      { contractor: "Rocky Mountain Tree Care", completionDate: "2026-01-20", serviceType: "Tree Trimming", cost: 1875.5, notes: "Removed dead limbs from mature elms" },
-      { contractor: "AquaTech Irrigation", completionDate: "2026-03-01", serviceType: "Irrigation Repair", cost: 825.0, notes: "Replaced backflow preventer on controller A" },
-      { contractor: "Summit Snow Services", completionDate: "2026-01-05", serviceType: "Snow Removal", cost: 3200.0, notes: "Full community snow removal after 8-inch storm" },
-      { contractor: "Green Valley Landscaping", completionDate: "2026-03-10", serviceType: "Fertilization", cost: 1100.0, notes: "Pre-emergent herbicide and spring fertilizer application" },
-    ];
-    for (const s of seedData) {
-      const community = allCommunities[Math.floor(Math.random() * allCommunities.length)];
-      await db.insert(invoices).values({ communityId: community.id, ...s } as any);
-    }
-    logger.info("Seeded invoices");
-  } catch (err) {
-    logger.error({ err }, "Invoice seed failed (non-fatal)");
-  }
-}
-
-async function seedContacts() {
-  try {
-    const existing = await db.select().from(contacts).limit(1);
-    if (existing.length > 0) return;
-    const allCommunities = await db.select().from(communities).limit(5);
-    if (allCommunities.length === 0) return;
-    const community = allCommunities[0];
-    await db.insert(contacts).values([
-      { communityId: community.id, name: "Patricia Hernandez", title: "Board President", company: community.name + " HOA", phone: "(303) 555-0182", email: "phernandez@hoaboard.com", contactType: "HOA Board", notes: "Primary board contact." } as any,
-      { communityId: community.id, name: "Jennifer Park", title: "Community Manager", company: "Front Range Property Management", phone: "(720) 555-0133", email: "jpark@frontrangpm.com", contactType: "Property Management", notes: null } as any,
-      { communityId: community.id, name: "911 Emergency", title: null, company: null, phone: "911", email: null, contactType: "Emergency", notes: "Police, Fire, and Medical emergencies." } as any,
-    ]);
-    logger.info("Seeded contacts");
-  } catch (err) {
-    logger.error({ err }, "Contacts seed failed (non-fatal)");
-  }
-}
-
 process.on("uncaughtException", (err) => {
   logger.error({ err }, "Uncaught exception — process will continue");
 });
@@ -170,8 +129,6 @@ process.on("unhandledRejection", (reason) => {
   }
 
   await seedProductionAdmin();
-  await seedInvoices();
-  await seedContacts();
 
   const server = await registerRoutes(app);
 
