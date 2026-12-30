@@ -2,6 +2,14 @@ import type { Express, Request, Response } from "express";
 import { requireAuth } from "../auth";
 import * as storage from "../storage";
 import { route } from "./handler";
+import { z } from "zod";
+
+/** The two phone alerts a person can turn off. Anything that needs them always comes through. */
+const alertChoices = z
+  .object({ hubMessages: z.boolean(), hubReminders: z.boolean() })
+  .partial()
+  .strict()
+  .refine((change) => Object.keys(change).length > 0);
 
 export function registerNotificationRoutes(app: Express): void {
   app.get("/api/notification-preferences", requireAuth, route(async (req: Request, res: Response) => {
@@ -30,6 +38,18 @@ export function registerNotificationRoutes(app: Express): void {
       res.json(prefs);
     } catch (error) {
       console.error("Set notification preferences error:", error);
+      res.status(500).json({ error: "Failed to save notification preferences" });
+    }
+  }));
+
+  app.patch("/api/notification-preferences", requireAuth, route(async (req: Request, res: Response) => {
+    try {
+      const change = alertChoices.safeParse(req.body);
+      if (!change.success) return void res.status(400).json({ error: "Choose an alert to turn on or off." });
+      await storage.setUserNotificationPreferences(req.session.userId!, change.data);
+      res.json(await storage.getUserNotificationPreferences(req.session.userId!));
+    } catch (error) {
+      console.error("Change notification preferences error:", error);
       res.status(500).json({ error: "Failed to save notification preferences" });
     }
   }));

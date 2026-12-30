@@ -1646,6 +1646,38 @@ describe("SyncHub property reads and actions", () => {
     assert.equal(pushes.length, before);
     assert.equal((await bell())[0].body, "Villas · 2 new messages on #1052");
   });
+  it("turning off new messages stops only that push, and older apps can't switch it back on", async () => {
+    const prefs = "/api/notification-preferences";
+    const first = await api("pm", prefs);
+    assert.deepEqual([first.hubMessages, first.hubReminders], [true, true], "on until someone says otherwise");
+    for (const bad of [{}, { hubMessages: "no" }, { taskAssigned: false }, { hubMessages: false, userId: "hoa" }])
+      await api("pm", prefs, 400, bad, "PATCH");
+    const off = await api("pm", prefs, 200, { hubMessages: false }, "PATCH");
+    assert.deepEqual([off.hubMessages, off.hubReminders, off.taskAssigned], [false, true, true]);
+    await send("hoa");
+    let h = await heard();
+    assert.deepEqual([h.belled, h.pushed], [["am", "pm"], ["am"]], "the bell still has it");
+    await send("hoa", "everyone", { mentions: ["pm"] });
+    assert((await heard()).pushed.includes("pm"), "a mention always comes through");
+    // The phone app sends only the seven older choices.
+    await api("pm", prefs, 200, { taskAssigned: false }, "PUT");
+    const kept = await api("pm", prefs);
+    assert.deepEqual([kept.hubMessages, kept.taskAssigned], [false, false]);
+    await api("pm", prefs, 200, { hubMessages: true }, "PATCH");
+    await run("DELETE FROM hub_alert_bundles");
+    await send("hoa");
+    assert((await heard()).pushed.includes("pm"));
+  });
+  it("turning off the morning reminder keeps it in the bell and in the history", async () => {
+    const now = new Date();
+    while (["Sat", "Sun"].includes(now.toLocaleDateString("en-US", { timeZone: "America/Denver", weekday: "short" }))) now.setTime(now.getTime() + 86_400_000);
+    await run(`UPDATE hub_items SET planned_date=$1 WHERE id='a'`, [new Date(now.getTime() - 7 * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Denver" })]);
+    await api("am", "/api/notification-preferences", 200, { hubReminders: false }, "PATCH");
+    const told = (await hub.sendReminders(now)).map((x: any) => x.recipientUserId);
+    assert(told.includes("am") && told.includes("pm"));
+    assert.deepEqual([...new Set(pushes.map((p) => p.user))], told.filter((id: string) => id !== "am"));
+    assert.equal((await run(`SELECT count(*)::int n FROM notifications WHERE type='synchub.reminder' AND recipient_user_id='am'`)).rows[0].n, 1);
+  });
   it("pushes mentions at once inside a bundle window without counting them", async () => {
     await send("hoa");
     pushes.length = 0;

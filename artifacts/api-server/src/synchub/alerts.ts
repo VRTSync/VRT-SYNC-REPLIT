@@ -442,10 +442,15 @@ export async function onMessage(message: HubMessage, item: HubItem, deps = defau
     message.lane === "board" ? ["hoa_admin", "board"] : ["pm", "hoa_admin", "am"];
   const body = excerpt ? `${name}: ${excerpt}` : `${name} sent a photo`;
   const alert = { type: "synchub.message", title, body: here(body) };
-  for (const v of viewers.values()) {
-    if (mentioned.has(v.userId) || !kinds.includes(v.kind) || !reads(v)) continue;
+  const hear = [...viewers.values()].filter((v) => !mentioned.has(v.userId) && kinds.includes(v.kind) && reads(v));
+  // Their choice on Account settings stops only this push. The bell above and mentions always come.
+  const off = await storage.usersWithAlertOff(hear.map((v) => v.userId), "hubMessages").catch((err: unknown) => {
+    console.error("SyncHub alert choices could not load", err);
+    return new Set<string>();
+  });
+  for (const v of hear) {
     try {
-      if (await bundle(deps, item, v.userId, alert)) push(deps, item, v.userId, alert);
+      if ((await bundle(deps, item, v.userId, alert)) && !off.has(v.userId)) push(deps, item, v.userId, alert);
     } catch (err) {
       failed("message alert", v.userId, item)(err);
     }

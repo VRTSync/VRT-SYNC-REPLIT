@@ -3733,6 +3733,10 @@ export type NotificationPreferences = {
   requestSubmitted: boolean;
   requestCompleted: boolean;
   requestStatusUpdates: boolean;
+  /** Phone alerts for ordinary SyncHub messages. A mention by name always comes through. */
+  hubMessages: boolean;
+  /** The SyncHub morning reminder. */
+  hubReminders: boolean;
 };
 
 const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
@@ -3743,6 +3747,8 @@ const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   requestSubmitted: true,
   requestCompleted: true,
   requestStatusUpdates: true,
+  hubMessages: true,
+  hubReminders: true,
 };
 
 export async function getUserNotificationPreferences(userId: string): Promise<NotificationPreferences> {
@@ -3751,8 +3757,22 @@ export async function getUserNotificationPreferences(userId: string): Promise<No
   return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...(user.notificationPreferences as NotificationPreferences) };
 }
 
-export async function setUserNotificationPreferences(userId: string, prefs: NotificationPreferences): Promise<void> {
-  await db.update(users).set({ notificationPreferences: prefs }).where(eq(users.id, userId));
+/** Changes only the choices given. The phone app sends just the older ones, and must not switch the others back on. */
+export async function setUserNotificationPreferences(userId: string, prefs: Partial<NotificationPreferences>): Promise<void> {
+  await db
+    .update(users)
+    .set({ notificationPreferences: sql`coalesce(${users.notificationPreferences}, '{}'::jsonb) || ${JSON.stringify(prefs)}::jsonb` })
+    .where(eq(users.id, userId));
+}
+
+/** Which of these people turned this phone alert off. The bell never asks. */
+export async function usersWithAlertOff(userIds: string[], alert: "hubMessages" | "hubReminders"): Promise<Set<string>> {
+  if (!userIds.length) return new Set();
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(inArray(users.id, userIds), sql`${users.notificationPreferences}->>${alert} = 'false'`));
+  return new Set(rows.map((r) => r.id));
 }
 
 export async function createNotification(data: {

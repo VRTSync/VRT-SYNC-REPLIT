@@ -634,6 +634,11 @@ app.get("/web/admin/contacts", requireRole(["admin"]), (_req: Request, res: Resp
   res.redirect(302, "/app/contacts");
 });
 
+app.get("/web/admin/account", requireRole(["admin"]), (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.redirect(302, "/app/account");
+});
+
 app.get("/web/admin/invoices", requireRole(["admin"]), (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
   const id = req.query.communityId;
@@ -682,6 +687,7 @@ function customerPortal(base: string, roles: string[], shell: string) {
   app.get(base + "/users", noStore, guard, (_req, res) => res.redirect(302, "/app/users"));
   app.get(base + "/contacts", noStore, guard, (_req, res) => res.redirect(302, "/app/contacts"));
   app.get(base + "/documents", noStore, guard, (_req, res) => res.redirect(302, "/app/documents"));
+  app.get(base + "/account", noStore, guard, (_req, res) => res.redirect(302, "/app/account"));
   retireWorkPage("tasks", "create_task");
   if (base === "/web/hoa") {
     retireWorkPage("requests", "create_request");

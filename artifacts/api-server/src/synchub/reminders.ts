@@ -7,6 +7,7 @@ import { dayNumber, todayInDenver } from "../scheduleDates";
 import * as flow from "./flow";
 import { dateLabel, money } from "./history";
 import { latestStep } from "./steps";
+import { usersWithAlertOff } from "../storage";
 
 /**
  * Days that count toward a reminder. Snow and safety count every day. Everything else rests on weekends, so a job
@@ -210,7 +211,13 @@ export async function sendReminders(now = new Date(), push: typeof sendPushToUse
     if (alerts.length) await tx.insert(notifications).values(alerts);
     return alerts;
   });
-  for (const { recipientUserId, communityId, title, body, hubItemId } of alerts)
+  // Their choice on Account settings stops only the push. The bell row above is always saved.
+  const off = await usersWithAlertOff([...new Set(alerts.map((a) => a.recipientUserId))], "hubReminders").catch((err: unknown) => {
+    console.error("SyncHub alert choices could not load", err);
+    return new Set<string>();
+  });
+  for (const { recipientUserId, communityId, title, body, hubItemId } of alerts) {
+    if (off.has(recipientUserId)) continue;
     void Promise.resolve(
       push(recipientUserId, {
         title,
@@ -218,6 +225,7 @@ export async function sendReminders(now = new Date(), push: typeof sendPushToUse
         data: { type: "synchub", communityId, ...(hubItemId ? { itemId: hubItemId } : {}) },
       }),
     ).catch((err: unknown) => console.error("SyncHub reminder push failed", recipientUserId, err));
+  }
   return alerts;
 }
 

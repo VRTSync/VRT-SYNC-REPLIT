@@ -7,7 +7,7 @@ import { roleLabel } from "@workspace/roles";
 import { api, errorMessage } from "../api";
 import { useCommunity } from "../community";
 import { plusActionsFor } from "../nav";
-import { initials, isHoa, isStaff, webBase, type Me } from "../session";
+import { initials, isHoa, isStaff, type Me } from "../session";
 import { CommunitySwitcher } from "./CommunitySwitcher";
 import { Menu } from "./Menu";
 import { Notifications } from "./Notifications";
@@ -48,7 +48,7 @@ function ProfileMenu({ me }: { me: Me }) {
       buttonContent={
         <>
           <span className="user-avatar" aria-hidden="true">
-            {initials(name)}
+            {me.user.avatarUrl ? <img src={me.user.avatarUrl} alt="" /> : initials(name)}
           </span>
           <span className="vrt-chip-text">
             <span className="user-name" data-testid="text-user-name">
@@ -75,15 +75,16 @@ function ProfileMenu({ me }: { me: Me }) {
           </div>
           <div className="tb-menu-divider" />
           {canAsk(me.user.role) && <button className="tb-menu-item vrt-menu-btn" role="menuitem" data-testid="account-help" onClick={()=>{close(false);help.set('ask')}}><Icon name="inbox" size={16}/><span className="tb-menu-item-label">Get help</span>{!!waiting && <b data-testid="badge-account-help">{waiting}</b>}</button>}
-          <a
+          <Link
             role="menuitem"
             className="tb-menu-item"
-            href={webBase(me.user.role) + "/account"}
+            href="/account"
+            onClick={() => close(false)}
             data-testid="link-account-settings"
           >
             <Icon name="settings" size={16} />
             <span className="tb-menu-item-label">Account settings</span>
-          </a>
+          </Link>
           <button
             type="button"
             role="menuitem"

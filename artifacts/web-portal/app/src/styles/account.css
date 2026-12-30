@@ -1,0 +1,36 @@
+/* Account settings. The switch comes from synchub.css. */
+.vrt-app .ac-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.vrt-app .ac-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 20px; }
+.vrt-app .ac-photo .usr-form-actions { margin: 0; }
+.vrt-app .ac-face { width: 76px; height: 76px; flex: none; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: linear-gradient(135deg, var(--teal), var(--teal-dark)); font-size: 25px; font-weight: 700; color: #fff; }
+.vrt-app :is(.ac-face, .user-avatar) img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+.vrt-app .ac-form { display: grid; gap: 16px; }
+.vrt-app .ac-fixed { font-size: 14.5px; font-weight: 600; color: var(--navy); overflow-wrap: anywhere; }
+.vrt-app .ac-hint { font-size: 12.5px; font-weight: 400; line-height: 1.45; color: var(--gray-500); }
+.vrt-app .ac-go { justify-self: start; min-height: 42px; }
+.vrt-app .ac-text { border: 0; background: none; padding: 4px 0; font: inherit; font-weight: 700; color: var(--teal-dark); cursor: pointer; }
+.vrt-app .ac-rules { display: grid; gap: 6px; margin: -4px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--gray-500); }
+.vrt-app .ac-rules li { display: flex; align-items: center; gap: 7px; }
+.vrt-app .ac-rules .is-ok { font-weight: 600; color: #047857; }
+.vrt-app .ac-show { display: flex; align-items: center; gap: 9px; min-height: 30px; font-size: 13.5px; color: var(--gray-700); cursor: pointer; }
+.vrt-app .ac-show input { width: 18px; height: 18px; accent-color: var(--teal-dark); }
+.vrt-app .ac-lead { margin: 0; font-size: 14px; line-height: 1.55; color: var(--gray-600); }
+.vrt-app .ac-switches { margin-top: 10px; }
+.vrt-app .ac-switches .hf-switch { padding: 14px 0; border-top: 1px solid var(--gray-100); font-size: 13px; line-height: 1.45; color: var(--gray-500); }
+.vrt-app .ac-switches .hf-switch b { display: block; font-size: 14.5px; }
+.vrt-app .ac-facts { margin: 0; }
+.vrt-app .ac-facts > div { display: flex; justify-content: space-between; gap: 20px; padding: 11px 0; font-size: 14px; }
+.vrt-app .ac-facts > div:first-child { padding-top: 0; }
+.vrt-app .ac-facts > div + div { border-top: 1px solid var(--gray-100); }
+.vrt-app .ac-facts dt { color: var(--gray-500); }
+.vrt-app .ac-facts dd { margin: 0; font-weight: 600; text-align: right; color: var(--navy); }
+.vrt-app .ac-facts dd span { display: block; line-height: 1.5; }
+.vrt-app .ac-facts summary { cursor: pointer; color: var(--teal-dark); }
+@media (max-width: 899.98px) { .vrt-app .ac-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 699.98px) {
+  .vrt-app .ac-page .usr-input { font-size: 16px; min-height: 46px; }
+  .vrt-app .ac-go { justify-self: stretch; justify-content: center; min-height: 46px; }
+}
+.vrt-app .ac-rules li:not(.is-ok) svg { opacity: .3; }
+.vrt-app .ac-choices { margin-top: 0; }
+.vrt-app .ac-always { display: inline-flex; align-items: center; gap: 5px; flex: none; margin-left: auto; padding: 5px 10px; border-radius: 20px; background: #e6f7f4; font-size: 12px; font-weight: 700; white-space: nowrap; color: #0f766e; }

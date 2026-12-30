@@ -8,6 +8,8 @@ export interface MeUser {
   username: string;
   companyName?: string | null;
   hoaCommunityId?: string | null;
+  avatarUrl?: string | null;
+  createdAt?: string;
 }
 export interface CommunityRef { id: string; name: string; organizationId?: string | null }
 export interface Me {

@@ -286,8 +286,7 @@ window.PortalTopbar = (function () {
     `;
     dd.querySelector('#tb-profile-account').addEventListener('click', () => {
       _closeAllDropdowns();
-      const router = window.PortalRouter || window.AdminRouter;
-      if (router) router.navigate('account', true, {});
+      window.location.assign('/app/account');
     });
     dd.querySelector('#tb-profile-logout').addEventListener('click', async () => {
       _closeAllDropdowns();

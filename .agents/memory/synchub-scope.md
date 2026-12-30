@@ -44,11 +44,11 @@ Property Managers can recommend declining an over-limit price, not decline it or
 
 **How to apply:** Mirror API action permissions in later clients. Use the contractor company for the price sender, the Property Manager for returns, and one crew supervisor without guessing who is currently assigned.
 
-No personal alert settings at launch.
+Personal SyncHub alert choices belong in Account settings, not property settings.
 
-**Why:** The product owner chose shared notification behavior in the Dec 24, 2026 settings brief.
+**Why:** The Dec 30, 2026 account brief supersedes the Dec 24 shared-only decision for two optional phone alerts. The bell must remain complete.
 
-**How to apply:** Keep the launch settings focused on approval limits and company crew features, without introducing individual notification preferences.
+**How to apply:** Only ordinary messages and morning reminders may be muted, subject to role. Keep mentions and required work alerts on. Older phone clients must preserve preferences they do not send.
 
 Keep request-triggered reminder checks alongside startup and periodic checks. A missed morning can be made up during Denver delivery hours, rather than requiring exact 8 a.m. delivery.
 

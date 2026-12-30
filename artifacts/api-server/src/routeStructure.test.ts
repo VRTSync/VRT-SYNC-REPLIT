@@ -209,6 +209,7 @@ describe("service schedule, notification and push route structure", () => {
     { file: "notifications", register: "registerNotificationRoutes", inventory: [
       ["get /api/notification-preferences", "requireAuth"],
       ["put /api/notification-preferences", "requireAuth"],
+      ["patch /api/notification-preferences", "requireAuth"],
       ["get /api/notifications", "requireAuth"],
       ["get /api/notifications/unread-count", "requireAuth"],
       ["put /api/notifications/read-all", "requireAuth"],

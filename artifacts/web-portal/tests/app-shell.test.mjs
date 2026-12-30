@@ -123,7 +123,7 @@ for (const [portal, allowed] of Object.entries({
 })) {
   test(`${portal} redirects are guarded, no-store, and land in one hop`, async () => {
     const paths = [['', '/app'], ['/', '/app'], ['/dashboard?task=x', '/app']];
-    paths.push(['/map', '/app/map'], ['/map?community=c1', '/app/map?community=c1'], ['/documents', '/app/documents'], ['/contacts', '/app/contacts'], ['/users', '/app/users']);
+    paths.push(['/map', '/app/map'], ['/map?community=c1', '/app/map?community=c1'], ['/documents', '/app/documents'], ['/contacts', '/app/contacts'], ['/account', '/app/account'], ['/users', '/app/users']);
     if (portal === 'hoa') paths.push(['/service-schedules?old=1', '/app/schedule']);
     for (const page of portal === 'hoa' ? ['tasks', 'requests'] : ['tasks']) {
       for (const suffix of ['', '/', '?task=x', '/a/b?task=x', '?action=other']) {
@@ -144,8 +144,7 @@ for (const [portal, allowed] of Object.entries({
       }
     }
     for (const role of allowed) {
-      const pages = ['account'];
-      if (portal !== 'contractor') pages.push('reports');
+      const pages = portal === 'contractor' ? [] : ['reports'];
       for (const page of pages) assert.equal(await (await get(`/web/${portal}/${page}`, role)).text(), portal);
     }
   });
@@ -160,7 +159,7 @@ test('staff community Tasks still serve the staff shell', async () => {
 });
 
 test('staff bookmarks redirect after authentication and keep the community search',async()=>{
- for(const [route,target] of [['/web/admin/contacts','/app/contacts'],['/web/admin','/app'],['/web/admin/dashboard','/app'],['/web/admin/communities?q=Fox%20%26%20Co','/app/communities?q=Fox+%26+Co']]){
+ for(const [route,target] of [['/web/admin/contacts','/app/contacts'],['/web/admin/account','/app/account'],['/web/admin','/app'],['/web/admin/dashboard','/app'],['/web/admin/communities?q=Fox%20%26%20Co','/app/communities?q=Fox+%26+Co']]){
  const result=await get(route,'admin');assert.equal(result.status,302);assert.equal(result.headers.get('location'),target);assert.equal(result.headers.get('cache-control'),'no-store');assert.equal((await get(route)).headers.get('location'),'/web/login');assert.equal((await get(route,'hoa_admin')).headers.get('location'),'/app');
  }
 });

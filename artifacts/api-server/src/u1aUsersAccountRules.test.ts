@@ -161,6 +161,16 @@ describe("U1a account rules, first-sign-in password flow, and Users page API", (
     assert.equal(passwordProblem("granite-cedar-412"), null);
   });
 
+  it("a person changes their own name without a password, and a password still needs the old one", async () => {
+    const named = await req("PATCH", "/api/auth/me", { displayName: "  New Name  " }, pmCookie);
+    assert.equal(named.status, 200);
+    assert.equal(named.json.displayName, "New Name");
+    assert.equal(named.json.password, undefined);
+    for (const displayName of ["   ", "x".repeat(121), 5]) assert.equal((await req("PATCH", "/api/auth/me", { displayName }, pmCookie)).status, 400);
+    for (const body of [{ newPassword: "granite-cedar-413" }, { newPassword: "granite-cedar-413", currentPassword: "wrong" }])
+      assert.equal((await req("PATCH", "/api/auth/me", body, pmCookie)).status, 400);
+  });
+
   it("2. every password-setting route rejects 'password' with 400 and the message", async () => {
     const reg = await req("POST", "/api/auth/register", {
       username: `u1a-reg-${tag}@vrtsync.test`,

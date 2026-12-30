@@ -109,7 +109,7 @@ for (const [role, shell] of Object.entries({
     const reads: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    const account = `/web/${shell}/account`;
+    const account = `/web/${shell}/reports`;
     await page.route(account, r => r.fulfill({ path: `dist/templates/${shell}-shell.html` }));
     await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
     await page.route('/leaflet-map.html', r => r.fulfill({ contentType: 'text/html', body: '<body></body>' }));

@@ -28,7 +28,7 @@ function dependencies(overrides: Partial<PortfolioNotificationDependencies> = {}
       taskCompleted: true,
       requestSubmitted: true,
       requestCompleted: true,
-      requestStatusUpdates: true,
+      requestStatusUpdates: true, hubMessages: true, hubReminders: true,
     }),
     createNotification: async (data) => {
       notifications.push(data);
@@ -81,7 +81,7 @@ describe("portfolio work-order notifications", () => {
         taskCompleted: true,
         requestSubmitted: false,
         requestCompleted: true,
-        requestStatusUpdates: true,
+        requestStatusUpdates: true, hubMessages: true, hubReminders: true,
       }),
     });
 

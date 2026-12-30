@@ -465,10 +465,10 @@ test("Needs item switches to the correct property before opening", async ({ page
 
 test('Legacy portal picker opens the new dashboard on the chosen property', async ({page}) => {
   await setup(page, "property_manager");
-  await page.route('/web/pm/account', r => r.fulfill({ path: 'dist/templates/pm-shell.html' }));
+  await page.route('/web/pm/reports', r => r.fulfill({ path: 'dist/templates/pm-shell.html' }));
   await page.route(/\/(common|admin)-static\//, r => r.continue());
   await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
-  await page.goto('/web/pm/account');
+  await page.goto('/web/pm/reports');
   await page.getByTestId('pick-community-c2').click();
   await expect(page).toHaveURL('/app');
   await expect(page.getByTestId('button-community-switcher')).toContainText('Estate 2');

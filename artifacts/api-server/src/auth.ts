@@ -438,6 +438,9 @@ export function registerAuthRoutes(app: any) {
       if (displayName !== undefined && (typeof displayName !== "string" || displayName.trim().length === 0)) {
         return void res.status(400).json({ message: "Display name cannot be empty" });
       }
+      if (displayName !== undefined && displayName.trim().length > 120) {
+        return void res.status(400).json({ message: "Use a shorter name." });
+      }
 
       const user = await storage.getUserById(userId);
       if (!user) {
@@ -446,16 +449,7 @@ export function registerAuthRoutes(app: any) {
 
       const updates: { displayName?: string; password?: string; avatarUrl?: string | null; mustChangePassword?: boolean } = {};
 
-      if (displayName !== undefined) {
-        if (!currentPassword || typeof currentPassword !== "string") {
-          return void res.status(400).json({ message: "Current password is required to update your display name" });
-        }
-        const valid = await bcrypt.compare(currentPassword, user.password);
-        if (!valid) {
-          return void res.status(400).json({ message: "Current password is incorrect" });
-        }
-        updates.displayName = displayName.trim();
-      }
+      if (displayName !== undefined) updates.displayName = displayName.trim();
 
       if (avatarUrl !== undefined) {
         if (avatarUrl === null || avatarUrl === "") {
