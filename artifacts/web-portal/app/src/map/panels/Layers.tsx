@@ -1,11 +1,17 @@
-import { useState, type CSSProperties } from "react";
+import { Fragment, useState, type CSSProperties } from "react";
 import { LAYER_GROUPS } from "@workspace/layer-colors";
-import { color, group, layerName } from "../kinds";
+import { COMMUNITY_GROUPS, color, layerName, mapGroup } from "../kinds";
 import type { Data, Layer, Scene } from "../data";
 import { Icon } from "../../shell/icons";
 import { CategoryIcon } from "../../synchub/CategoryTile";
 import { MapIcon } from "../icons";
 import { LayerTypes } from "./LayerTypes";
+/** The same names as the buttons on the map, in the same order. */
+const GROUPS = ["community", "irrigation", "trees", "snow"].map((key) => ({
+  ...LAYER_GROUPS.find((g) => g.key === key)!,
+  ...(key === "community" ? { label: "Community" } : {}),
+}));
+const heading = (l: Layer) => COMMUNITY_GROUPS.findIndex((g) => g.holds(l));
 export function Layers({
   data,
   scene,
@@ -43,17 +49,17 @@ export function Layers({
   const order = (l: Layer) => data.types?.findIndex((t) => t.subLayerKey === l.subLayerKey) ?? 0;
   return (
     <>
-      {LAYER_GROUPS.map(({ key, label: name, category, color: tone }) => {
+      {GROUPS.map(({ key, label: name, category, color: tone }) => {
         const layers = data.layers
           .filter(
             (l) =>
               l.layerKey !== "outline" &&
-              group(l).key === key &&
+              mapGroup(l) === key &&
               (scene.counts.has(l.id) ||
                 failed.has(l.id) ||
                 data.items.some((i) => data.ids.get(i.id) === l.id)),
           )
-          .sort((a, b) => order(a) - order(b));
+          .sort((a, b) => heading(a) - heading(b) || order(a) - order(b));
         if (!layers.length) return null;
         const ids = layers.map((l) => l.id);
         const n = (l: Layer) =>
@@ -84,52 +90,59 @@ export function Layers({
                 </span>
                 <Icon name="caret" size={14} />
               </summary>
-              {layers.map((l) => (
-                <div key={l.id} className="mt1">
-                  <label>
-                    <input
-                      data-testid={"layer-" + l.id}
-                      type="checkbox"
-                      checked={on.has(l.id)}
-                      onChange={(e) => toggle([l.id], e.target.checked)}
-                    />
-                    <span>
-                      {layerName(l.subLayerKey)}
-                      {!l.isEnabled && <small>Hidden from customers</small>}
-                    </span>
-                  </label>
-                  <small>{n(l).toLocaleString("en-US")}</small>
-                  {data.can.edit && !l.id.startsWith("local:") ? (
-                    <input
-                      key={String(l.version)}
-                      type="color"
-                      disabled={busy}
-                      aria-label={"Color for " + layerName(l.subLayerKey)}
-                      data-testid={"color-" + l.id}
-                      defaultValue={color(l.subLayerKey, l.color)}
-                      ref={(input) => {
-                        if (!input) return;
-                        // Native change commits the chosen color. Input also fires on every preview.
-                        const commit = async () => {
-                          const c = input.value;
-                          if (busy || c === color(l.subLayerKey, l.color).toLowerCase()) return;
-                          wait(true);
-                          try {
-                            const error = await save(l, c);
-                            set(error || "");
-                            if (error) input.value = color(l.subLayerKey, l.color);
-                          } finally {
-                            wait(false);
-                          }
-                        };
-                        input.addEventListener("change", commit);
-                        return () => input.removeEventListener("change", commit);
-                      }}
-                    />
-                  ) : (
-                    <i style={{ background: color(l.subLayerKey, l.color) }} />
-                  )}
-                </div>
+              {layers.map((l, n0) => (
+                <Fragment key={l.id}>
+                  {key === "community" &&
+                    heading(layers[layers.length - 1]) !== heading(layers[0]) &&
+                    (!n0 || heading(layers[n0 - 1]) !== heading(l)) && (
+                      <h5 className="mt-h">{COMMUNITY_GROUPS[heading(l)]?.label}</h5>
+                    )}
+                  <div className="mt1">
+                    <label>
+                      <input
+                        data-testid={"layer-" + l.id}
+                        type="checkbox"
+                        checked={on.has(l.id)}
+                        onChange={(e) => toggle([l.id], e.target.checked)}
+                      />
+                      <span>
+                        {layerName(l.subLayerKey)}
+                        {!l.isEnabled && <small>Hidden from customers</small>}
+                      </span>
+                    </label>
+                    <small>{n(l).toLocaleString("en-US")}</small>
+                    {data.can.edit && !l.id.startsWith("local:") ? (
+                      <input
+                        key={String(l.version)}
+                        type="color"
+                        disabled={busy}
+                        aria-label={"Color for " + layerName(l.subLayerKey)}
+                        data-testid={"color-" + l.id}
+                        defaultValue={color(l.subLayerKey, l.color)}
+                        ref={(input) => {
+                          if (!input) return;
+                          // Native change commits the chosen color. Input also fires on every preview.
+                          const commit = async () => {
+                            const c = input.value;
+                            if (busy || c === color(l.subLayerKey, l.color).toLowerCase()) return;
+                            wait(true);
+                            try {
+                              const error = await save(l, c);
+                              set(error || "");
+                              if (error) input.value = color(l.subLayerKey, l.color);
+                            } finally {
+                              wait(false);
+                            }
+                          };
+                          input.addEventListener("change", commit);
+                          return () => input.removeEventListener("change", commit);
+                        }}
+                      />
+                    ) : (
+                      <i style={{ background: color(l.subLayerKey, l.color) }} />
+                    )}
+                  </div>
+                </Fragment>
               ))}
             </details>
             {ids.some((id) => failed.has(id)) && (

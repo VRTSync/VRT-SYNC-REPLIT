@@ -82,7 +82,7 @@ export function openTarget(
   return cid;
 }
 
-const mapView: Partial<Record<LayerGroup, string>> = { irrigation: "water", trees: "trees", snow: "snow" };
+const mapView: Partial<Record<LayerGroup, string>> = { community: "community", irrigation: "irrigation", trees: "trees", snow: "snow" };
 
 export function fullMapHref(_role: string, communityId: string | null, layer?: LayerGroup | null): string {
   if (!communityId) return "/app/map";

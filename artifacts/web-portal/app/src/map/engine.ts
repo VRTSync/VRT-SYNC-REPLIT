@@ -312,7 +312,7 @@ export function show(
               ? route
                 ? m.route
                 : m.plow
-              : ["Overview", "Work"].includes(view)
+              : ["Overview", "Community", "Work"].includes(view)
                 ? ["landscape_bed", "annual_bed"].includes(layer.subLayerKey)
                   ? m.bed
                   : ["buildings", "amenities", "site"].includes(layer.layerKey)

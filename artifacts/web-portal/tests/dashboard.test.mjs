@@ -188,7 +188,7 @@ test("layer helpers hide empty layers, resolve starting layer, and flag allHidde
   for (const role of APP_ROLES) {
     assert.equal(fullMapHref(role, null), "/app/map");
     assert.equal(fullMapHref(role, "c1"), "/app/map?community=c1");
-    for (const [layer, view] of Object.entries({community:"overview", irrigation:"water", trees:"trees", snow:"snow"})) {
+    for (const [layer, view] of Object.entries({community:"community", irrigation:"irrigation", trees:"trees", snow:"snow"})) {
       assert.equal(fullMapHref(role, "c1", layer), `/app/map?community=c1&view=${view}`);
     }
     assert.equal(assetHref(role, "a&b", "id/1"), "/app/map?community=a%26b&item=id%2F1");
@@ -432,5 +432,5 @@ test('legacy dashboard and history navigation use the current property and layer
   window.PortalRouter.render('map', {});
   active = null;
   window.PortalRouter.navigate('map');
-  assert.deepEqual(calls, ['/app/map?community=a&view=water', '/app/map?community=b', '/app/map']);
+  assert.deepEqual(calls, ['/app/map?community=a&view=irrigation', '/app/map?community=b', '/app/map']);
 });

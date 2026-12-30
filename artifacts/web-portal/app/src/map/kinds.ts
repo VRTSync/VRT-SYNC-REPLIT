@@ -3,6 +3,29 @@ import { motion as m } from "./motion";
 export const groups: Record<string, string> = Object.fromEntries(LAYER_GROUPS.map((g) => [g.key, g.label]));
 /** The group anything on the map belongs to: a layer, an item or a type. */
 export const group = (i: { layerKey: string; subLayerKey: string }) => groupOf(i.layerKey, i.subLayerKey);
+/** The map has four names for everyone: Community, Irrigation, Trees and Snow. Work orders keep all eight categories. */
+const OWN_VIEW = ["irrigation", "trees", "snow"];
+export const mapGroup = (i: { layerKey: string; subLayerKey: string }) => {
+  const { key } = group(i);
+  return OWN_VIEW.includes(key) ? key : "community";
+};
+export const inCommunity = (i: { layerKey: string; subLayerKey: string }) =>
+  i.layerKey !== "outline" && i.subLayerKey !== "tree" && mapGroup(i) === "community";
+/** The headings inside Community. */
+export const COMMUNITY_GROUPS = LAYER_GROUPS.filter((g) => !OWN_VIEW.includes(g.key)).map((g) => ({
+  key: g.key,
+  label: g.label,
+  holds: (i: { layerKey: string; subLayerKey: string }) => group(i).key === g.key,
+}));
+/** Which layers a view turns on. Overview uses the property's defaults instead. */
+export const viewHolds = (view: string, l: { layerKey: string; subLayerKey: string }) =>
+  view === "Work"
+    ? ["bluegrass_area", "tree"].includes(l.subLayerKey)
+    : view === "Trees"
+      ? l.layerKey === "trees" || l.subLayerKey === "tree"
+      : view === "Community"
+        ? inCommunity(l)
+        : l.layerKey === view.toLowerCase();
 /** What a whole layer is called. Never the name of the file it came from. */
 const plural: Record<string, string> = {
   bluegrass_area: "Lawn",

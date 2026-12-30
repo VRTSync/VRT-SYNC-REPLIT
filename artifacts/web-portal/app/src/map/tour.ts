@@ -56,7 +56,7 @@ export function slides(
     const c = water.filter((i) => i.subLayerKey === "controller").length,
       z = water.filter((i) => i.subLayerKey === "zone").length;
     out.push({
-      view: "Water",
+      view: "Irrigation",
       title: "How it's watered",
       text:
         (c && z

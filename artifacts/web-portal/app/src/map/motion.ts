@@ -103,11 +103,6 @@ export const motion = {
   year: [1150, 500, 2.5],
   states: {
     Done: "#22c55e",
-    "Open now": "#f5a524",
-    "Coming up": "#60a5fa",
-    Overdue: "#ef4444",
-    "On request": "#64748b",
-    "Past season": "#64748b",
   },
   services: [4, 0.5, 20, 0.35, 3],
   property: [50, 600, 70, 1.12],

@@ -1,3 +1,4 @@
+import { viewHolds } from "./kinds";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMapConfig } from "../dashboard/useDashboard";
 import { CategoryIcon } from "../synchub/CategoryTile";
@@ -73,23 +74,10 @@ export function Present({
   }, [map, scene, data]);
   useEffect(() => {
     if (!map) return;
-    const group: Record<string, string> = {
-      Water: "irrigation",
-      Trees: "trees",
-      Snow: "snow",
-    };
     const layers =
       s.view === "Overview"
         ? defaults(data, scene)
-        : new Set(
-            data.layers
-              .filter((l) =>
-                s.view === "Work"
-                  ? ["tree", "bluegrass_area"].includes(l.subLayerKey)
-                  : l.layerKey === group[s.view] || (s.view === "Trees" && l.subLayerKey === "tree"),
-              )
-              .map((l) => l.id),
-          );
+        : new Set(data.layers.filter((l) => viewHolds(s.view, l)).map((l) => l.id));
     show(map, data, layers, true, "", s.view, treeGroups(data.items, "Kind").rows);
     const animate = !n && !simple;
     start(animate);

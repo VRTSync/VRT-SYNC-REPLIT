@@ -19,7 +19,7 @@ window.PortalRouter = (function () {
     const id = window.PortalState?.getActiveCommunity()?.id;
     if (!id) return '/app/map';
     const query = new URLSearchParams({ community: id });
-    const views = { community: 'overview', irrigation: 'water', trees: 'trees', snow: 'snow' };
+    const views = { community: 'community', irrigation: 'irrigation', trees: 'trees', snow: 'snow' };
     if (Object.hasOwn(views, layer)) query.set('view', views[layer]);
     return '/app/map?' + query;
   }

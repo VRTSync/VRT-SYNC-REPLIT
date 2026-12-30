@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
-import { getSchedule, scheduleKey, type ScheduleService } from "../schedule/api";
+import { getSchedule, scheduleKey } from "../schedule/api";
 import type { Common } from "../pages/Map";
 import { snowTotals, bounds, coords, type Item, type Work, type XY } from "./data";
 import type { useData } from "./state";
@@ -11,7 +11,7 @@ import { route, usePlayer } from "./player";
 import { treeGroups } from "./trees";
 import { calendar, jobs, yearSchedules } from "./year";
 import { ordered } from "./views/Snow";
-import { serviceState } from "./views/Services";
+import { communityRows } from "./views/Community";
 export function useViews(common: Common, source: ReturnType<typeof useData>, id: string, user: string) {
   const { map, simple, left } = common,
     { data, scene, work } = source;
@@ -20,7 +20,6 @@ export function useViews(common: Common, source: ReturnType<typeof useData>, id:
     [filter, setFilter] = useState(""),
     [step, setStep] = useState<Item>(),
     [truck, setTruck] = useState<XY>(),
-    [service, setService] = useState<string>(),
     [month, setMonth] = useState(12),
     [year, setYear] = useState(() => calendar().first);
   const [ending, end] = useState(false);
@@ -34,7 +33,6 @@ export function useViews(common: Common, source: ReturnType<typeof useData>, id:
     staleTime: 0,
   });
   const contracts = enabled ? schedule.data?.contracts || [] : [];
-  const active = contracts.flatMap((c) => c.services).find((s) => s.id === service);
   const today = useMemo(() => calendar(), []),
     limit = year === today.year ? today.month : 12;
   const previous = useQuery({
@@ -80,12 +78,13 @@ export function useViews(common: Common, source: ReturnType<typeof useData>, id:
         : new Map<string, { area: number; count: number; unlinked: number }>(),
     [data, scene],
   );
+  const community = useMemo(() => (data && scene ? communityRows(data, scene) : []), [data, scene]);
   const views = ["Overview"];
-  if (items.some((i) => i.layerKey === "irrigation")) views.push("Water");
+  if (community.length) views.push("Community");
+  if (items.some((i) => i.layerKey === "irrigation")) views.push("Irrigation");
   if (trees.rows.length) views.push("Trees");
   if (snow.length || totals.size) views.push("Snow");
   if (work.data) views.push("Work");
-  if (contracts.some((c) => c.services.length)) views.push("Services");
   const canPlay =
     !!map &&
     !!list.length &&
@@ -115,7 +114,6 @@ export function useViews(common: Common, source: ReturnType<typeof useData>, id:
   function cancel() {
     pause();
     setMonth(12);
-    setService(undefined);
   }
   function reset(next: string) {
     cancel();
@@ -192,20 +190,7 @@ export function useViews(common: Common, source: ReturnType<typeof useData>, id:
       },
     );
   }
-  function choose(s: ScheduleService) {
-    setService(s.id);
-    const ps = items
-      .filter((i) => s.covers?.includes(i.type))
-      .flatMap((i) => {
-        const g = scene?.geometry.get(i.id);
-        return g ? coords(g) : [];
-      });
-    if (map && ps.length) move(map, ps, m.pick, left, false, simple, m.point);
-  }
   const colorMap = new Map<string, string>();
-  if (view === "Services" && active)
-    for (const i of items)
-      if (active.covers?.includes(i.type)) colorMap.set(i.id, m.states[serviceState(active)]);
   if (view === "Work" && slider && month < 12)
     for (const r of records)
       if (r.month === month && r.covers?.length)
@@ -232,6 +217,7 @@ export function useViews(common: Common, source: ReturnType<typeof useData>, id:
     step,
     water,
     trees,
+    community,
     by,
     setBy,
     filter,
@@ -246,8 +232,6 @@ export function useViews(common: Common, source: ReturnType<typeof useData>, id:
         ? list.length
         : -1,
     contracts,
-    active,
-    choose,
     records,
     year,
     setYear,

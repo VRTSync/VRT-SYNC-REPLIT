@@ -518,7 +518,8 @@ for (const width of [1440, 820])
     await page.setViewportSize({ width, height: 850 });
     await open(page, "views");
     const el = (k: string) => page.getByTestId(k);
-    await expect(el("view-Services")).toBeVisible();
+    await expect(page.locator(".mdock button")).toHaveText(["Overview", "Community", "Irrigation", "Trees", "Snow", "Work"]);
+    await expect(el("tile-services")).toHaveCount(0);
     if (width === 820) await el("show-card").click();
     await el("tile-irrigation").click();
     await expect(page.locator('[data-testid^="clock-"]')).toHaveCount(10);
@@ -527,7 +528,7 @@ for (const width of [1440, 820])
     await el("close-details").click();
     await el("play-water").click();
     await expect(el("play-water")).toHaveText("Stop");
-    for (const view of ["Trees", "Snow", "Work", "Services", "Overview", "Water"]) {
+    for (const view of ["Trees", "Snow", "Work", "Community", "Overview", "Irrigation"]) {
       await el("view-" + view).click();
       await expect(el("view-" + view)).toHaveAttribute("aria-pressed", "true");
       await expect.poll(async () => (await state(page)).mask.at(-1)).toBe(0.62);
@@ -571,12 +572,12 @@ for (const width of [1440, 820])
         await expect(el("month")).toHaveValue("12");
         await expect(el("work-pin-w")).not.toHaveClass(/\bdr\b/);
       }
-      if (view === "Services") {
-        await el("service-s").click();
-        await expect(el("service-s")).toContainText("Done");
-        await el("service-empty").click();
-        await expect(el("set-coverage")).toBeVisible();
-        await expect(page.locator("#mleft")).not.toContainText("Secret rate");
+      if (view === "Community") {
+        const row = page.locator('[data-testid^="community-"]').first();
+        await row.click();
+        await expect(row).toHaveAttribute("aria-pressed", "true");
+        await row.click();
+        await expect(row).toHaveAttribute("aria-pressed", "false");
       }
     }
     await expect(el("play-water")).toContainText("Step through");
@@ -592,7 +593,7 @@ test("crew can play staff snow order but cannot edit, see services, prices or hi
 });
 test("thin water has no unrelated views or year controls", async ({ page }) => {
   await open(page, "water");
-  await page.getByTestId("view-Water").click();
+  await page.getByTestId("view-Irrigation").click();
   await expect(page.getByTestId("play-water")).toContainText("zones");
   await page.getByTestId("view-Work").click();
   for (const k of ["view-Trees", "view-Snow", "view-Services", "month"])
@@ -970,7 +971,7 @@ test.describe("MP8 phone", () => {
     for (const id of ["phone-sheet", "circle", "measure", "present", "edit-map", "zoom-in", "full", "map-review"])
       await expect(t(id)).toHaveCount(0);
     await t("phone-views").tap();
-    await t("view-Water").tap();
+    await t("view-Irrigation").tap();
     await expect(t("phone-sheet")).toHaveCount(0);
     await expect(t("phone-views")).toContainText("1 zone");
     const whole = (await state(page)).zoom;
@@ -1075,7 +1076,7 @@ for (const [mode, role] of [
 
 test("Dashboard water link, item search and work order open their map destinations", async ({ page }) => {
   await open(page, "views", "property_manager", "&view=water");
-  await expect(page.getByTestId("view-Water")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("view-Irrigation")).toHaveAttribute("aria-pressed", "true");
   await page.route("**/api/search?**", (route) =>
     route.fulfill({ json: [{ id: "tree0", label: "tree 0", type: "asset", communityId: "a" }] }),
   );

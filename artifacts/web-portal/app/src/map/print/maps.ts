@@ -1,7 +1,7 @@
 export type views = "property" | "water" | "trees" | "snow" | "work";
 export const MAPS: Record<views, { name: string; title: string; checklist?: string; icon: string; view: string }> = {
   property: { name: "Whole property", title: "Property map", icon: "property", view: "Overview" },
-  water: { name: "Irrigation", title: "Irrigation map", checklist: "Zone checklist", icon: "irrigation", view: "Water" },
+  water: { name: "Irrigation", title: "Irrigation map", checklist: "Zone checklist", icon: "irrigation", view: "Irrigation" },
   trees: { name: "Trees", title: "Tree map", icon: "tree", view: "Trees" },
   snow: { name: "Snow", title: "Snow removal map", checklist: "Snow checklist", icon: "snow", view: "Snow" },
   work: { name: "Open work", title: "Open work orders", checklist: "Work order checklist", icon: "work", view: "Work" },

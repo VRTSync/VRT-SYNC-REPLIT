@@ -3,6 +3,7 @@ import { Icon } from "../shell/icons";
 import { CategoryIcon } from "../synchub/CategoryTile";
 import { MapIcon } from "./icons";
 import { tiles } from "./state";
+import { layerName } from "./kinds";
 import type { Data } from "./data";
 
 /** The Map in a phone browser: one bar, and everything else only when it is asked for. */
@@ -21,10 +22,10 @@ export function usePhone() {
 }
 
 export function ViewIcon({ view, size = 19 }: { view: string; size?: number }) {
-  return ["Water", "Snow", "Trees"].includes(view) ? (
-    <CategoryIcon category={view === "Water" ? "irrigation" : view === "Trees" ? "tree" : "snow"} />
+  return ["Irrigation", "Snow", "Trees"].includes(view) ? (
+    <CategoryIcon category={view === "Irrigation" ? "irrigation" : view === "Trees" ? "tree" : "snow"} />
   ) : (
-    <Icon name={view === "Work" ? "file" : view === "Overview" ? "home" : "calendar"} size={size} />
+    <Icon name={view === "Work" ? "file" : view === "Overview" ? "home" : "leaf"} size={size} />
   );
 }
 
@@ -34,7 +35,7 @@ const say = (n: number, one: string, many = one + "s") =>
 export function summary(
   view: string,
   data: Data,
-  more: { work?: number; services: number; filter: string; unlinkedSnow: number },
+  more: { work?: number; filter: string; unlinkedSnow: number },
 ): string {
   const count = (key: string) => data.items.filter((i) => i.subLayerKey === key).length;
   const area = (key: string) => {
@@ -43,10 +44,18 @@ export function summary(
   };
   const list = (...parts: (string | false | 0)[]) => parts.filter(Boolean).join(", ");
   switch (view) {
-    case "Water": {
+    case "Irrigation": {
       const c = count("controller"),
         z = count("zone");
       return list(z && say(z, "zone"), !z && c && say(c, "controller"));
+    }
+    case "Community": {
+      const lawn = area("bluegrass_area");
+      return more.filter
+        ? "Only " + layerName(more.filter).toLowerCase()
+        : lawn
+          ? Math.round(lawn).toLocaleString("en-US") + " sq ft of lawn"
+          : "";
     }
     case "Trees":
       return more.filter ? "Only " + more.filter : say(count("tree"), "tree");
@@ -56,8 +65,6 @@ export function summary(
     }
     case "Work":
       return more.work == null ? "" : more.work ? say(more.work, "open work order") : "No open work orders";
-    case "Services":
-      return more.services ? say(more.services, "service") : "";
     default: {
       const lawn = area("bluegrass_area"),
         t = count("tree");

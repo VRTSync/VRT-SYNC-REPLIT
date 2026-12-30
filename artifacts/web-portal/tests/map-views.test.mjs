@@ -13,7 +13,7 @@ export {Water} from './app/src/map/views/Water';
 export {Snow} from './app/src/map/views/Snow';
 export {Work} from './app/src/map/views/Work';
 export {Trees} from './app/src/map/views/Trees';
-export {Services} from './app/src/map/views/Services';
+export {Community, communityRows} from './app/src/map/views/Community';
 export {Dock} from './app/src/map/Dock';
 export {water} from './app/src/map/water';
 export {treeGroups} from './app/src/map/trees';`,
@@ -27,7 +27,7 @@ export {treeGroups} from './app/src/map/trees';`,
 });
 const mod = { exports: {} };
 new Function("module", "exports", "require", bundle.outputFiles[0].text)(mod, mod.exports, require);
-const { Water, Snow, Trees, Work, Services, Dock, water, treeGroups } = mod.exports;
+const { Water, Snow, Trees, Work, Community, communityRows, Dock, water, treeGroups } = mod.exports;
 const render = (component, props) => renderToStaticMarkup(createElement(component, props));
 test("sparse water lists unassigned zones without an empty player", () => {
   const items = [{ id: "zone", subLayerKey: "zone", layerKey: "irrigation", props: {} }];
@@ -47,19 +47,29 @@ test("snow controls rely on staff capability and a recorded order", () => {
   items[0].props.clearOrder = "1";
   assert.match(html(false), /Play the route/);
 });
-test("service display never prints a price and only editors can set coverage", () => {
-  const c = {
-    id: "c",
-    services: [{ id: "s", name: "Mowing", windows: [{ state: "overdue" }], covers: [] }],
-    summary: { countedTotal: 1, done: 0 },
-    rates: [{ label: "Hidden rate", amountCents: 98765 }],
-  };
-  const html = (canEdit) => render(Services, { contracts: [{ ...c, canEdit }], active: "s" });
-  assert.match(html(true), /set-coverage/);
-  assert.match(html(false), /Overdue/);
-  assert.match(html(false), /isn&#x27;t set yet/);
-  assert.doesNotMatch(html(false), /set-coverage/);
-  assert.doesNotMatch(html(true), /Hidden rate|98765/);
+test("Community holds everything on the grounds that isn't irrigation, trees or snow", () => {
+  const layer = (id, layerKey, subLayerKey) => ({ id, layerKey, subLayerKey, isEnabled: true });
+  const layers = [
+    layer("l1", "community", "bluegrass_area"), layer("l2", "community", "bluegrass_area"), layer("p", "community", "pet_station"),
+    layer("pool", "amenities", "pool"), layer("empty", "pavement", "asphalt"), layer("z", "irrigation", "zone"),
+    layer("t", "trees", "tree"), layer("old", "community", "tree"), layer("s", "snow", "plow"), layer("o", "outline", "community_boundary"),
+  ];
+  const items = [{ id: "a", sqFt: 1000 }, { id: "b", sqFt: 500 }];
+  const data = { layers, items, ids: new Map([["a", "l1"], ["b", "l2"]]) };
+  const scene = { counts: new Map(layers.filter((l) => l.id !== "empty").map((l) => [l.id, 1])) };
+  const rows = communityRows(data, scene);
+  assert.deepEqual(rows.map((r) => [r.key, r.group, r.ids.length, r.area]).sort(), [
+    ["bluegrass_area", "Landscape", 2, 1500], ["pet_station", "Site items", 1, 0], ["pool", "Amenities", 1, 0],
+  ]);
+  const html = render(Community, { rows, filter: "pool" });
+  assert.match(html, /1,500 sq ft/);
+  assert.match(html, /Landscape.*Amenities.*Site items/s);
+  assert.match(html, /aria-pressed="true" data-testid="community-pool"/);
+});
+test("the bar shows the names people know", () => {
+  const html = render(Dock, { views: ["Overview", "Community", "Irrigation", "Trees", "Snow", "Work"], active: "Overview" });
+  assert.equal(html.match(/<button/g).length, 6);
+  assert.doesNotMatch(html, /Water|Services/);
 });
 test("tree controls depend on observed details", () => {
   const html = (props) =>

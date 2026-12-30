@@ -401,7 +401,6 @@ const { treeKind, treeGroups } = await import("../app/src/map/trees.ts");
 const { water } = await import("../app/src/map/water.ts");
 const { route } = await import("../app/src/map/player.ts");
 const { calendar, jobs } = await import("../app/src/map/year.ts");
-const { serviceState } = await import("../app/src/map/views/Services.tsx");
 const { snowTotals } = await import("../app/src/map/data.ts");
 for (const [expected, spellings] of Object.entries({
   "Ponderosa pine": ["ponderosa", " PONDEROSA   pine 11"],
@@ -483,7 +482,6 @@ test("Denver year boundaries and Jan/Feb previous year", () => {
 });
 test("replay counts actual completions and preserves absent coverage", () => {
   const s = { windows: [{ state: "done", completion: { completedOn: "2026-01-02" } }] };
-  assert.equal(serviceState(s), "Done");
   const list = jobs(2026, [{ finishedOn: "2025-05-03" }, { finishedOn: "2026-12-02" }], [{ services: [s] }]);
   assert.deepEqual(
     list.map((i) => i.month),
@@ -621,7 +619,7 @@ test("all views keep the mask and use the motion guide paint values", async () =
   draw(map, scene, d, false);
   const all = new Set(ls.map((l) => l.id));
   const paint = (id) => map.getLayer(id).paint;
-  for (const view of ["Overview", "Water", "Trees", "Snow", "Work", "Services"]) {
+  for (const view of ["Overview", "Community", "Irrigation", "Trees", "Snow", "Work"]) {
     show(map, d, all, false, "controller", view, treeGroups(items, "Kind").rows, "Spruce", view === "Snow");
     grow(map, 1, view === "Trees");
     for (const style of ["satellite", "street"]) {
@@ -639,7 +637,7 @@ test("all views keep the mask and use the motion guide paint values", async () =
     }
     assert.equal(paint("trees:tree")["circle-stroke-width"], view === "Trees" ? 1.5 : 0.6);
     assert.equal(paint("trees:tree")["circle-radius"].at(-1), 6.6 * (view === "Trees" ? 1.1 : 0.72));
-    if (view === "Water") {
+    if (view === "Irrigation") {
       assert.equal(paint("points:zone")["icon-opacity-transition"].duration, 350);
       assert.equal(paint("points:zone")["icon-opacity"].at(-1), 0.16);
     }

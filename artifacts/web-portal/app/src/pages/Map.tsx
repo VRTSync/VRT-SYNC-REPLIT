@@ -127,7 +127,6 @@ export default function PropertyMap() {
           {...{ id, user, common, animations, unavailable, visit }}
           params={id === first.current && !denied ? params : new URLSearchParams()}
           from={from.current === id}
-          schedule={props.data?.properties.find((p) => p.id === id)?.schedule}
           back={
             c.communities.length > 1
               ? () => {

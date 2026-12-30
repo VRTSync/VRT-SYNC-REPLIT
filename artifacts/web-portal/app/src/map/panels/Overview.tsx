@@ -4,7 +4,6 @@ import { CategoryIcon } from "../../synchub/CategoryTile";
 import { WorkRow } from "./Rows";
 import type { Data, Work } from "../data";
 import { ease, motion } from "../motion";
-import type { PropertyScheduleCounts } from "../../dashboard/types";
 export const editor = (id: string) => "/web/admin/community/" + encodeURIComponent(id) + "/layers";
 import { tiles } from "../state";
 const look: Record<string, [ReactNode, string]> = {
@@ -15,7 +14,6 @@ const look: Record<string, [ReactNode, string]> = {
   irrigation: [<CategoryIcon category="irrigation" />, "#1767c2"],
   snow: [<CategoryIcon category="snow" />, "#44536a"],
   work: [<Icon name="file" size={17} />, "#0C1D31"],
-  services: [<Icon name="calendar" size={17} />, "#0f766e"],
 };
 function Tile({ kind }: { kind: string }) {
   const [icon, c] = look[kind];
@@ -25,28 +23,22 @@ export function Overview({
   data,
   work,
   crew,
-  schedule,
   animate,
   pick,
-  only,
+  community,
   missing,
   unlinkedSnow,
-  views,
   switchView,
-  services,
 }: {
   data: Data;
   work?: Work[];
   crew: boolean;
-  schedule?: PropertyScheduleCounts;
   animate: boolean;
   pick: (i: Work) => void;
-  only: (ids: string[]) => void;
+  community: (key: string, ids: string[]) => void;
   missing: boolean;
   unlinkedSnow: number;
-  views: string[];
   switchView: (s: string) => void;
-  services: number;
 }) {
   const [factor, set] = useState(animate ? 0 : 1);
   useEffect(() => {
@@ -75,12 +67,12 @@ export function Overview({
             key={t.key}
             onClick={() =>
               t.key === "irrigation"
-                ? switchView("Water")
+                ? switchView("Irrigation")
                 : t.key === "trees"
                   ? switchView("Trees")
                   : t.key === "snow"
                     ? switchView("Snow")
-                    : only(t.ids)
+                    : community(t.key, t.ids)
             }
           >
             <Tile kind={t.key} />
@@ -93,17 +85,6 @@ export function Overview({
             <Tile kind="work" />
             <b>{num(work.length)}</b>
             <small>Open work orders{crew ? " for your crew" : ""}</small>
-          </button>
-        )}
-        {views.includes("Services") && (
-          <button className="mnu" onClick={() => switchView("Services")} data-testid="tile-services">
-            <Tile kind="services" />
-            <b>
-              {schedule?.countedTotal
-                ? `${num(schedule.doneThisYear)} of ${schedule.countedTotal}`
-                : num(services)}
-            </b>
-            <small>Services{schedule?.countedTotal ? " done" : ""}</small>
           </button>
         )}
       </div>

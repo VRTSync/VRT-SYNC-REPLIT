@@ -19,12 +19,12 @@ import { Water } from "./views/Water";
 import { Trees } from "./views/Trees";
 import { Snow } from "./views/Snow";
 import { Work, WorkCard, Slider, YearPins } from "./views/Work";
-import { Services } from "./views/Services";
+import { Community } from "./views/Community";
+import { viewHolds } from "./kinds";
 import { lazy, Suspense, useEffect, useState, useRef, useMemo } from "react";
 import type { Map as GL, MapMouseEvent } from "maplibre-gl";
 import type { Common } from "../pages/Map";
 import type { MeUser } from "../session";
-import type { PropertyScheduleCounts } from "../dashboard/types";
 import { storageGet, storageSet, storageRemove } from "../storage";
 import { PropertyBadge } from "../ui/PropertyBadge";
 import { motion as m } from "./motion";
@@ -54,7 +54,6 @@ type Props = {
   params: URLSearchParams;
   unavailable: boolean;
   animations: ReturnType<typeof useSimple>;
-  schedule?: PropertyScheduleCounts;
   back?: () => void;
 };
 export function Property({
@@ -66,7 +65,6 @@ export function Property({
   params,
   unavailable,
   animations,
-  schedule,
   back,
 }: Props) {
   const { map, simple, setLeft, street, expanded } = common;
@@ -163,7 +161,8 @@ export function Property({
   function tapTool(e: React.TouchEvent<HTMLButtonElement>) {
     e.preventDefault();
     const touch = e.changedTouches[0];
-    if (e.currentTarget.contains(document.elementFromPoint(touch.clientX, touch.clientY))) e.currentTarget.click();
+    if (e.currentTarget.contains(document.elementFromPoint(touch.clientX, touch.clientY)))
+      e.currentTarget.click();
   }
   function activate(next: typeof tool) {
     map?.stop();
@@ -263,28 +262,21 @@ export function Property({
     if (!phone) setLeft(true);
     fill(false);
     address(id, undefined, next);
-    const group: Record<string, string> = {
-      Water: "irrigation",
-      Trees: "trees",
-      Snow: "snow",
-    };
     setLayers(
       next === "Overview"
         ? undefined
-        : new Set(
-            data.layers
-              .filter((l) =>
-                next === "Work"
-                  ? ["bluegrass_area", "tree"].includes(l.subLayerKey)
-                  : l.layerKey === group[next] || (next === "Trees" && l.subLayerKey === "tree"),
-              )
-              .map((l) => l.id),
-          ),
+        : new Set(data.layers.filter((l) => viewHolds(next, l)).map((l) => l.id)),
     );
     setPins(next === "Overview" || next === "Work");
     if (map) move(map, ps, m.whole, !phone, false, simple, m.max, true, false, next === "Work");
   }
-  const desired = useRef(params.get("view")?.toLowerCase());
+  // Links saved before the views were renamed still say water.
+  const desired = useRef(
+    params
+      .get("view")
+      ?.toLowerCase()
+      .replace(/^water$/, "irrigation"),
+  );
   useEffect(() => {
     if (!done || !scene || !data || (!map && !unavailable)) return;
     const next = v.views.find((k) => k.toLowerCase() === desired.current);
@@ -409,7 +401,7 @@ export function Property({
       else if (
         !params.has("view") ||
         (view === "Overview" && params.get("view") === "overview") ||
-        !v.views.some((k) => k.toLowerCase() === params.get("view"))
+        !v.views.some((k) => k.toLowerCase() === params.get("view")?.replace(/^water$/, "irrigation"))
       )
         fit(from ? m.whole : 0);
       return;
@@ -544,15 +536,6 @@ export function Property({
       animations.change(!v);
     }
   }
-  function only(ids: string[]) {
-    setLayers(new Set(ids));
-    setPins(!ids.length);
-    pick();
-    if (phone) setSheet(!ids.length && !list.length ? "find" : undefined);
-    if (!ids.length && !list.length) setTab("Find");
-    else if (map)
-      move(map, ids.length ? ps : list.map((a) => a.p), m.whole, left && !phone, false, simple, m.max, true);
-  }
   function begin(fn: () => void) {
     if (playing) {
       v.cancel();
@@ -580,12 +563,12 @@ export function Property({
           Couldn't load work orders. Try again
         </button>
       )}
-      {v.schedule.isError && data.can.seeSchedule && (
+      {tab === "Work" && v.schedule.isError && data.can.seeSchedule && (
         <button data-testid="retry-services" onClick={() => v.schedule.refetch()}>
-          Could not load services. Try again
+          Could not load contract visits. Try again
         </button>
       )}
-      {tab === "Water" && (
+      {tab === "Irrigation" && (
         <Water
           items={data.items}
           model={scene.irrigation}
@@ -627,13 +610,14 @@ export function Property({
           canPlay={v.canPlay}
         />
       )}
-      {tab === "Services" && (
-        <Services
-          contracts={v.contracts}
-          active={v.active?.id}
-          choose={(s) => {
+      {tab === "Community" && (
+        <Community
+          rows={v.community}
+          filter={v.filter}
+          choose={(key, ids) => {
             pick();
-            v.choose(s);
+            v.setFilter(key);
+            setLayers(new Set(ids));
           }}
         />
       )}
@@ -668,11 +652,14 @@ export function Property({
       )}
       {tab === "Overview" && (
         <Overview
-          {...{ data, pick, only, schedule }}
+          {...{ data, pick }}
+          community={(key, ids) => {
+            switchView("Community");
+            v.setFilter(key);
+            setLayers(new Set(ids));
+          }}
           unlinkedSnow={[...v.totals.values()].reduce((a, b) => a + b.unlinked, 0)}
           switchView={switchView}
-          views={v.views}
-          services={v.contracts.reduce((n, c) => n + c.services.length, 0)}
           animate={count && !simple}
           work={work.data?.open}
           crew={user.role === "contractor"}
@@ -1130,7 +1117,6 @@ export function Property({
                       ? "Some layers didn't load"
                       : summary(view, data, {
                           work: work.data?.open.length,
-                          services: v.contracts.reduce((n, c) => n + c.services.length, 0),
                           filter: v.filter,
                           unlinkedSnow: [...v.totals.values()].reduce((a, b) => a + b.unlinked, 0),
                         })

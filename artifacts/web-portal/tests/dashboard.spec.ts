@@ -478,7 +478,7 @@ test('dashboard links preserve the selected property and layer', async ({ page }
   await setup(page, 'hoa_admin');
   await start(page);
   await page.getByTestId('dismiss-create').click();
-  for (const [layer, view] of [['community', 'overview'], ['irrigation', 'water']]) {
+  for (const [layer, view] of [['community', 'community'], ['irrigation', 'irrigation']]) {
     await page.getByTestId('button-layer-' + layer).click();
     await expect(page.getByTestId('link-open-full-map')).toHaveAttribute('href', `/app/map?community=c0&view=${view}`);
   }
