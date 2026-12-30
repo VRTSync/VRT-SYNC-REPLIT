@@ -11,6 +11,7 @@ import {
   type ScheduleResponse,
 } from "../../schedule/api";
 import { Section } from "../../ui/Section";
+import { pathTo, useDrive } from "../../documents/model";
 import { date } from "../model";
 import { Load, Line, day, today, type Community } from "./shared";
 
@@ -183,62 +184,51 @@ export function Schedule({ id, row }: { id: string; row?: Community }) {
     </Section>
   );
 }
-type FileRow = { id: string; name: string; createdAt: string };
-async function getFiles(id: string, signal: AbortSignal) {
-  const pending = [{ id: "", path: "" }],
-    seen = new Set<string>(),
-    rows: (FileRow & { folder: string })[] = [];
-  for (const folder of pending) {
-    if (seen.has(folder.id)) continue;
-    seen.add(folder.id);
-    const params = new URLSearchParams({ communityId: id });
-    if (folder.id) params.set("folderId", folder.id);
-    const result = await api<{
-      files: FileRow[];
-      folders: { id: string; name: string }[];
-    }>("/api/drive?" + params, { signal });
-    for (const f of result.files)
-      rows.push({ ...f, folder: folder.path || "Root" });
-    for (const f of result.folders)
-      pending.push({
-        id: f.id,
-        path: [folder.path, f.name].filter(Boolean).join(" / "),
-      });
-  }
-  return rows;
-}
 export function Documents({ id }: { id: string }) {
-  const q = useQuery({
-    queryKey: ["staff", "drive", id],
-    queryFn: ({ signal }) => getFiles(id, signal),
-    retry: false,
-  });
+  const q = useDrive(id);
   return (
-    <Section title="Documents" icon="file" count={q.data?.length}>
+    <Section
+      title="Documents"
+      icon="folder"
+      count={q.data?.files.length}
+      action={
+        <Link
+          className="btn btn-secondary btn-sm"
+          data-testid="documents-open"
+          href={"/documents?community=" + encodeURIComponent(id)}
+        >
+          Open documents
+        </Link>
+      }
+    >
       {!q.data || q.isError ? (
         <Load error={q.isError} retry={q.refetch} />
-      ) : !q.data.length ? (
+      ) : !q.data.files.length ? (
         "No documents yet."
       ) : (
-        q.data.map((f) => (
-          <Line
-            key={f.id}
-            label={f.name}
-            action={
-              <a
-                download
-                data-testid={"download-" + f.id}
-                href={
-                  "/api/drive/files/" + encodeURIComponent(f.id) + "/download"
-                }
-              >
-                Download
-              </a>
-            }
-          >
-            {f.folder} · {date(f.createdAt)}
-          </Line>
-        ))
+        [...q.data.files]
+          .sort((a, b) => b.addedOn.localeCompare(a.addedOn))
+          .map((f) => (
+            <Line
+              key={f.id}
+              label={f.name}
+              action={
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  data-testid={"open-" + f.id}
+                  href={f.href}
+                >
+                  Open
+                </a>
+              }
+            >
+              {pathTo(q.data.folders, f.folderId)
+                .map((x) => x.name)
+                .join(" › ") || "Documents"}{" "}
+              · {date(f.addedOn)}
+            </Line>
+          ))
       )}
     </Section>
   );

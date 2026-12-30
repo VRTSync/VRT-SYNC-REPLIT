@@ -237,12 +237,13 @@ async function fixture(page: Page, role = "admin") {
       );
     if (p === "/api/admin/summary")
       return json({ tasksCount: s.empty ? 0 : 12 });
-    if (p === "/api/drive" && method === "GET")
+    if (p === "/api/app/documents" && method === "GET")
       return json({
         folders: [],
+        canEdit: true,
         files: s.empty
           ? []
-          : [{ name: "Contract.pdf", id: "file", createdAt: "2026-01-02" }],
+          : [{ name: "Contract.pdf", id: "file", folderId: null, mime: "application/pdf", size: 10, addedBy: null, addedOn: "2026-01-02T12:00:00Z", href: "/api/app/documents/files/file" }],
       });
     if (p === "/api/invoices")
       return json(
@@ -390,9 +391,7 @@ async function fixture(page: Page, role = "admin") {
       return json([{ key: "grass", layerKey: "community" }]);
     if (p === "/api/objects/upload") return json({ uploadURL: "/stub-upload" });
     if (p === "/stub-upload") return json({});
-    if (p === "/api/objects/confirm")
-      return json({ objectPath: "/objects/file" });
-    if (p === "/api/drive/files") {
+    if (p === "/api/app/documents/files") {
       expect(request.postDataJSON().communityId).toBe("a");
       steps.documents.files++;
       steps.documents.state = "done";
@@ -760,9 +759,9 @@ test("community tabs, records, links, remembered property and CRM", async ({
     "/app/schedule/contract/d/edit",
   );
   await t("tab-documents").click();
-  await expect(t("download-file")).toHaveAttribute(
+  await expect(t("open-file")).toHaveAttribute(
     "href",
-    "/api/drive/files/file/download",
+    "/api/app/documents/files/file",
   );
   await t("tab-invoices").click();
   await expect(t("panel-invoices")).toContainText("$500.00");
@@ -875,7 +874,7 @@ const states = [
   ["work", "/api/synchub/communities/a/items", "No open work"],
   ["schedule", "/api/communities/a/schedule", "No contracts"],
   ["people", "/api/staff/communities/a/people", "Nobody added"],
-  ["documents", "/api/drive", "No documents"],
+  ["documents", "/api/app/documents", "No documents"],
   ["invoices", "/api/invoices", "No invoices"],
   ["settings", "/api/offline-packs", "No offline packs"],
 ];

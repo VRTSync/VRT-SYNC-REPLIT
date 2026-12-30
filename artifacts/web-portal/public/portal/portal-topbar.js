@@ -184,7 +184,7 @@ window.PortalTopbar = (function () {
     } else if (type && type.includes('invoice')) {
       window.location.assign('/app/invoices');
     } else if (type && type.includes('document')) {
-      router.navigate('documents', true, {});
+      window.location.assign('/app/documents');
     } else {
       if (window.PortalRouter) window.location.assign('/app');
       else router.navigate('dashboard', true, {});

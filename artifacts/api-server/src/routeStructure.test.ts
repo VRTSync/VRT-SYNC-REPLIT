@@ -148,9 +148,9 @@ describe("admin-only route extraction", () => {
       "registerOfflinePackRoutes", "registerTaskTemplateRoutes", "registerTaskScheduleRoutes",
       "registerExportRoutes", "registerServiceScheduleRoutes", "registerImportRoutes",
       "registerHoaRoutes", "registerNotificationRoutes", "registerInvoiceRoutes",
-      "registerReportRoutes", "registerContractRoutes", "registerDriveRoutes",
+      "registerReportRoutes", "registerContractRoutes",
       "registerContactRoutes", "registerPortfolioRoutes", "registerPortfolioWorkOrderRoutes",
-      "registerOrganizationRoutes", "registerScheduleRoutes", "registerSyncHubRoutes", "registerAppDashboardRoutes", "registerStaffCommunityRoutes", "registerInvoicePageRoutes",
+      "registerOrganizationRoutes", "registerScheduleRoutes", "registerSyncHubRoutes", "registerAppDashboardRoutes", "registerStaffCommunityRoutes", "registerInvoicePageRoutes", "registerDocumentRoutes",
     ]);
   });
   it("retains the task insertion and extraction boundaries", () => {
@@ -1018,16 +1018,11 @@ describe("community, dashboard and search handler response compatibility", () =>
   });
 });
 
-describe("object, drive and contact route structure", () => {
+describe("object and contact route structure", () => {
   const modules = [
     { file: "objects", register: "registerObjectRoutes", inventory: [
       "get /public-objects/{*filePath}", "get /objects/{*objectPath}",
       "post /api/objects/upload", "delete /api/objects", "post /api/objects/confirm",
-    ] },
-    { file: "drive", register: "registerDriveRoutes", inventory: [
-      "get /api/drive", "post /api/drive/folders", "patch /api/drive/folders/:id",
-      "delete /api/drive/folders/:id", "post /api/drive/files", "patch /api/drive/files/:id",
-      "delete /api/drive/files/:id", "get /api/drive/files/:id/download",
     ] },
     { file: "contacts", register: "registerContactRoutes", inventory: [
       "get /api/contacts", "post /api/contacts", "put /api/contacts/:id", "delete /api/contacts/:id",
@@ -1061,19 +1056,9 @@ describe("object, drive and contact route structure", () => {
     });
   }
   it("removes all moved paths from main and retains their exact registration positions", () => {
-    assert.doesNotMatch(main, /app\.\w+\(["']\/(?:objects|public-objects|api\/(?:objects|drive|contacts))/);
+    assert.doesNotMatch(main, /app\.\w+\(["']\/(?:objects|public-objects|api\/(?:objects|contacts))/);
     assert.match(main, /app\.use\("\/api", enforceHoaScoping\);\s*app\.use\("\/api", enforceOrgScoping\);\s*registerObjectRoutes\(app\);\s*registerCommunityRoutes\(app\);/);
-    assert.match(main, /registerContractRoutes\(app\);\s*registerDriveRoutes\(app\);\s*registerContactRoutes\(app\);\s*registerPortfolioRoutes\(app\);/);
-  });
-  it("removes unused drive constants while retaining policy decisions", () => {
-    const drive = readFileSync(new URL("./routes/drive.ts", import.meta.url), "utf8");
-    assert.match(drive, /export function registerDriveRoutes\(app: Express\): void \{/);
-    for (const constant of ["driveMutateRoles", "driveReadRoles"]) {
-      assert.equal(drive.split(constant).length - 1, 0);
-    }
-    assert.equal((drive.match(/requireDriveAccess\(req, res, policy.canReadDrive\)/g) ?? []).length, 2);
-    assert.equal((drive.match(/requireDriveAccess\(req, res, policy.canChangeDrive\)/g) ?? []).length, 6);
-    assert.match(drive, /policy\.canUseCommunityDrive\(policy\.actorFromUser\(user\), communityId\)/);
+    assert.match(main, /registerContractRoutes\(app\);\s*registerContactRoutes\(app\);\s*registerPortfolioRoutes\(app\);/);
   });
   it("keeps task-attachment scope before object lookup and ACL enforcement", () => {
     const objects = readFileSync(new URL("./routes/objects.ts", import.meta.url), "utf8");
@@ -1088,15 +1073,14 @@ describe("object, drive and contact route structure", () => {
       if (i) assert.ok(read.indexOf(order[i - 1]) < read.indexOf(expression));
     });
   });
-  it("reconstructs exactly 5/8/4 production handlers for existing fixture consumers", () => {
+  it("reconstructs exactly 5/4 production handlers for existing fixture consumers", () => {
     const source = readFileSync(new URL("./testUtils/routeFixtureSource.ts", import.meta.url), "utf8");
     assert.match(source, /\["objects", "registerObjectRoutes", 5\]/);
-    assert.match(source, /\["drive", "registerDriveRoutes", 8\]/);
     assert.match(source, /\["contacts", "registerContactRoutes", 4\]/);
   });
 });
 
-describe("drive and contact handler response compatibility", () => {
+describe("contact handler response compatibility", () => {
   const users: Record<string, any> = {
     admin: { id: "admin", role: "admin" },
     pm: { id: "pm", role: "property_manager" },
@@ -1111,9 +1095,6 @@ describe("drive and contact handler response compatibility", () => {
   ) => Promise<void>) {
     const { api } = await policyFixture({
       getUserById: async (id: string) => users[id],
-      getDriveFolder: async (id: string) => id === "missing" ? undefined : { id, communityId: "member-community" },
-      getDriveFile: async (id: string) => id === "missing" ? undefined :
-        { id, communityId: "member-community", fileRef: "/objects/file", name: "Report.pdf" },
       getContactById: async (id: string) => id === "missing" ? undefined : { id, communityId: "member-community" },
       ...overrides,
     });
@@ -1124,7 +1105,6 @@ describe("drive and contact handler response compatibility", () => {
       req.log = { error() {} } as any;
       next();
     });
-    api.registerDriveRoutes(app);
     api.registerContactRoutes(app);
     const server = app.listen(0, "127.0.0.1");
     await new Promise<void>(resolve => server.once("listening", resolve));
@@ -1144,21 +1124,8 @@ describe("drive and contact handler response compatibility", () => {
     }
   }
 
-  it("retains missing-user bodies and drive read/write differences before validation and lookups", async () => {
+  it("retains missing-user bodies", async () => {
     await withHandlers({}, async request => {
-      for (const [method, path] of [
-        ["GET", "/api/drive"], ["POST", "/api/drive/folders"],
-        ["PATCH", "/api/drive/folders/missing"], ["DELETE", "/api/drive/folders/missing"],
-        ["POST", "/api/drive/files"], ["PATCH", "/api/drive/files/missing"],
-        ["DELETE", "/api/drive/files/missing"], ["GET", "/api/drive/files/missing/download"],
-      ]) {
-        assert.deepEqual(await request("missing-user", path, method, method === "GET" ? undefined : {}),
-          { status: 403, body: { error: "Access denied" } });
-        assert.deepEqual(await request("crew", path, method, method === "GET" ? undefined : {}),
-          { status: 403, body: { error: "Access denied" } });
-        if (method !== "GET") assert.deepEqual(await request("reader", path, method, {}),
-          { status: 403, body: { error: "Access denied" } });
-      }
       for (const [method, path] of [
         ["GET", "/api/contacts"], ["POST", "/api/contacts"],
         ["PUT", "/api/contacts/missing"], ["DELETE", "/api/contacts/missing"],
@@ -1166,86 +1133,6 @@ describe("drive and contact handler response compatibility", () => {
         assert.deepEqual(await request("missing-user", path, method, method === "GET" ? undefined : {}),
           { status: 401, body: { error: "User not found" } });
       }
-      assert.deepEqual(await request("reader", "/api/drive"), { status: 400, body: { error: "communityId is required" } });
-      assert.deepEqual(await request("reader", "/api/drive/files/missing/download"),
-        { status: 404, body: { error: "File not found" } });
-    });
-  });
-
-  it("keeps drive folder community checks before parent validation, but file parent checks before access", async () => {
-    const calls: string[] = [];
-    await withHandlers({
-      isUserMemberOfCommunity: async () => { calls.push("membership"); return false; },
-      getDriveFolder: async () => { calls.push("folder"); return { communityId: "foreign" }; },
-    }, async request => {
-      assert.deepEqual(await request("pm", "/api/drive/folders", "POST", {
-        communityId: "outside", parentId: "foreign", name: "Folder",
-      }), { status: 403, body: { error: "Access denied" } });
-      assert.deepEqual(calls, ["membership"]);
-      calls.length = 0;
-      assert.deepEqual(await request("pm", "/api/drive/files", "POST", {
-        communityId: "outside", folderId: "foreign", name: "File", fileRef: "/objects/file",
-      }), { status: 400, body: { error: "Folder not found or belongs to a different community" } });
-      assert.deepEqual(calls, ["folder"]);
-      calls.length = 0;
-      assert.deepEqual(await request("pm", "/api/drive/files", "POST", {
-        communityId: "outside", folderId: "foreign", name: "File", fileRef: "https://invalid",
-      }), { status: 400, body: { error: "Invalid file reference" } });
-      assert.deepEqual(calls, []);
-      assert.deepEqual(await request("admin", "/api/drive/folders", "POST", {
-        communityId: "member-community", parentId: "foreign", name: "Folder",
-      }), { status: 400, body: { error: "Parent folder not found or belongs to a different community" } });
-    });
-  });
-
-  it("preserves drive 404s before access, access before rename validation, and delete failure responses", async () => {
-    await withHandlers({
-      getDriveFolder: async (id: string) => id === "missing" ? undefined : { id, communityId: "outside" },
-      getDriveFile: async (id: string) => id === "missing" ? undefined : { id, communityId: "outside" },
-      deleteDriveFolder: async () => { throw Error("FOLDER_NOT_EMPTY"); },
-    }, async request => {
-      for (const resource of ["folders", "files"]) {
-        for (const method of ["PATCH", "DELETE"]) {
-          assert.deepEqual(await request("pm", `/api/drive/${resource}/missing`, method, {}),
-            { status: 404, body: { error: resource === "folders" ? "Folder not found" : "File not found" } });
-          assert.deepEqual(await request("pm", `/api/drive/${resource}/existing`, method, {}),
-            { status: 403, body: { error: "Access denied" } });
-        }
-      }
-      assert.deepEqual(await request("admin", "/api/drive/folders/existing", "DELETE"),
-        { status: 409, body: { error: "Cannot delete a folder that contains files or subfolders. Please remove its contents first." } });
-    });
-  });
-
-  it("retains successful drive browse, create, rename, delete and download behavior", async () => {
-    const calls: any[][] = [];
-    const record = (name: string) => async (...args: any[]) => { calls.push([name, ...args]); return args[1] ?? args[0]; };
-    await withHandlers({
-      getDriveFolders: async () => [{ id: "folder" }], getDriveFiles: async () => [{ id: "file" }],
-      createDriveFolder: record("createFolder"), updateDriveFolder: record("updateFolder"),
-      deleteDriveFolder: record("deleteFolder"), createDriveFile: record("createFile"),
-      updateDriveFile: record("updateFile"), deleteObject: record("deleteObject"),
-      deleteDriveFile: record("deleteFile"), getObjectEntityFile: record("object"),
-      downloadObject: async (_object: any, res: any) => res.json({ downloaded: true }),
-    }, async request => {
-      for (const user of ["admin", "pm", "hoa", "reader"]) {
-        assert.deepEqual(await request(user, "/api/drive?communityId=member-community"),
-          { status: 200, body: { folders: [{ id: "folder" }], files: [{ id: "file" }] } });
-      }
-      for (const user of ["admin", "pm", "hoa"]) {
-        const folder = await request(user, "/api/drive/folders", "POST", { communityId: "member-community", name: "Folder", extra: true });
-        assert.deepEqual(folder, { status: 201, body: { communityId: "member-community", name: "Folder", createdBy: user } });
-        const file = await request(user, "/api/drive/files", "POST", { communityId: "member-community", name: "File", fileRef: "/objects/file", extra: true });
-        assert.deepEqual(file, { status: 201, body: { communityId: "member-community", name: "File", fileRef: "/objects/file", uploadedBy: user } });
-        for (const resource of ["folders", "files"]) {
-          assert.deepEqual(await request(user, `/api/drive/${resource}/existing`, "PATCH", { name: "Renamed", extra: true }),
-            { status: 200, body: { name: "Renamed" } });
-          assert.deepEqual(await request(user, `/api/drive/${resource}/existing`, "DELETE"), { status: 204, body: null });
-        }
-      }
-      assert.deepEqual(await request("reader", "/api/drive/files/existing/download"), { status: 200, body: { downloaded: true } });
-      const deletions = calls.filter(([name]) => name === "deleteObject" || name === "deleteFile");
-      assert.deepEqual(deletions, Array.from({ length: 3 }, () => [["deleteObject", "/objects/file"], ["deleteFile", "existing"]]).flat());
     });
   });
 
@@ -1680,7 +1567,7 @@ describe("billing route structure", () => {
     assert.doesNotMatch(main, /app\.\w+\(["']\/api\/(?:invoices|reports\/|contracts)/);
     assert.match(main, /registerInvoiceRoutes\(app\);\s*registerReportRoutes\(app\);\s*registerContractRoutes\(app\);/);
     assert.ok(main.indexOf('app.put("/api/notifications/:id/read",') < main.indexOf("registerInvoiceRoutes(app);"));
-    assert.ok(main.indexOf("registerContractRoutes(app);") < main.indexOf("registerDriveRoutes(app);"));
+    assert.ok(main.indexOf("registerContractRoutes(app);") < main.indexOf("registerContactRoutes(app);"));
   });
   it("removes unused invoice role boundaries", () => {
     const invoices = readFileSync(new URL("./routes/invoices.ts", import.meta.url), "utf8");

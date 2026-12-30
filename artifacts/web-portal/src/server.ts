@@ -674,6 +674,7 @@ function customerPortal(base: string, roles: string[], shell: string) {
     });
   }
   app.get(base + "/invoices", noStore, guard, (_req, res) => res.redirect(302, "/app/invoices"));
+  app.get(base + "/documents", noStore, guard, (_req, res) => res.redirect(302, "/app/documents"));
   retireWorkPage("tasks", "create_task");
   if (base === "/web/hoa") {
     retireWorkPage("requests", "create_request");

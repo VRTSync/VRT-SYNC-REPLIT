@@ -40,7 +40,7 @@ before(async () => {
   mock.method(pool, "query", client.query.bind(client));
   mock.method(ObjectStorageService.prototype, "claimObjectForCaller", async (url: string) => "/objects/" + url.split("/").pop());
   mock.method(ObjectStorageService.prototype, "getObjectEntityFile", async (path: string) => ({ path, getMetadata: async () => [{ contentType: path.includes("photo") ? "image/jpeg" : "application/pdf", size: 1000 }] }));
-  mock.method(ObjectStorageService.prototype, "downloadObject", async (_: unknown, res: express.Response) => { res.setHeader("Cache-Control", "public, max-age=3600"); res.json({ file: true }); });
+  mock.method(ObjectStorageService.prototype, "downloadObject", async (_: unknown, res: express.Response) => { res.setHeader("Cache-Control", "public, max-age=3600"); res.setHeader("Content-Type", "application/json"); res.setHeader("Content-Length", 13); setTimeout(() => res.headersSent || res.end('{"file":true}'), 20); });
   await sql("insert into communities(id,name) values($1,'Home'),($2,'Other')", [home, other]);
   for (const [id, name] of [[company, "Crew"], [rival, "Rival"]])
     await sql("insert into companies(id,name,normalized_name,kind,crew_features) values($1::varchar,$2,$1::varchar,'contractor',true)", [id, name + " " + id.slice(0, 5)]);

@@ -1157,29 +1157,6 @@ export const driveFiles = pgTable("drive_files", {
 export type DriveFolder = typeof driveFolders.$inferSelect;
 export type DriveFile = typeof driveFiles.$inferSelect;
 
-export const insertDriveFolderSchema = z.object({
-  communityId: z.string().min(1),
-  parentId: z.string().optional().nullable(),
-  name: z.string().min(1, "Folder name is required"),
-});
-
-export const updateDriveFolderSchema = z.object({
-  name: z.string().min(1, "Folder name is required"),
-});
-
-export const insertDriveFileSchema = z.object({
-  communityId: z.string().min(1),
-  folderId: z.string().optional().nullable(),
-  name: z.string().min(1, "File name is required"),
-  fileRef: z.string().min(1),
-  mimeType: z.string().optional().nullable(),
-  sizeBytes: z.number().int().optional().nullable(),
-});
-
-export const updateDriveFileSchema = z.object({
-  name: z.string().min(1, "File name is required"),
-});
-
 export const invoices = pgTable("invoices", {
   contractorCompanyId: varchar("contractor_company_id").references(() => companies.id, { onDelete: "restrict" }),
   id: varchar("id")

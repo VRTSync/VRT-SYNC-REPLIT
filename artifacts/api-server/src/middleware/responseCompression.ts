@@ -1,6 +1,6 @@
 import compression from "compression";
 
-// Keep object streams, export archives and drive downloads byte-for-byte intact.
+// Keep object streams, export archives and documents byte-for-byte intact.
 // Match the actual registered routes (including Express's case-insensitive paths).
 export const responseCompression = compression({
   threshold: 1024,
@@ -9,7 +9,7 @@ export const responseCompression = compression({
     if (
       /^\/(?:objects|public-objects)(?:\/|$)/i.test(req.path) ||
       /^\/api\/exports\/[^/]+\/download(?:\/|$)/i.test(req.path) ||
-      /^\/api\/drive\/files\/[^/]+\/download\/?$/i.test(req.path)
+      /^\/api\/app\/documents\/files\/[^/]+\/?$/i.test(req.path)
     ) return false;
     return compression.filter(req, res);
   },

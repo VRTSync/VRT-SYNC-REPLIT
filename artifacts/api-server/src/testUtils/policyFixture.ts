@@ -16,7 +16,6 @@ export async function policyFixture(overrides: Record<string, any> = {}) {
         export { registerInvoiceRoutes } from "./routes/invoices";
         export { registerReportRoutes } from "./routes/reports";
         export { registerContractRoutes } from "./routes/contracts";
-        export { registerDriveRoutes } from "./routes/drive";
         export { registerContactRoutes } from "./routes/contacts";
         export { registerCommunityRoutes } from "./routes/communities";
         export { registerDashboardRoutes } from "./routes/dashboard";
@@ -99,7 +98,7 @@ export async function policyFixture(overrides: Record<string, any> = {}) {
   const api = module.exports as typeof import("../policy") &
     typeof import("../routes/tasks") & typeof import("../routes/handler") &
     typeof import("../routes/invoices") & typeof import("../routes/reports") &
-    typeof import("../routes/contracts") & typeof import("../routes/drive") &
+    typeof import("../routes/contracts") &
     typeof import("../routes/contacts") & typeof import("../routes/communities") &
     typeof import("../routes/dashboard") & typeof import("../routes/search") &
     typeof import("../routes/companies") & typeof import("../routes/users") &

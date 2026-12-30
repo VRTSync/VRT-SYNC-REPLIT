@@ -27,9 +27,7 @@ const handlers = [
   between('app.post("/api/tasks/:id/attachments",', 'app.get("/api/task-completions/:id/attachments",'),
   between('app.post("/api/assets/:id/attachments",', 'app.get("/api/assets/:id/attachments",'),
   between('app.post("/api/portfolio/work-orders/:taskId/photos",', '// ── Admin: Organization provisioning'),
-  between('app.get("/api/drive/files/:id/download",', '/* ─── Contacts'),
 ].join("\n");
-const driveHelpers = between("async function requireDriveAccess(", 'app.get("/api/drive",');
 const require = createRequire(import.meta.url);
 type Policy = { owner: string; visibility: "public" | "private"; aclRules?: any[] };
 type StoredFile = { type?: string; policy?: Policy; bytes: Buffer; writes: number };
@@ -58,7 +56,6 @@ describe("file ownership and safe serving (isolated HTTP regressions)", () => {
           export { ObjectStorageService, ObjectForbiddenError, objectStorageClient };
           const resolvePortfolioOrg = () => ({ orgId: "org" });
           const isUniqueViolation = () => false;
-          ${driveHelpers}
           export function setup(app: any) { app.use(loadCurrentUser); registerAuthRoutes(app); ${handlers} }
         `,
         resolveDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -122,9 +119,6 @@ describe("file ownership and safe serving (isolated HTTP regressions)", () => {
       createAttachment: persist,
       addAssetAttachment: persist,
       getAttachmentsByTaskId: async (id: string) => attachments.filter(a => a.taskId === id),
-      getDriveFile: async (id: string) => ({
-        communityId: "community", fileRef: `/objects/uploads/${id}`, name: "Contract & invoice.pdf",
-      }),
     };
     const db = {
       update: () => ({
@@ -446,19 +440,6 @@ describe("file ownership and safe serving (isolated HTTP regressions)", () => {
       }
     });
   }
-
-  it("retains private reading rules and preserves drive filenames for safe and unsafe MIME types", async () => {
-    for (const type of ["application/pdf", "text/html"]) {
-      const item = upload(type, { owner: "a", visibility: "private" });
-      assert.equal((await request(item.path, undefined, "b")).status, 401);
-      const res = await request(`/api/drive/files/${item.id}/download`, undefined);
-      assert.equal(res.status, 200);
-      assert.equal(res.headers.get("content-disposition"), 'attachment; filename="Contract%20%26%20invoice.pdf"');
-      assert.equal(res.headers.get("content-type"), type === "text/html" ? "application/octet-stream" : type);
-      assert.equal(res.headers.get("x-content-type-options"), "nosniff");
-      assert.match(res.headers.get("cache-control")!, /^private,/);
-    }
-  });
 
   it("retains the unrestricted backfill entry point without invoking the script", async () => {
     const item = upload("image/jpeg", { owner: "a", visibility: "private" });

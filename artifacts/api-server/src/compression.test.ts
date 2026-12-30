@@ -35,7 +35,7 @@ app.use((req, res) => {
     res.flushHeaders();
     clock += 1500;
     res.end("done");
-  } else if (/download/i.test(req.path) || /^\/(?:objects|public-objects)\//i.test(req.path)) {
+  } else if (/download|documents\/files/i.test(req.path) || /^\/(?:objects|public-objects)\//i.test(req.path)) {
     // Compressible streamed bytes ensure the exclusion, not the MIME type,
     // is what protects content lengths and partial downloads.
     const partial = req.headers.range === "bytes=0-1023";
@@ -96,7 +96,7 @@ test("pre-existing content encoding is not recompressed", async () => {
 for (const path of [
   "/objects/fixture.txt", "/public-objects/fixture.txt",
   "/api/exports/job/download/pdf", "/api/exports/job/download/zip",
-  "/api/drive/files/file/download", "/API/EXPORTS/job/DOWNLOAD/pdf",
+  "/api/app/documents/files/file", "/API/EXPORTS/job/DOWNLOAD/pdf",
 ]) {
   test(`stream exclusion preserves body, length and range headers: ${path}`, async () => {
     for (const partial of [false, true]) {

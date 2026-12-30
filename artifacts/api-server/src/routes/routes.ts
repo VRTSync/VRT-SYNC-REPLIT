@@ -17,7 +17,7 @@ import { registerScheduleRoutes } from "./schedule";
 import { registerSyncHubRoutes } from "./synchub";
 import { registerAppDashboardRoutes } from "./appDashboard";
 import { registerObjectRoutes } from "./objects";
-import { registerDriveRoutes } from "./drive";
+import { registerDocumentRoutes } from "./documents";
 import { registerContactRoutes } from "./contacts";
 import { registerCommunityRoutes } from "./communities";
 import { registerStaffCommunityRoutes } from "./staffCommunities";
@@ -96,7 +96,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerReportRoutes(app);
   registerContractRoutes(app);
 
-  registerDriveRoutes(app);
   registerContactRoutes(app);
 
   registerPortfolioRoutes(app);
@@ -108,6 +107,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerAppDashboardRoutes(app);
   registerStaffCommunityRoutes(app);
   registerInvoicePageRoutes(app);
+  registerDocumentRoutes(app);
 
   const httpServer = createServer(app);
   return httpServer;

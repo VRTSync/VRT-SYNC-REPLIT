@@ -4,6 +4,7 @@ import { api, errorMessage } from "../api";
 import type { UsersOverview } from "../users/model";
 import { type Detail, endpoint } from "./model";
 import { Panel } from "./Common";
+import { send } from "../documents/model";
 export type Actions = { row: Detail; refresh: () => Promise<void> };
 export function Choose({
   row,
@@ -208,27 +209,7 @@ export function Upload({ row, refresh }: Actions) {
     wait(true);
     fail("");
     try {
-      const { uploadURL } = await api<{ uploadURL: string }>(
-        "/api/objects/upload",
-        { method: "POST" },
-      );
-      const put = await fetch(uploadURL, { method: "PUT", body: file });
-      if (!put.ok) throw Error("File upload failed.");
-      const { objectPath: fileRef } = await api<{ objectPath: string }>(
-        "/api/objects/confirm",
-        { method: "POST", body: { uploadURL } },
-      );
-      await api("/api/drive/files", {
-        method: "POST",
-        body: {
-          communityId: row.id,
-          folderId: null,
-          name: file.name,
-          fileRef,
-          mimeType: file.type || null,
-          sizeBytes: file.size || null,
-        },
-      });
+      await send(file, row.id, null);
       await refresh();
     } catch (e) {
       fail(errorMessage(e));

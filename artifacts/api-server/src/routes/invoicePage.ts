@@ -12,7 +12,8 @@ function send(fn: (a: policy.Actor, req: Request, res: Response) => Promise<unkn
     res.set("Cache-Control", "private, no-store");
     try {
       const result = await fn(policy.actorFrom(req), req, res);
-      if (!res.headersSent) res.json(result);
+      // A file sends itself. Answering here too would cut it off before it starts.
+      if (result !== undefined && !res.headersSent) res.json(result);
     } catch (e) {
       if (e instanceof places.PlaceError) return void res.status(e.status).json({ error: e.message });
       if (e instanceof ZodError) return void res.status(400).json({ error: "Check what you entered and try again." });

@@ -22,7 +22,6 @@ const handlers = [
   between('app.get("/api/map-layers/:id/summary",', 'app.get("/api/communities/:communityId/assets/completeness",'),
   between('app.get("/api/communities/:communityId/service-schedules",', 'app.post("/api/communities/:communityId/service-schedules",'),
   between('app.get("/api/service-schedules/:scheduleId/visits",', "// ── Master Bill import routes"),
-  between("async function requireDriveAccess(", 'app.post("/api/drive/folders",'),
 ].join("\n");
 const denial = { error: "You do not have access to this community" };
 const visitBody = {
@@ -136,8 +135,6 @@ describe("community access (isolated production-handler HTTP matrix)", () => {
       getServiceVisits: record("visits", (id: string) => [{ scheduleId: id }]),
       getServiceVisitsByCommunity: record("communityVisits", (id: string) => [{ communityId: id }]),
       upsertServiceVisit: async (data: any) => { visits.push(data); return { id: "visit", ...data }; },
-      getDriveFolders: record("folders", [{ id: "folder" }]),
-      getDriveFiles: record("files", [{ id: "file" }]),
     };
     const module = { exports: {} as any };
     new Function("require", "module", "exports", "__storage", bundle)(require, module, module.exports, storage);
@@ -286,18 +283,5 @@ describe("community access (isolated production-handler HTTP matrix)", () => {
       ["visits", "a", { from: "2026-11-01", to: "2026-11-30" }],
       ["communityVisits", "a", { from: "2026-11-01", to: "2026-11-30" }],
     ]).flat());
-  });
-
-  it("retains drive role gates and adds assigned-only HOA access without membership", async () => {
-    for (const role of Object.keys(users)) {
-      for (const community of ["a", "b"]) {
-        const allowed = role === "admin" || (["hoa_admin", "hoa_member", "property_manager"].includes(role) && community === "a");
-        calls.length = 0;
-        const response = await request(role, `/api/drive?communityId=${community}`);
-        assert.equal(response.status, allowed ? 200 : 403, `${role}: drive ${community}`);
-        if (allowed) assert.deepEqual(response.body, { folders: [{ id: "folder" }], files: [{ id: "file" }] });
-        else noProtectedReads();
-      }
-    }
   });
 });

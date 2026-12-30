@@ -4,7 +4,7 @@ import { Link, useLocation } from "wouter";
 import { api, errorMessage } from "../api";
 import { useCommunity } from "../community";
 import { taskHref } from "../dest";
-import { isStaff, webBase } from "../session";
+import { isStaff } from "../session";
 import { Menu } from "./Menu";
 import { Icon } from "./icons";
 
@@ -123,9 +123,10 @@ export function Notifications({ role }: { role: string }) {
         setLocation("/invoices" + (n.communityId ? "?community=" + encodeURIComponent(n.communityId) : ""));
         return;
       } else if (type.includes("document")) {
-        if (isStaff(role)) throw new Error("Documents are not available in the staff portal.");
         if (n.communityId && !c.persistFor(n.communityId)) throw new Error("That document belongs to a community you can't open from here.");
-        href = webBase(role) + "/documents";
+        close(false);
+        setLocation("/documents" + (n.communityId ? "?community=" + encodeURIComponent(n.communityId) : ""));
+        return;
       }
       if (href) { window.location.assign(href); return; }
       close(false);
