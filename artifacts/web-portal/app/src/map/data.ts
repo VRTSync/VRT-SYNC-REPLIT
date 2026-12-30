@@ -74,17 +74,28 @@ export function usable(g: Geometry) {
       return c.every(polygon);
   }
 }
+/** Shapes from Google Earth carry a height after each longitude and latitude. The map only uses the first two. */
+const level = (c: unknown): unknown =>
+  !Array.isArray(c) ? c : typeof c[0] === "number" ? c.slice(0, 2) : c.map(level);
 export function features(raw: FeatureCollection | Feature) {
   const list = raw?.type === "Feature" ? [raw] : raw?.features;
   if (!Array.isArray(list)) throw Error("Invalid layer");
-  return list;
+  return list.map((f) =>
+    f?.geometry && "coordinates" in f.geometry
+      ? ({ ...f, geometry: { ...f.geometry, coordinates: level(f.geometry.coordinates) } } as Feature)
+      : f,
+  );
 }
 export function coords(g: Geometry): XY[] {
   if (g.type === "GeometryCollection") return g.geometries.flatMap(coords);
-  return [g.coordinates].flat(4).reduce<XY[]>((out, v, i, a) => {
-    if (i % 2 === 0) out.push([v, a[i + 1]]);
-    return out;
-  }, []);
+  const out: XY[] = [];
+  const walk = (c: unknown) => {
+    if (!Array.isArray(c)) return;
+    if (typeof c[0] === "number") out.push([c[0], c[1]]);
+    else c.forEach(walk);
+  };
+  walk(g.coordinates);
+  return out;
 }
 export function bounds(ps: XY[]) {
   let w = Infinity,

@@ -442,6 +442,7 @@ export function move(
   work = false,
   present = false,
 ) {
+  ps = ps.filter((p) => p.every(Number.isFinite));
   if (!ps.length) return;
   const el = map.getContainer(),
     pad = padding(innerWidth < 600, left, right, work, present, el.clientHeight);

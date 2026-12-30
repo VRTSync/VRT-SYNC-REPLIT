@@ -679,3 +679,26 @@ test("year review includes seasonal visits once, including contracts that ended 
   await yearSchedules(2026, 2, read);
   assert.deepEqual(requests, ["2026-01-01", "2026-02-01"]);
 });
+
+test("shapes from Google Earth, with heights, land in the same place as flat ones", async () => {
+  const { bounds } = await import("../app/src/map/data.ts");
+  const { target } = await import("../app/src/map/engine.ts");
+  const up = (c) => (typeof c[0] === "number" ? [...c, 0] : c.map(up));
+  const flat = [
+    { type: "Point", coordinates: [-105, 39] },
+    { type: "LineString", coordinates: ring.slice(0, 3) },
+    { type: "Polygon", coordinates: [ring] },
+    { type: "MultiPolygon", coordinates: [[ring], [ring]] },
+  ];
+  for (const geometry of flat) {
+    const tall = { ...geometry, coordinates: up(geometry.coordinates) };
+    assert.deepEqual(coords(tall), coords(geometry));
+    assert.deepEqual(features({ type: "Feature", properties: {}, geometry: tall })[0].geometry, geometry);
+    assert.ok(bounds(coords(tall)).center.every(Number.isFinite));
+  }
+  assert.deepEqual(features({ type: "FeatureCollection", features: [null, { type: "Feature", geometry: null }] }).length, 2);
+  const lawn = { id: "z", subLayerKey: "bluegrass_area", props: {}, sqFt: 10, lat: null, lng: null };
+  const { ps, anchor } = target(lawn, { geometry: new Map([["z", { type: "Polygon", coordinates: [up(ring)] }]]) }, []);
+  assert.deepEqual(ps, ring);
+  assert.deepEqual(anchor, [0.5, 0.5]);
+});

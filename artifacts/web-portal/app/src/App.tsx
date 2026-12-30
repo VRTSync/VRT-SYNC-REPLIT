@@ -2,7 +2,8 @@ import Queue from "./support/Queue";
 import "./support/styles.css";
 import SyncHubReports from "./pages/SyncHubReports";
 import { FullItem } from "./synchub/item/ItemView";
-import { Route, Switch } from "wouter";
+import { Route, Switch, useLocation } from "wouter";
+import { PageGuard } from "./ui/PageGuard";
 import Shell from "./shell/Shell";
 import Dashboard from "./pages/Dashboard";
 import SchedulePage from "./pages/Schedule";
@@ -25,6 +26,7 @@ import "./styles/staff.css";
 const CommunityView = lazy(() => import("./pages/CommunityView"));
 const PropertyMap = lazy(() => import("./pages/Map"));
 function App() {
+  const [path] = useLocation();
   const role = useMe().data?.user.role ?? "";
   const staff = isStaff(role);
   // Portfolio and mobile accounts must not mount the app shell on a staff link.
@@ -36,6 +38,7 @@ function App() {
     );
   return (
     <Shell>
+      <PageGuard path={path}>
       <Switch>
         <Route path="/" component={staff ? StaffHome : Dashboard} />
         <Route path="/communities" component={staff ? Communities : NotFound} />
@@ -72,6 +75,7 @@ function App() {
         <Route path="/users" component={staff ? UsersPage : PeoplePage} />
         <Route component={NotFound} />
       </Switch>
+      </PageGuard>
     </Shell>
   );
 }
