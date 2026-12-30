@@ -1,0 +1,50 @@
+/* Users for Property Managers and HOA Admins. Drawer pieces come from invoices.css and users.css. */
+.vrt-app .pp-page { min-width: 0; }
+.vrt-app .pp-group { padding: 0; }
+.vrt-app .pp-group + .pp-group { border-top: 1px solid var(--gray-200); }
+.vrt-app .pp-group > :is(h3, summary) { display: flex; align-items: center; gap: 9px; margin: 0; padding: 18px 20px 8px; font-size: 16px; font-weight: 800; letter-spacing: -.35px; color: var(--navy); }
+.vrt-app .pp-group > summary { padding-bottom: 18px; min-height: 44px; font-size: 14px; font-weight: 600; letter-spacing: 0; color: var(--gray-600); cursor: pointer; }
+.vrt-app .pp-group :is(h3, summary) span { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--gray-500); }
+.vrt-app .pp-none { margin: 0; padding: 0 20px 14px; font-size: 13.5px; color: var(--gray-500); }
+.vrt-app .pp-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding-block: 6px; border-top: 1px solid var(--gray-100); }
+.vrt-app .pp-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 10px 20px; border: 0; border-top: 1px solid var(--gray-100); background: var(--white); font: inherit; text-align: left; color: var(--navy); cursor: pointer; }
+.vrt-app .pp-row:hover { background: var(--gray-50); }
+.vrt-app .pp-row--still { cursor: default; }
+.vrt-app .pp-row--still:hover { background: var(--white); }
+.vrt-app .pp-row:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--teal); }
+.vrt-app .pp-row > span:nth-child(2) { flex: 1; min-width: 0; }
+.vrt-app .pp-row b { display: block; font-size: 15px; font-weight: 700; letter-spacing: -.2px; line-height: 1.3; overflow-wrap: anywhere; }
+.vrt-app .pp-row em { margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: var(--gray-100); font-size: 11.5px; font-style: normal; font-weight: 700; letter-spacing: 0; color: var(--gray-600); }
+.vrt-app .pp-row small { display: block; font-size: 13px; color: var(--gray-500); overflow-wrap: anywhere; }
+.vrt-app .pp-row > i { font: 400 22px/1 Inter, sans-serif; color: var(--gray-400); }
+.vrt-app .pp-row.is-off b { color: var(--gray-500); }
+.vrt-app .pp-when { font-size: 13px; color: var(--gray-500); white-space: nowrap; }
+.vrt-app .pp-when.is-new { font-weight: 600; color: #b45309; }
+.vrt-app .pp-face { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: 14.5px; font-weight: 700; color: #fff; }
+.vrt-app .usr-drawer-band .pp-face { box-shadow: 0 0 0 2px rgba(255, 255, 255, .3); }
+.vrt-app .pp-open b { color: var(--teal-dark); }
+.vrt-app .pp-plus { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 1.5px dashed var(--teal); border-radius: 50%; color: var(--teal-dark); }
+.vrt-app .pp-wrap { min-width: 0; overflow-wrap: anywhere; }
+.vrt-app .pp-hint { margin: 0; font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--gray-500); }
+.vrt-app .pp-page button.inv-link { width: 100%; font: inherit; text-align: left; }
+.vrt-app .pp-off .inv-ico { background: #fef2f2; color: #b91c1c; }
+.vrt-app .pp-off b { color: #b91c1c; }
+.vrt-app .pp-form { display: grid; gap: 16px; }
+.vrt-app .pp-ask { display: grid; gap: 12px; padding: 15px 16px; border: 1px solid var(--teal); border-radius: 12px; background: color-mix(in srgb, var(--teal) 7%, #fff); font-size: 14px; line-height: 1.5; color: var(--navy); }
+.vrt-app .pp-ask--red { border-color: #fca5a5; background: #fef2f2; }
+.vrt-app .pp-give { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--teal); border-radius: 12px; background: var(--white); color: var(--navy); }
+.vrt-app .pp-give > b { font-size: 15px; }
+.vrt-app .pp-give pre { margin: 0; padding: 14px; border-radius: 10px; background: var(--gray-50); font: inherit; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.vrt-app .pp-give .btn { min-height: 44px; justify-content: center; }
+.vrt-app .pp-give small { font-size: 12.5px; line-height: 1.45; color: var(--gray-500); }
+.vrt-app .pp-roles { display: grid; gap: 9px; }
+.vrt-app .pp-roles button { padding: 13px 15px; border: 1.5px solid var(--gray-200); border-radius: 12px; background: var(--white); font: inherit; text-align: left; color: var(--navy); cursor: pointer; }
+.vrt-app .pp-roles button.is-on { border-color: var(--teal); background: color-mix(in srgb, var(--teal) 8%, #fff); }
+.vrt-app .pp-roles button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.vrt-app .pp-roles b { display: block; font-size: 14.5px; }
+.vrt-app .pp-roles small { font-size: 13px; font-weight: 400; line-height: 1.45; color: var(--gray-500); }
+@media (max-width: 699.98px) {
+  .vrt-app .pp-row { flex-wrap: wrap; gap: 0 13px; padding: 13px 16px; }
+  .vrt-app .pp-when { order: 5; flex: 1 1 100%; padding-left: 57px; }
+  .vrt-app .pp-group > :is(h3, summary), .vrt-app .pp-none { padding-inline: 16px; }
+}

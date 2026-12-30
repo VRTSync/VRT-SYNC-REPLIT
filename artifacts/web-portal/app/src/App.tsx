@@ -11,6 +11,7 @@ import SyncHubPage from "./pages/SyncHub";
 import ContactsPage from "./pages/Contacts";
 import DocumentsPage from "./pages/Documents";
 import InvoicesPage from "./pages/Invoices";
+import PeoplePage from "./pages/People";
 import UsersPage from "./pages/Users";
 import NotFound from "./pages/NotFound";
 
@@ -66,7 +67,7 @@ function App() {
         <Route path="/contacts" component={ContactsPage} />
         <Route path="/documents" component={DocumentsPage} />
         <Route path="/invoices" component={InvoicesPage} />
-        <Route path="/users" component={UsersPage} />
+        <Route path="/users" component={staff ? UsersPage : PeoplePage} />
         <Route component={NotFound} />
       </Switch>
     </Shell>

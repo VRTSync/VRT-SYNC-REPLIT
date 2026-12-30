@@ -307,6 +307,10 @@ export function registerUserRoutes(app: Express): void {
       if (typeof isActive !== "boolean") {
         return void res.status(400).json({ error: "isActive (boolean) is required" });
       }
+      if (isActive && targetUser.isActive === false && targetUser.hoaCommunityId) {
+        const limitCheck = await checkHoaLimits(targetUser.hoaCommunityId, targetUser.role, targetUser.id);
+        if (limitCheck) return void res.status(400).json({ error: limitCheck });
+      }
       const updated = await storage.updateUserStatus(req.params.id as string, isActive);
       if (!updated) return void res.status(404).json({ error: "User not found" });
       if (!isActive) {
@@ -318,148 +322,6 @@ export function registerUserRoutes(app: Express): void {
     } catch (error) {
       console.error("Update user status error:", error);
       res.status(500).json({ error: "Failed to update user status" });
-    }
-  }));
-
-  /* ── Community-scoped user list (PM, HOA Admin) ─────────────────────────── */
-  app.get("/api/portal/users", requireAuth, route(async (req: Request, res: Response) => {
-    try {
-      const user = await storage.getUserById(req.session.userId!);
-      if (!user) return void res.status(401).json({ error: "Not authenticated" });
-      const actor = policy.actorFromUser(user);
-      const communityId = req.query.communityId as string;
-      if (!communityId) return void res.status(400).json({ error: "communityId is required" });
-      const access = await policy.portalUserListAccess(actor, communityId);
-      if (access === "not_member") return void res.status(403).json({ error: "Not a member of this community" });
-      if (access === "other_community") return void res.status(403).json({ error: "Access denied" });
-      if (access === "not_authorized") return void res.status(403).json({ error: "Not authorized" });
-      const communityUsers = await storage.getUsersByCommunity(communityId);
-      res.json(communityUsers.map(({ password: _, ...u }) => u));
-    } catch (error) {
-      console.error("Get portal users error:", error);
-      res.status(500).json({ error: "Failed to fetch users" });
-    }
-  }));
-
-  /* ── Create user in community (PM, HOA Admin) ───────────────────────────── */
-  app.post("/api/portal/users", requireAuth, route(async (req: Request, res: Response) => {
-    try {
-      const user = await storage.getUserById(req.session.userId!);
-      if (!user) return void res.status(401).json({ error: "Not authenticated" });
-      const actor = policy.actorFromUser(user);
-      if (!policy.canManagePortalUsers(actor)) {
-        return void res.status(403).json({ error: "Not authorized" });
-      }
-      const { username, password, displayName, role, communityId, mustChangePassword } = req.body;
-      if (!username || !password || !communityId) {
-        return void res.status(400).json({ error: "username, password, and communityId are required" });
-      }
-      const pwProblem = passwordProblem(password, username);
-      if (pwProblem) {
-        return void res.status(400).json({ error: pwProblem });
-      }
-      const access = await policy.portalCreateAccess(actor, role, communityId);
-      if (access === "hoa_role_only") return void res.status(403).json({ error: "HOA Admins can only create HOA Member users" });
-      if (access === "other_community") return void res.status(403).json({ error: "Access denied" });
-      if (access === "pm_role_only") return void res.status(403).json({ error: "Property Managers can only create HOA Admin or HOA Member users" });
-      if (access === "not_member") return void res.status(403).json({ error: "Not a member of this community" });
-      const existing = await storage.getUserByUsername(username);
-      if (existing) return void res.status(409).json({ error: "Username already taken" });
-      const validPortalRoles = ["hoa_admin", "hoa_member"] as const;
-      type PortalRole = typeof validPortalRoles[number];
-      const typedRole: PortalRole = validPortalRoles.includes(role) ? (role as PortalRole) : "hoa_member";
-      const hashedPassword = await bcrypt.hash(password, 10);
-      const created = await storage.createUser({
-        username,
-        password: hashedPassword,
-        displayName: displayName || username,
-        role: typedRole,
-        hoaCommunityId: communityId,
-        mustChangePassword: mustChangePassword === undefined ? true : Boolean(mustChangePassword),
-      });
-      await storage.addCommunityMembers(communityId, [created.id]);
-      const { password: _, ...safeUser } = created;
-      res.status(201).json(safeUser);
-    } catch (error) {
-      console.error("Create portal user error:", error);
-      res.status(500).json({ error: "Failed to create user" });
-    }
-  }));
-
-  /* ── Edit community user role/status (PM, HOA Admin) ───────────────────── */
-  app.put("/api/portal/users/:id", requireAuth, route(async (req: Request, res: Response) => {
-    try {
-      const user = await storage.getUserById(req.session.userId!);
-      if (!user) return void res.status(401).json({ error: "Not authenticated" });
-      const actor = policy.actorFromUser(user);
-      if (!policy.canManagePortalUsers(actor)) {
-        return void res.status(403).json({ error: "Not authorized" });
-      }
-      const targetUser = await storage.getUserById(req.params.id as string);
-      if (!targetUser) return void res.status(404).json({ error: "User not found" });
-      if (req.params.id === req.session.userId) {
-        return void res.status(400).json({ error: "Cannot edit yourself" });
-      }
-      const access = await policy.portalTargetAccess(actor, targetUser);
-      if (access === "not_in_community") return void res.status(403).json({ error: "User is not in your community" });
-      if (access === "hoa_member_only") return void res.status(403).json({ error: "HOA Admins can only edit HOA Members" });
-      if (access === "no_community") return void res.status(403).json({ error: "User has no community assignment" });
-      const { role, isActive } = req.body;
-      let updated = targetUser;
-      if (role !== undefined) {
-        const assign = policy.portalRoleAssignAccess(actor, role);
-        if (assign === "hoa_role_only") return void res.status(403).json({ error: "HOA Admins can only assign HOA Member role" });
-        if (assign === "pm_role_only") return void res.status(403).json({ error: "Property Managers can only assign HOA Admin or HOA Member roles" });
-        const r = await storage.updateUserRole(req.params.id as string, role, targetUser.hoaCommunityId);
-        if (r) {
-          updated = r;
-          await storage.revokeUserSessions(req.params.id as string);
-        }
-      }
-      if (typeof isActive === "boolean") {
-        const r = await storage.updateUserStatus(req.params.id as string, isActive);
-        if (r) {
-          updated = r;
-          if (!isActive) {
-            await storage.revokeUserSessions(req.params.id as string);
-            await storage.removeAllPushTokens(req.params.id as string);
-          }
-        }
-      }
-      const { password: _, ...safeUser } = updated;
-      res.json(safeUser);
-    } catch (error) {
-      console.error("Edit portal user error:", error);
-      res.status(500).json({ error: "Failed to edit user" });
-    }
-  }));
-
-  /* ── Remove user from community (PM, HOA Admin) — unlinks, does not delete ─ */
-  app.delete("/api/portal/users/:id", requireAuth, route(async (req: Request, res: Response) => {
-    try {
-      const user = await storage.getUserById(req.session.userId!);
-      if (!user) return void res.status(401).json({ error: "Not authenticated" });
-      const actor = policy.actorFromUser(user);
-      if (!policy.canManagePortalUsers(actor)) {
-        return void res.status(403).json({ error: "Not authorized" });
-      }
-      const targetUser = await storage.getUserById(req.params.id as string);
-      if (!targetUser) return void res.status(404).json({ error: "User not found" });
-      if (req.params.id === req.session.userId) {
-        return void res.status(400).json({ error: "Cannot remove yourself" });
-      }
-      const access = await policy.portalTargetAccess(actor, targetUser);
-      if (access === "not_in_community") return void res.status(403).json({ error: "User is not in your community" });
-      if (access === "hoa_member_only") return void res.status(403).json({ error: "HOA Admins can only remove HOA Members" });
-      if (access === "no_community") return void res.status(403).json({ error: "User has no community" });
-      /* Unlink from community (remove hoaCommunityId and community_members row), do NOT delete account */
-      await storage.removeCommunityMember(targetUser.hoaCommunityId!, req.params.id as string);
-      await storage.updateUserRole(req.params.id as string, targetUser.role, null);
-      await storage.revokeUserSessions(req.params.id as string);
-      res.json({ message: "User removed from community" });
-    } catch (error) {
-      console.error("Remove portal user error:", error);
-      res.status(500).json({ error: "Failed to remove user from community" });
     }
   }));
 }

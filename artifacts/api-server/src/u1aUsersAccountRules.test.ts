@@ -11,6 +11,7 @@ import { db, pool } from "./db";
 import { users, communities, communityMembers, companies, organizations } from "@workspace/db";
 import { loadCurrentUser, requirePasswordChosen, registerAuthRoutes } from "./auth";
 import { registerUserRoutes } from "./routes/users";
+import { registerPeopleRoutes } from "./routes/people";
 import { registerCommunityRoutes } from "./routes/communities";
 import { passwordProblem } from "./routes/userRules";
 
@@ -69,6 +70,7 @@ describe("U1a account rules, first-sign-in password flow, and Users page API", (
     app.use(requirePasswordChosen);
     registerAuthRoutes(app);
     registerUserRoutes(app);
+    registerPeopleRoutes(app);
     registerCommunityRoutes(app);
 
     server = app.listen(0, "127.0.0.1");
@@ -190,10 +192,10 @@ describe("U1a account rules, first-sign-in password flow, and Users page API", (
     assert.equal(adminPatch.status, 400);
     assert.equal(adminPatch.json.error, "Password must be at least 12 characters.");
 
-    const portalCreate = await req("POST", "/api/portal/users", {
-      username: `u1a-portal-bad-${tag}@vrtsync.test`,
+    const portalCreate = await req("POST", "/api/app/people", {
+      email: `u1a-portal-bad-${tag}@vrtsync.test`,
       password: "password",
-      displayName: "Portal Bad",
+      name: "Portal Bad",
       role: "hoa_member",
       communityId: commA,
     }, pmCookie);

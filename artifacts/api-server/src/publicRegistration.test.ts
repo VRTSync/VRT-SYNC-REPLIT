@@ -31,7 +31,6 @@ function sourceBetween(start: string, end: string) {
 }
 const helper = sourceBetween("async function checkHoaLimits(", "export async function registerRoutes(");
 const admin = sourceBetween('app.post("/api/admin/users",', 'app.patch("/api/admin/users/:id",');
-const portal = sourceBetween('app.post("/api/portal/users",', 'app.put("/api/portal/users/:id",');
 const require = createRequire(import.meta.url);
 
 describe("public registration and managed-account regressions (transactional PostgreSQL)", {
@@ -65,7 +64,6 @@ describe("public registration and managed-account regressions (transactional Pos
             app.use(loadCurrentUser);
             registerAuthRoutes(app);
             ${admin}
-            ${portal}
           }
         `,
         resolveDir: sourceDir,
@@ -326,34 +324,6 @@ describe("public registration and managed-account regressions (transactional Pos
     assert.equal((await request("/api/admin/users", registration())).status, 401);
     const contractorCookie = await login(await createUser("contractor"));
     assert.equal((await request("/api/admin/users", registration(), contractorCookie)).status, 403);
-  });
-
-  it("keeps PM and HOA-admin portal creation, memberships, role/scope restrictions and duplicates", async () => {
-    const pm = await createUser("property_manager");
-    await auth.storage.addCommunityMembers(communityId, [pm.id]);
-    const pmCookie = await login(pm);
-    for (const role of ["hoa_admin", "hoa_member"]) {
-      const body = registration({ role, communityId });
-      const res = await request("/api/portal/users", body, pmCookie);
-      assert.equal(res.status, 201);
-      const user = await res.json();
-      assert.equal(user.role, role);
-      assert.equal(user.hoaCommunityId, communityId);
-      const membership = await client.query("SELECT community_id FROM community_members WHERE user_id = $1", [user.id]);
-      assert.deepEqual(membership.rows, [{ community_id: communityId }]);
-      assert.equal((await request("/api/portal/users", body, pmCookie)).status, 409);
-      if (role === "hoa_admin") {
-        const hoaCookie = await login({ ...user, password: body.password });
-        assert.equal((await request("/api/portal/users", registration({ role: "hoa_member", communityId }), hoaCookie)).status, 201);
-        assert.equal((await request("/api/portal/users", registration({ role: "hoa_admin", communityId }), hoaCookie)).status, 403);
-        assert.equal((await request("/api/portal/users", registration({ role: "hoa_member", communityId: randomUUID() }), hoaCookie)).status, 403);
-      }
-    }
-    for (const role of ["contractor", "admin", "property_manager", "map_creator", "client_admin"]) {
-      assert.equal((await request("/api/portal/users", registration({ role, communityId }), pmCookie)).status, 403);
-    }
-    assert.equal((await request("/api/portal/users", registration({ role: "hoa_member", communityId: randomUUID() }), pmCookie)).status, 403);
-    assert.equal((await request("/api/portal/users", registration({ role: "hoa_member", communityId }))).status, 401);
   });
 });
 

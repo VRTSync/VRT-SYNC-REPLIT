@@ -862,6 +862,7 @@ export async function getAdminUsersOverview() {
     db.select({
       id: communities.id,
       name: communities.name,
+      boardMemberLimit: communities.boardMemberLimit,
     }).from(communities).orderBy(asc(communities.name)),
     db.select({
       contractorCompanyId: contracts.contractorCompanyId,
@@ -949,8 +950,15 @@ export async function getAdminUsersOverview() {
   };
 }
 
+export async function getBoardMemberLimit(communityId: string): Promise<number> {
+  const [row] = await db.select({ limit: communities.boardMemberLimit }).from(communities).where(eq(communities.id, communityId));
+  return row?.limit ?? 0;
+}
+
+/** People whose access is off don't use a place. */
 export async function getHoaUserCountByCommunity(communityId: string, role: string, excludeUserId?: string): Promise<number> {
   const conditions = [
+    eq(users.isActive, true),
     eq(users.hoaCommunityId, communityId),
     eq(users.role, role as any),
   ];

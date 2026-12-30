@@ -141,8 +141,8 @@ for (const [role, shell] of Object.entries({
       await expect(page.getByTestId('link-nav-invoices')).toHaveAttribute('href', '/app/invoices');
       await expect(page.getByTestId('link-nav-documents')).toHaveAttribute('href', '/app/documents');
       await expect(page.getByTestId('link-nav-contacts')).toHaveAttribute('href', '/app/contacts');
+      if (role !== 'hoa_member') await expect(page.getByTestId('link-nav-users')).toHaveAttribute('href', '/app/users');
       const tools = ['Reports'];
-      if (role !== 'hoa_member') tools.push('Users');
       for (const tool of tools) {
         await page.getByTestId('link-nav-' + tool.toLowerCase()).click();
         await expect(page.locator('#page-content h1').first()).toHaveText(tool);

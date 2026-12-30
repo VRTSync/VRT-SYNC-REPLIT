@@ -9,8 +9,9 @@ export async function checkHoaLimits(communityId: string, role: string, excludeU
   if (role === 'hoa_admin' && count >= 1) {
     return 'This community already has an HOA Admin (limit: 1)';
   }
-  if (role === 'hoa_member' && count >= 4) {
-    return 'This community already has 4 HOA Members (limit: 4)';
+  if (role === 'hoa_member') {
+    const limit = await storage.getBoardMemberLimit(communityId);
+    if (count >= limit) return `This community already has ${limit} Board Members (limit: ${limit})`;
   }
   return null;
 }

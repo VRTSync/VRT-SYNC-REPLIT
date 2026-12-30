@@ -83,6 +83,7 @@ export type Detail = Row &
     address: string | null;
     description: string | null;
     approvalLimitCents: number;
+    boardMemberLimit: number;
     profile: {
       crmUrl: string | null;
       liveAt: string | null;

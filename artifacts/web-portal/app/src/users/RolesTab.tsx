@@ -22,7 +22,7 @@ interface Props {
 }
 
 const ENFORCED_RULES: { icon: IconName; text: string }[] = [
-  { icon: "building", text: "One HOA Admin per property, and up to 4 Board Members." },
+  { icon: "building", text: "One HOA Admin per property, and 4 Board Members. Staff can change the 4 for one property in its Settings." },
   { icon: "briefcase", text: "An Account Manager must belong to a contractor company." },
   { icon: "users", text: "Property Managers belong only to management companies; Account Managers and Crew Supervisors only to contractor companies." },
   { icon: "dollar", text: "Crew Supervisors never see prices or invoice amounts." },

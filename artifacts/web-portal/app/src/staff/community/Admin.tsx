@@ -276,6 +276,15 @@ export function Settings({
             }),
     onSuccess: refresh,
   });
+  const [board, setBoard] = useState("");
+  const boardOk = /^\d{1,2}$/.test(board) && Number(board) >= 1 && Number(board) <= 50;
+  const places = useMutation({
+    mutationFn: (boardMemberLimit: number) => api("/api/staff/communities/" + id, { method: "PATCH", body: { boardMemberLimit } }),
+    onSuccess: async () => {
+      await refresh();
+      setBoard("");
+    },
+  });
   return (
     <Section title="Settings" icon="settings" tone="navy">
       <Line
@@ -326,6 +335,36 @@ export function Settings({
         }
       >
         {dollars(row.approvalLimitCents)}
+      </Line>
+      <Line
+        label="Board Member places"
+        action={
+          !board && (
+            <button className="btn btn-secondary" data-testid="board-limit-change" onClick={() => setBoard(String(row.boardMemberLimit))}>
+              Change
+            </button>
+          )
+        }
+      >
+        {board ? (
+          <form
+            className="usr-form-actions"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (boardOk) places.mutate(Number(board));
+            }}
+          >
+            <input
+              className="usr-input" style={{ width: 84 }} type="number" min={1} max={50} aria-label="Board Member places" autoFocus
+              value={board} onChange={(e) => setBoard(e.target.value)} data-testid="board-limit"
+            />
+            <button type="submit" className="btn btn-primary btn-sm" disabled={!boardOk || places.isPending} data-testid="board-limit-save">{places.isPending ? "Saving" : "Save"}</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setBoard(""); places.reset(); }}>Cancel</button>
+            {places.error && <p role="alert">{errorMessage(places.error)}</p>}
+          </form>
+        ) : (
+          <>{row.boardMemberLimit}<small>Plus the HOA Admin. Lowering it doesn't turn anyone off.</small></>
+        )}
       </Line>
       <Line
         label="Map editing"

@@ -150,7 +150,7 @@ describe("admin-only route extraction", () => {
       "registerHoaRoutes", "registerNotificationRoutes", "registerInvoiceRoutes",
       "registerReportRoutes", "registerContractRoutes",
       "registerContactRoutes", "registerPortfolioRoutes", "registerPortfolioWorkOrderRoutes",
-      "registerOrganizationRoutes", "registerScheduleRoutes", "registerSyncHubRoutes", "registerAppDashboardRoutes", "registerStaffCommunityRoutes", "registerInvoicePageRoutes", "registerDocumentRoutes",
+      "registerOrganizationRoutes", "registerScheduleRoutes", "registerSyncHubRoutes", "registerAppDashboardRoutes", "registerStaffCommunityRoutes", "registerInvoicePageRoutes", "registerDocumentRoutes", "registerPeopleRoutes",
     ]);
   });
   it("retains the task insertion and extraction boundaries", () => {
@@ -317,10 +317,6 @@ describe("user and company route structure", () => {
       ["delete /api/admin/users/:id", "requireAdmin"],
       ["get /api/users/:id/communities", "requireAdmin"],
       ["put /api/users/:id/status", "requireAuth"],
-      ["get /api/portal/users", "requireAuth"],
-      ["post /api/portal/users", "requireAuth"],
-      ["put /api/portal/users/:id", "requireAuth"],
-      ["delete /api/portal/users/:id", "requireAuth"],
     ] },
   ];
   const registrations = (source: string) => [...source.matchAll(/app\.(get|post|patch|put|delete)\("([^"]+)"/g)]
@@ -361,11 +357,11 @@ describe("user and company route structure", () => {
     assert.match(readFileSync(new URL("./routes/companies.ts", import.meta.url), "utf8"),
       /\/\/ Company management is intentionally staff-only, independent of community access\./);
   });
-  it("reconstructs all 15 routes and unchanged helper/handler extraction boundaries", () => {
+  it("reconstructs all 13 routes and unchanged helper/handler extraction boundaries", () => {
     const fixture = readRouteFixtureSource();
     const harness = readFileSync(new URL("./testUtils/routeFixtureSource.ts", import.meta.url), "utf8");
     assert.ok(harness.includes('["companies", "registerCompanyRoutes", 4]'));
-    assert.ok(harness.includes('["users", "registerUserRoutes", 13]'));
+    assert.ok(harness.includes('["users", "registerUserRoutes", 9]'));
     const start = fixture.indexOf('app.get("/api/contractors",');
     const end = fixture.indexOf('app.get("/api/ping",', start);
     assert.ok(start >= 0 && end > start);
@@ -381,8 +377,7 @@ describe("user and company route structure", () => {
       /function companyUniqueConflict\(/);
     assert.ok(between('app.put("/api/users/:id/role",', 'app.get("/api/assets",'));
     assert.ok(between('app.get("/api/admin/companies",', 'app.delete("/api/admin/users/:id",'));
-    assert.ok(between('app.put("/api/users/:id/status",', '/* ── Community-scoped user list'));
-    assert.ok(between('app.put("/api/portal/users/:id",', 'app.get("/api/ping",'));
+    assert.ok(between('app.put("/api/users/:id/status",', 'app.get("/api/ping",'));
   });
   it("retains role expressions only for target validation and response filtering", () => {
     const source = readFileSync(new URL("./routes/users.ts", import.meta.url), "utf8");
@@ -394,7 +389,6 @@ describe("user and company route structure", () => {
     assert.match(source, /isContractorSide\(targetUser\?\.role \|\| ""\)/);
     assert.match(source, /companyId === undefined && role !== "contractor_manager"/);
     assert.match(source, /validRoles\.includes\(role/);
-    assert.match(source, /validPortalRoles\.includes\(role\)/);
   });
 });
 
@@ -464,8 +458,7 @@ describe("user and company handler response compatibility", () => {
       assert.deepEqual(await request("missing", "/api/contractors"),
         { status: 401, body: { error: "User not found" } });
       for (const [method, path] of [
-        ["GET", "/api/users"], ["PUT", "/api/users/target/status"], ["GET", "/api/portal/users"],
-        ["POST", "/api/portal/users"], ["PUT", "/api/portal/users/target"], ["DELETE", "/api/portal/users/target"],
+        ["GET", "/api/users"], ["PUT", "/api/users/target/status"],
       ]) assert.deepEqual(await request("missing", path, method, method === "GET" ? undefined : {}),
         { status: 401, body: { error: "Not authenticated" } });
       assert.deepEqual(await request("property_manager", "/api/contractors"),
@@ -480,15 +473,11 @@ describe("user and company handler response compatibility", () => {
         { status: 403, body: { error: "Not a member of this community" } });
       assert.deepEqual(await request("hoa_admin", "/api/users?communityId=outside"),
         { status: 403, body: { error: "Access denied" } });
-      assert.deepEqual(await request("admin", "/api/portal/users"),
-        { status: 400, body: { error: "communityId is required" } });
-      assert.deepEqual(await request("admin", "/api/portal/users?communityId=member"),
-        { status: 403, body: { error: "Not authorized" } });
       assert.deepEqual(await request("admin", "/api/users?role=hoa_member"),
         { status: 200, body: [{ id: "target", role: "hoa_member", hoaCommunityId: "member" }] });
       for (const [person, path] of [
         ["admin", "/api/contractors"], ["property_manager", "/api/contractors?communityId=member"],
-        ["property_manager", "/api/users?communityId=member"], ["hoa_admin", "/api/portal/users?communityId=member"],
+        ["property_manager", "/api/users?communityId=member"], ["hoa_admin", "/api/users?communityId=member"],
       ]) assert.deepEqual(await request(person, path),
         { status: 200, body: [{ id: "target", role: "hoa_member", hoaCommunityId: "member" }] });
     });
@@ -514,51 +503,12 @@ describe("user and company handler response compatibility", () => {
         { status: 403, body: { error: "User is not in your community" } });
       assert.deepEqual(await request("admin", "/api/users/target/status", "PUT", {}),
         { status: 400, body: { error: "isActive (boolean) is required" } });
-      for (const [method, suffix, noCommunity, memberOnly, self] of [
-        ["PUT", "edit", "User has no community assignment", "HOA Admins can only edit HOA Members", "Cannot edit yourself"],
-        ["DELETE", "remove", "User has no community", "HOA Admins can only remove HOA Members", "Cannot remove yourself"],
-      ]) {
-        assert.ok(suffix);
-        assert.deepEqual(await request("hoa_admin", "/api/portal/users/hoa_admin", method, {}),
-          { status: 400, body: { error: self } });
-        assert.deepEqual(await request("hoa_admin", "/api/portal/users/other", method, {}),
-          { status: 403, body: { error: "User is not in your community" } });
-        assert.deepEqual(await request("hoa_admin", "/api/portal/users/board", method, {}),
-          { status: 403, body: { error: memberOnly } });
-        assert.deepEqual(await request("property_manager", "/api/portal/users/noCommunity", method, {}),
-          { status: 403, body: { error: noCommunity } });
-      }
     });
   });
-  it("retains portal create/assignment errors before username checks or writes", async () => {
-    await withHandlers({ getUserByUsername: async () => { throw Error("must not reach username lookup"); } }, async request => {
-      const input = { username: "new", password: "granite-cedar-412", communityId: "outside", role: "admin" };
-      assert.deepEqual(await request("admin", "/api/portal/users", "POST", {}),
-        { status: 403, body: { error: "Not authorized" } });
-      assert.deepEqual(await request("hoa_admin", "/api/portal/users", "POST", {}),
-        { status: 400, body: { error: "username, password, and communityId are required" } });
-      assert.deepEqual(await request("hoa_admin", "/api/portal/users", "POST", { ...input, password: "x" }),
-        { status: 400, body: { error: "Password must be at least 12 characters." } });
-      for (const [role, message] of [
-        ["hoa_admin", "HOA Admins can only create HOA Member users"],
-        ["property_manager", "Property Managers can only create HOA Admin or HOA Member users"],
-      ]) assert.deepEqual(await request(role, "/api/portal/users", "POST", input),
-        { status: 403, body: { error: message } });
-      assert.deepEqual(await request("hoa_admin", "/api/portal/users", "POST", { ...input, role: "hoa_member" }),
-        { status: 403, body: { error: "Access denied" } });
-      assert.deepEqual(await request("property_manager", "/api/portal/users", "POST", { ...input, role: "hoa_member" }),
-        { status: 403, body: { error: "Not a member of this community" } });
-      for (const [person, message] of [
-        ["hoa_admin", "HOA Admins can only assign HOA Member role"],
-        ["property_manager", "Property Managers can only assign HOA Admin or HOA Member roles"],
-      ]) assert.deepEqual(await request(person, "/api/portal/users/target", "PUT", { role: "admin", isActive: false }),
-        { status: 403, body: { error: message } });
-    });
-  });
-  it("keeps deactivation revocation, activation and community unlinking distinct", async () => {
+  it("keeps deactivation revocation and activation distinct", async () => {
     await withHandlers({}, async (request, calls) => {
       for (const [person, path] of [
-        ["admin", "/api/users/target/status"], ["property_manager", "/api/portal/users/target"],
+        ["admin", "/api/users/target/status"], ["property_manager", "/api/users/target/status"],
       ]) {
         calls.length = 0;
         assert.equal((await request(person, path, "PUT", { isActive: false })).status, 200);
@@ -569,27 +519,16 @@ describe("user and company handler response compatibility", () => {
         assert.deepEqual(calls.filter(([name]) => ["status", "revoke", "tokens"].includes(name)),
           [["status", "target", true]]);
       }
-      calls.length = 0;
-      assert.deepEqual(await request("property_manager", "/api/portal/users/target", "DELETE"),
-        { status: 200, body: { message: "User removed from community" } });
-      assert.deepEqual(calls.filter(([name]) => !["lookup", "membership"].includes(name)),
-        [["unlink", "member", "target"], ["role", "target", "hoa_member", null], ["revoke", "target"]]);
-      assert.equal(users.target.hoaCommunityId, "member", "fixture records were not mutated");
       assert.equal((await request("unassigned", "/api/users/noCommunity/status", "PUT", { isActive: true })).status, 403);
-      assert.equal((await request("unassigned", "/api/portal/users/noCommunity", "PUT", { isActive: true })).status, 403);
     });
   });
-  it("keeps the status route's failing membership lookup and portal short-circuit responses", async () => {
+  it("keeps the status route's failing membership lookup", async () => {
     await withHandlers({ isUserMemberOfCommunity: async () => { throw Error("Expected lookup failure"); } }, async request => {
       assert.deepEqual(await request("property_manager", "/api/users/noCommunity/status", "PUT", {}),
         { status: 500, body: { error: "Failed to update user status" } });
-      assert.deepEqual(await request("property_manager", "/api/portal/users/noCommunity", "PUT", {}),
-        { status: 403, body: { error: "User has no community assignment" } });
-      assert.deepEqual(await request("property_manager", "/api/portal/users/noCommunity", "DELETE"),
-        { status: 403, body: { error: "User has no community" } });
     });
   });
-  it("retains all 15 route-specific 500 responses", async () => {
+  it("retains all route-specific 500 responses", async () => {
     const fail = async () => { throw Error("Expected fixture failure"); };
     await withHandlers({
       getUserById: fail, listCompanies: fail, findSimilarCompanies: fail, getUserCommunitiesList: fail,
@@ -607,10 +546,6 @@ describe("user and company handler response compatibility", () => {
         ["DELETE", "/api/admin/users/id", undefined, "Failed to delete user"],
         ["GET", "/api/users/id/communities", undefined, "Failed to fetch user communities"],
         ["PUT", "/api/users/id/status", {}, "Failed to update user status"],
-        ["GET", "/api/portal/users?communityId=member", undefined, "Failed to fetch users"],
-        ["POST", "/api/portal/users", {}, "Failed to create user"],
-        ["PUT", "/api/portal/users/id", {}, "Failed to edit user"],
-        ["DELETE", "/api/portal/users/id", undefined, "Failed to remove user from community"],
       ] as const) assert.deepEqual(await request("admin", path, method, body), { status: 500, body: { error: message } });
     });
   });

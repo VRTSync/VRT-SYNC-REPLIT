@@ -123,7 +123,7 @@ for (const [portal, allowed] of Object.entries({
 })) {
   test(`${portal} redirects are guarded, no-store, and land in one hop`, async () => {
     const paths = [['', '/app'], ['/', '/app'], ['/dashboard?task=x', '/app']];
-    paths.push(['/map', '/app/map'], ['/map?community=c1', '/app/map?community=c1'], ['/documents', '/app/documents'], ['/contacts', '/app/contacts']);
+    paths.push(['/map', '/app/map'], ['/map?community=c1', '/app/map?community=c1'], ['/documents', '/app/documents'], ['/contacts', '/app/contacts'], ['/users', '/app/users']);
     if (portal === 'hoa') paths.push(['/service-schedules?old=1', '/app/schedule']);
     for (const page of portal === 'hoa' ? ['tasks', 'requests'] : ['tasks']) {
       for (const suffix of ['', '/', '?task=x', '/a/b?task=x', '?action=other']) {
@@ -146,7 +146,6 @@ for (const [portal, allowed] of Object.entries({
     for (const role of allowed) {
       const pages = ['account'];
       if (portal !== 'contractor') pages.push('reports');
-      if (role === 'hoa_admin' || role === 'property_manager') pages.push('users');
       for (const page of pages) assert.equal(await (await get(`/web/${portal}/${page}`, role)).text(), portal);
     }
   });

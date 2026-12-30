@@ -77,6 +77,8 @@ export const communities = pgTable("communities", {
   name: text("name").notNull(),
   description: text("description"),
   approvalLimitCents: integer("approval_limit_cents").notNull().default(50000),
+  /** Set by VRTSync staff, one property at a time. */
+  boardMemberLimit: integer("board_member_limit").notNull().default(4),
   isMapCreatorLocked: boolean("is_map_creator_locked").notNull().default(false),
   mapCreatorLockedAt: timestamp("map_creator_locked_at"),
   mapCreatorLockedBy: varchar("map_creator_locked_by").references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
@@ -87,6 +89,7 @@ export const communities = pgTable("communities", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   check("communities_approval_limit_check", sql`${table.approvalLimitCents} >= 0`),
+  check("communities_board_limit_check", sql`${table.boardMemberLimit} between 0 and 50`),
   index("communities_organization_id_idx").on(table.organizationId),
 ]);
 

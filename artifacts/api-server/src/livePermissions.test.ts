@@ -23,8 +23,7 @@ function between(text: string, start: string, end: string) {
 }
 const management = between(source, 'app.put("/api/users/:id/role",', 'app.post("/api/admin/users",') +
   between(source, 'app.patch("/api/admin/users/:id",', 'app.get("/api/users/:id/communities",') +
-  between(source, 'app.put("/api/users/:id/status",', '/* ── Community-scoped user list') +
-  between(source, 'app.put("/api/portal/users/:id",', 'app.get("/api/ping",');
+  between(source, 'app.put("/api/users/:id/status",', 'app.get("/api/ping",');
 const portalHelpers = between(portalSource, "async function getUserRole(", "// ── Routes");
 const pushSource = readFileSync(new URL("./pushNotifications.ts", import.meta.url), "utf8");
 const sendPush = between(pushSource, "type PushPayload", "export async function processReceiptsForPendingTickets");
@@ -271,12 +270,12 @@ describe("live permissions and session revocation (isolated HTTP)", () => {
     }
     assert.equal(await sessionCount(), 0);
   });
-  for (const route of ["/api/users/target/status", "/api/portal/users/target"]) {
-    it(`deactivation through ${route} revokes all sessions and push tokens`, async () => {
+  for (const [route, who] of [["/api/users/target/status", "admin"], ["/api/users/target/status", "pm"]]) {
+    it(`deactivation through ${route} by ${who} revokes all sessions and push tokens`, async () => {
       const cookie = await login();
       await login();
       tokens.set("target", ["push-token"]);
-      const actor = await login(route.includes("/portal/") ? "pm" : "admin");
+      const actor = await login(who);
       assert.equal((await request(route, actor, "PUT", { isActive: false, extra: true })).status, 200);
       assert.equal(await sessionCount(), 0);
       assert.equal(tokens.has("target"), false);
@@ -297,10 +296,10 @@ describe("live permissions and session revocation (isolated HTTP)", () => {
     assert.equal((await request("/objects/test", cookie)).status, 401);
     assert.equal(await sessionCount(), 0);
   });
-  for (const route of ["/api/users/target/role", "/api/portal/users/target"]) {
+  for (const route of ["/api/users/target/role"]) {
     it(`role change through ${route} rejects existing sessions`, async () => {
       const cookie = await login();
-      const actor = await login(route.includes("/portal/") ? "pm" : "admin");
+      const actor = await login("admin");
       assert.equal((await request(route, actor, "PUT", { role: "hoa_admin", hoaCommunityId: "old" })).status, 200);
       assert.equal(await sessionCount(), 0);
       assert.equal((await request("/api/auth/me", cookie)).status, 401);
@@ -361,36 +360,7 @@ describe("live permissions and session revocation (isolated HTTP)", () => {
     assert.equal((await request("/api/auth/me", cookie)).status, 401);
     assert.equal(await sessionCount(), 0);
   });
-  it("community removal revokes sessions without deleting the account or its push tokens", async () => {
-    const cookie = await login();
-    const pm = await login("pm");
-    tokens.set("target", ["push-token"]);
-    assert.equal((await request("/api/portal/users/target", pm, "DELETE")).status, 200);
-    assert.equal(users.get("target").hoaCommunityId, null);
-    assert.equal((await request("/api/auth/me", cookie)).status, 401);
-    assert.equal(await sessionCount(), 0);
-    assert.equal(tokens.has("target"), true);
-  });
-  it("removed active HOA member can sign in again but cannot read tasks or create contacts", async () => {
-    const previous = await login();
-    const pm = await login("pm");
-    assert.equal((await request("/api/portal/users/target", pm, "DELETE")).status, 200);
-    assert.equal(users.get("target").isActive, true);
-    assert.equal(users.get("target").hoaCommunityId, null);
-    assert.equal(await sessionCount(), 0);
-    assert.equal((await request("/api/auth/me", previous)).status, 401);
-    const cookie = await login();
-    assert.equal((await request("/api/auth/me", cookie)).status, 200);
-    const tasks = await request("/api/tasks/page-data?communityId=old", cookie);
-    assert.equal(tasks.status, 403);
-    assert.deepEqual(await tasks.json(), { error: "You are not a member of this community" });
-    const contacts = await request("/api/contacts", cookie, "POST", { communityId: "old", name: "Blocked" });
-    assert.equal(contacts.status, 403);
-    assert.deepEqual(await contacts.json(), { error: "Access denied" });
-  });
   for (const [path, method, body] of [
-    ["/api/portal/users/target", "PUT", { displayName: "Must not edit" }],
-    ["/api/portal/users/target", "DELETE", undefined],
     ["/api/users/target/status", "PUT", { isActive: false }],
   ] as const) it(`unassigned HOA admin cannot ${method} ${path} for an unassigned member`, async () => {
     users.get("pm").role = "hoa_admin";

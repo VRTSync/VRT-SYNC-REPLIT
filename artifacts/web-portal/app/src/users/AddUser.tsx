@@ -122,6 +122,7 @@ export default function AddUser({
     [overview.companies],
   );
 
+  const boardLimit = overview.communities.find((c) => c.id === hoaCommunityId)?.boardMemberLimit ?? 4;
   const hoaUsage = useMemo(
     () => (hoaCommunityId ? hoaSlotUsage(overview.users, hoaCommunityId) : { admin: null, memberCount: 0 }),
     [overview.users, hoaCommunityId],
@@ -154,7 +155,7 @@ export default function AddUser({
     if (step === "role") return Boolean(role);
     if (step === "works_for") {
       if (role === "hoa_admin") return Boolean(hoaCommunityId) && !hoaUsage.admin;
-      if (role === "hoa_member") return Boolean(hoaCommunityId) && hoaUsage.memberCount < 4;
+      if (role === "hoa_member") return Boolean(hoaCommunityId) && hoaUsage.memberCount < boardLimit;
       if (role && COMMERCIAL_ROLES.has(role)) return Boolean(organizationId);
       if (role === "contractor_manager") return Boolean(companyId);
       return true;
@@ -450,13 +451,13 @@ export default function AddUser({
                     </div>
                   )}
                   {role === "hoa_member" && selectedHoaCommunity && (
-                    hoaUsage.memberCount >= 4 ? (
+                    hoaUsage.memberCount >= boardLimit ? (
                       <div className="usr-notice usr-notice--red" role="alert" data-testid="notice-hoa-member-limit">
-                        {selectedHoaCommunity.name} already has 4 Board Members. A property can have up to 4.
+                        {selectedHoaCommunity.name} already has {boardLimit} Board Members, its limit. Change the limit in the community's Settings.
                       </div>
                     ) : (
                       <p className="usr-helper">
-                        {hoaUsage.memberCount} of 4 Board Member places used at {selectedHoaCommunity.name}.
+                        {hoaUsage.memberCount} of {boardLimit} Board Member places used at {selectedHoaCommunity.name}.
                       </p>
                     )
                   )}

@@ -47,7 +47,7 @@ export interface UsersOverview {
   users: OverviewUser[];
   companies: OverviewCompany[];
   organizations: OverviewOrganization[];
-  communities: PropertyRef[];
+  communities: (PropertyRef & { boardMemberLimit: number })[];
 }
 
 export type AttentionAction =

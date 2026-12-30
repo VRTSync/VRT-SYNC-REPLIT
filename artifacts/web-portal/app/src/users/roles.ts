@@ -120,7 +120,7 @@ export const ROLE_META: Record<UserRoleKey, RoleMeta> = {
     sees: "Their property, read-only, including contract prices",
     does: "Views only",
     signsIn: "Web app and phone",
-    worksForHelp: "Each HOA can have up to 4 Board Members. They have read-only access to their property.",
+    worksForHelp: "Each HOA can have 4 Board Members, or the number set in its Settings. They have read-only access to their property.",
   },
   client_admin: {
     key: "client_admin",

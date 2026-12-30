@@ -288,6 +288,13 @@
       "when": 1798599750257,
       "tag": "0040_remove_sample_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798601895139,
+      "tag": "0041_board_member_limit",
+      "breakpoints": true
     }
   ]
 }

@@ -41,7 +41,7 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     const rest = role === "contractor" ? items.slice(2) : items.slice(3);
     assert.deepEqual(rest.shift(), { label: "Map", icon: "map", href: "/map", app: true });
     assert.ok(rest.every(i =>
-      ["Invoices", "Documents", "Contacts"].includes(i.label) ? (i.app === true && i.href === "/" + i.label.toLowerCase()) :
+      ["Invoices", "Documents", "Contacts", "Users"].includes(i.label) ? (i.app === true && i.href === "/" + i.label.toLowerCase()) :
       (role === "admin" && i.label === "Communities") ? (i.app === true && i.href === "/communities") :
       (role === "admin" && i.label === "SyncHub reports") ? (i.app === true && i.href === "/synchub/reports") : (role === "admin" && i.label === "Users")
         ? (i.app === true && i.href === "/users")

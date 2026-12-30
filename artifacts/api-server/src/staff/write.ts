@@ -23,7 +23,7 @@ const fields = z.object({
   }).nullish().transform(value => value === '' ? null : value),
   layersNotNeeded: z.array(z.enum(LAYER_KEYS)).optional(),
 });
-const changes = fields.partial();
+const changes = fields.partial().extend({ boardMemberLimit: z.number().int().min(1).max(50).optional() });
 const stageInput = z.object({ stage: z.enum(['live','paused']) });
 
 async function uniqueName(tx: Tx, name: string, id?: string) {
@@ -58,7 +58,7 @@ export async function startCommunity(input: unknown) {
   });
 }
 export async function editCommunity(id: string, input: unknown) {
-  const { name,address,city,description,...profile } = changes.parse(input);
+  const { name,address,city,description,boardMemberLimit,...profile } = changes.parse(input);
   return db.transaction(async tx => {
     const old = await locked(tx, id);
     if (name) await uniqueName(tx, name, id);
@@ -68,8 +68,8 @@ export async function editCommunity(id: string, input: unknown) {
       await management(tx, profile.managementCompanyId === undefined ? old.managementCompanyId : profile.managementCompanyId,
         profile.selfManaged ?? old.selfManaged);
     }
-    if ([name,address,city,description].some(v => v !== undefined)) {
-      await tx.update(communities).set({ name,address,city,description }).where(eq(communities.id, id));
+    if ([name,address,city,description,boardMemberLimit].some(v => v !== undefined)) {
+      await tx.update(communities).set({ name,address,city,description,boardMemberLimit }).where(eq(communities.id, id));
     }
     const [updated] = await tx.update(communityProfiles).set({ ...profile, updatedAt: new Date() })
       .where(eq(communityProfiles.communityId, id)).returning();

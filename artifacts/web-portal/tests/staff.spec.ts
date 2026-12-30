@@ -139,6 +139,7 @@ async function fixture(page: Page, role = "admin") {
     why: "Snow still to map.",
     mainContacts: [contact],
     approvalLimitCents: 50000,
+    boardMemberLimit: 4,
   };
   const s = {
     failPath: "",
@@ -804,6 +805,13 @@ test("people and settings refresh after confirmed changes", async ({
   page.once("dialog", (d) => d.accept());
   await t("delete-pack-1").click();
   await expect(t("delete-pack-1")).toHaveCount(0);
+  await t("board-limit-change").click();
+  await t("board-limit").fill("0");
+  await expect(t("board-limit-save")).toBeDisabled();
+  await t("board-limit").fill("6");
+  await t("board-limit-save").click();
+  await expect(t("board-limit-change")).toBeVisible();
+  expect(s.patch).toEqual({ boardMemberLimit: 6 });
   await t("limit-change").click();
   await expect(t("limit-amount")).toBeVisible();
   await t("limit-amount").fill("425");

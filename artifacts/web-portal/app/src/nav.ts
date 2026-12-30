@@ -10,6 +10,7 @@ const propertyMap: NavItem = { label: "Map", icon: "map", href: "/map", app: tru
 const invoices: NavItem = { label: "Invoices", icon: "dollar", href: "/invoices", app: true };
 const documents: NavItem = { label: "Documents", icon: "folder", href: "/documents", app: true };
 const contacts: NavItem = { label: "Contacts", icon: "contact", href: "/contacts", app: true };
+const people: NavItem = { label: "Users", icon: "users", href: "/users", app: true };
 // Staff and Board Members have no waiting badge.
 const hubCounted: NavItem = { ...hub, badgeKey: "synchub" };
 
@@ -51,12 +52,12 @@ export function navFor(role: string): NavGroup[] {
     case "admin": return admin();
     case "property_manager": { const b = "/web/pm"; return [{ items: [dash, schedule, hubCounted,
       propertyMap, invoices,
-      documents, it(b, "Reports", "bar", "/reports"), it(b, "Users", "users", "/users"),
+      documents, it(b, "Reports", "bar", "/reports"), people,
       contacts] }]; }
     case "hoa_admin": { const b = "/web/hoa"; return [{ items: [dash, schedule, hubCounted,
       propertyMap,
       invoices, documents, it(b, "Reports", "bar", "/reports"),
-      it(b, "Users", "users", "/users"), contacts] }]; }
+      people, contacts] }]; }
     case "hoa_member": { const b = "/web/hoa"; return [{ items: [dash, schedule, hub,
       propertyMap, invoices,
       documents, it(b, "Reports", "bar", "/reports"), contacts] }]; }
