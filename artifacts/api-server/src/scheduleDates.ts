@@ -12,14 +12,14 @@ export function validateScheduleWindows(
   contract: { startDate: string; endDate: string }, service: ReplaceContractSchedule["services"][number],
 ): string | null {
   const { name, kind, windows } = service;
-  if (kind === "counted" && (windows.length < 1 || windows.length > 12)) return `${name} must have 1–12 windows.`;
+  if (kind === "counted" && (windows.length < 1 || windows.length > 12)) return `${name} must have 1 to 12 windows.`;
   if ((kind === "repeating" || kind === "as_needed") && windows.length > 1) return `${name} may have at most one window.`;
   if (kind === "on_request" && windows.length) return `${name} cannot have windows.`;
   for (const w of windows) {
     if (!scheduleDateSchema.safeParse(w.startDate).success || !scheduleDateSchema.safeParse(w.endDate).success) return `Invalid calendar date for ${name}.`;
     if (w.startDate > w.endDate) return `Window for ${name} starts after it ends.`;
     if (w.endDate < contract.startDate || w.endDate > contract.endDate) {
-      return `Window for ${name} ends ${w.endDate}, outside the contract year ${contract.startDate} – ${contract.endDate}.`;
+      return `Window for ${name} ends ${w.endDate}, outside the contract year ${contract.startDate} to ${contract.endDate}.`;
     }
     if (dayNumber(w.startDate) < dayNumber(contract.startDate) - 92 || w.startDate > contract.endDate) {
       return `Window for ${name} starts ${w.startDate}, outside the allowed contract window.`;

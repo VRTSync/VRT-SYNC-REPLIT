@@ -869,3 +869,9 @@
 .d-mark.speech { background:#7c3aed; }
 .d-mark.alert { background:#dc2626; }
 .d-dot { margin-top:5px; width:7px; height:7px; border-radius:50%; background:var(--teal-dark); }
+
+/* Zoom buttons big enough for a finger */
+.vrt-app :is(.vrt-map-frame, .cv-map) .maplibregl-ctrl-group button {
+  width: 40px;
+  height: 40px;
+}

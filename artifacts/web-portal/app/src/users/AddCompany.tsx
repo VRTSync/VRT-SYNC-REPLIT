@@ -134,7 +134,7 @@ export default function AddCompany({ onClose, onCreated, onOpenCompany, notify }
           </div>
 
           <p className="usr-helper">
-            Commercial clients (like PNC Bank) are added on the{" "}
+            Commercial clients (like a bank with many branches) are added on the{" "}
             <a href="/web/admin/organizations" className="usr-inline-link">
               Commercial Clients page
             </a>

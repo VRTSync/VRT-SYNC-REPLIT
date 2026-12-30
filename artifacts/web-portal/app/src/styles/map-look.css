@@ -1445,3 +1445,8 @@
   text-transform: uppercase;
   color: var(--gray-500);
 }
+
+.vrt-app .mpg .mpbar .v i svg {
+  width: 20px;
+  height: 20px;
+}

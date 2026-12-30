@@ -40,7 +40,7 @@ export default function SheetView({ contract, services, onOpen, onMark }: Props)
                       : s.windows.length === 0 ? <span>{s.cadenceText ?? ""}</span>
                       : s.windows.map((w) => (
                         <div className="sc-when" key={w.id}>
-                          <span>{fmt(w.startDate, true)} – {fmt(w.endDate, true)}</span>
+                          <span>{fmt(w.startDate, true)} to {fmt(w.endDate, true)}</span>
                           <span className={"sc-chip sc-chip--" + w.state} data-testid={"chip-state-" + w.id}>{stateChip(w)}</span>
                         </div>
                       ))}

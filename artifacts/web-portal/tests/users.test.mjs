@@ -468,17 +468,17 @@ test("10. CAPABILITIES matches the U2 capability table snapshot", () => {
     },
     {
       label: "Marks services done",
-      values: { admin: true, contractor_manager: "Own company", contractor: "Own company" },
+      values: { admin: true, contractor_manager: "Own company" },
     },
     { label: "Edits contracts and schedules", values: { admin: true } },
     {
-      label: "Creates tasks or requests",
+      label: "Sends work orders",
       values: {
         admin: true,
         contractor_manager: "Own company",
-        property_manager: "Tasks",
-        hoa_admin: "Requests",
-        client_admin: "Work orders",
+        property_manager: true,
+        hoa_admin: true,
+        client_admin: true,
       },
     },
     {

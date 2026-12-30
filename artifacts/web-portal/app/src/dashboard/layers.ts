@@ -1,4 +1,5 @@
-import { groupOf, LAYER_GROUPS } from "@workspace/layer-colors";
+import { LAYER_GROUPS } from "@workspace/layer-colors";
+import { mapGroup } from "../map/kinds";
 import { isStaff } from "../session";
 import type { LayerGroup, PropertyScheduleCounts } from "./types";
 
@@ -8,9 +9,12 @@ export interface LayerDef {
   color: string;
 }
 
-export const LAYER_DEFS: readonly LayerDef[] = LAYER_GROUPS;
+const ALL: readonly LayerDef[] = LAYER_GROUPS.map((g) => (g.key === "community" ? { ...g, label: "Community" } : g));
+/** The same four names, in the same order, as the buttons on the Map. */
+export const LAYER_DEFS: readonly LayerDef[] = (["community", "irrigation", "trees", "snow"] as const).map((key) => ALL.find((g) => g.key === key)!);
+export { mapGroup };
 
-export const LAYER_BY_KEY = Object.fromEntries(LAYER_DEFS.map((l) => [l.key, l])) as Record<LayerGroup, LayerDef>;
+export const LAYER_BY_KEY = Object.fromEntries(ALL.map((l) => [l.key, l])) as Record<LayerGroup, LayerDef>;
 
 export type PinTone = "red" | "amber" | "teal" | "navy";
 
@@ -22,7 +26,7 @@ export const PIN_COLORS: Record<PinTone, string> = {
 };
 
 export function isLayerGroup(value: string | null | undefined): value is LayerGroup {
-  return LAYER_DEFS.some((l) => l.key === value);
+  return ALL.some((l) => l.key === value);
 }
 
 export function dashboardLayerKey(userId: string): string {
@@ -33,14 +37,19 @@ export function dashboardBaseKey(userId: string): string {
   return `vrtsync_dashboard_base_${userId}`;
 }
 
+/** Community counts everything that has no button of its own: buildings, pavement, amenities and site items too. */
+export function layerCount(views: Partial<Record<LayerGroup, number>> | null | undefined, key: LayerGroup) {
+  if (key !== "community") return views?.[key] ?? 0;
+  return ALL.reduce((n, g) => n + (g.key === "community" || !LAYER_DEFS.some((d) => d.key === g.key) ? (views?.[g.key] ?? 0) : 0), 0);
+}
+
 export function getVisibleLayers(
   views: Record<LayerGroup, number> | null | undefined,
   enabledLayerKeys: Iterable<string> = [],
 ): { layers: LayerDef[]; allHidden: boolean } {
   const enabledSet = new Set(enabledLayerKeys);
   const layers = LAYER_DEFS.filter((def) => {
-    const count = views?.[def.key] ?? 0;
-    return count > 0 || enabledSet.has(def.key);
+    return layerCount(views, def.key) > 0 || enabledSet.has(def.key);
   });
   return { layers, allHidden: layers.length === 0 };
 }
@@ -54,6 +63,7 @@ export function resolveStartingLayer(options: {
   if (visible.length === 0) return null;
   const visibleKeys = new Set(visible.map((l) => l.key));
   if (preference && visibleKeys.has(preference)) return preference;
+  if (preference && isLayerGroup(preference) && !LAYER_DEFS.some((d) => d.key === preference) && visibleKeys.has("community")) return "community";
   if (isLayerGroup(storedLayer) && visibleKeys.has(storedLayer)) return storedLayer;
   return visible[0].key;
 }
@@ -98,7 +108,7 @@ export function located(pin:WorkPin):pin is WorkPin & {latitude:number;longitude
 export function selectedMapLayers<T extends {isEnabled:boolean;layerKey:string;subLayerKey?:string}>(layers:T[],selected:LayerGroup|null,multiple?:LayerGroup[]) {
   return layers.filter(l=> {
     if (!l.isEnabled || !isLayerGroup(l.layerKey)) return false;
-    const { key } = groupOf(l.layerKey, l.subLayerKey);
+    const key = mapGroup({ layerKey: l.layerKey, subLayerKey: l.subLayerKey ?? "" }) as LayerGroup;
     return multiple ? multiple.includes(key) : key===selected;
   });
 }

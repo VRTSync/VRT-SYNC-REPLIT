@@ -47,7 +47,7 @@
 
 /* Layout */
 .vrt-app .vrt-cedit .ce-crumb { font-size: 13px; color: var(--ce-muted); margin-bottom: 6px; display: flex; gap: 6px; align-items: center; }
-.vrt-app .vrt-cedit .ce-crumb-link { color: var(--teal-dark); font-weight: 600; text-decoration: none; }
+.vrt-app .vrt-cedit .ce-crumb-link { flex: none; white-space: nowrap; color: var(--teal-dark); font-weight: 600; text-decoration: none; }
 .vrt-app .vrt-cedit .ce-ed { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .vrt-app .vrt-cedit .ce-main { min-width: 0; }
 .vrt-app .vrt-cedit .ce-edit-fields { margin: 0; padding: 0; border: 0; min-width: 0; }

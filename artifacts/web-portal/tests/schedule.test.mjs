@@ -46,16 +46,30 @@ test("month grids are complete Sunday-first UTC weeks", async () => {
   }
 });
 
-test("year positions clamp early windows and include the final contract day", async () => {
+test("the year chart takes its months from the contract, however long it is", async () => {
   const m = await load("model.ts");
-  const start = "2026-11-01", end = "2027-10-31";
-  assert.equal(m.pct("2026-10-01", start, end), 0);
-  assert.equal(m.pctEnd(end, start, end), 100);
-  assert.ok(m.pct("2026-11-27", start, end) > 0);
-  assert.deepEqual(m.yearMonths(start), [
-    "2026-11", "2026-12", "2027-01", "2027-02", "2027-03", "2027-04",
-    "2027-05", "2027-06", "2027-07", "2027-08", "2027-09", "2027-10",
-  ]);
+  const [year] = m.chartPages("2026-11-01", "2027-10-31");
+  assert.deepEqual([year.length, year[0], year.at(-1)], [12, "2026-11", "2027-10"]);
+  assert.equal(m.chartPos("2026-10-01", year), 0);
+  assert.equal(m.chartPos("2027-10-31", year, true), 100);
+  // A day always lands in its own month's column.
+  for (const [from, to] of [["2026-10-15", "2027-04-15"], ["2026-03-15", "2027-03-14"], ["2026-01-01", "2027-12-31"], ["2026-02-01", "2026-02-28"], ["2024-01-01", "2028-06-30"]])
+    for (const months of m.chartPages(from, to)) {
+      assert.ok(months.length <= 13);
+      months.forEach((month, i) => {
+        for (const day of ["-01", "-15", "-28"]) {
+          const at = (m.chartPos(month + day, months) / 100) * months.length;
+          assert.ok(at >= i - 1e-9 && at < i + 1, `${month}${day} in ${from}`);
+        }
+      });
+    }
+  const long = m.chartPages("2026-01-01", "2027-12-31");
+  assert.deepEqual(long.map((p) => p.length), [12, 12]);
+  assert.equal(m.pageLabel(long[1]), "Jan 2027 to Dec 2027");
+  assert.equal(m.inChart("2026-12-15", "2027-01-15", long[1]), true);
+  assert.equal(m.inChart("2026-04-01", "2026-04-30", long[1]), false);
+  assert.deepEqual(m.chartPages("2026-03-15", "2027-03-14").map((p) => p.length), [13]);
+  assert.deepEqual(m.chartPages("2026-10-15", "2027-04-15").map((p) => p.length), [7]);
 });
 
 test("assignLanes separates overlapping windows and reuses finished lanes", async () => {

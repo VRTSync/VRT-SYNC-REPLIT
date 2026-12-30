@@ -1,4 +1,3 @@
-import { groupOf } from "@workspace/layer-colors";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ApiError } from "../api";
@@ -20,6 +19,8 @@ import {
   fullMapHref,
   getVisibleLayers,
   isLayerGroup,
+  layerCount,
+  mapGroup,
   LAYER_BY_KEY,
   resolveStartingLayer,
 } from "../dashboard/layers";
@@ -109,7 +110,7 @@ export default function Dashboard() {
   const enabledLayerKeys = useMemo(() => {
     const keys = new Set<string>();
     for (const l of mapLayers) {
-      if (l.isEnabled && isLayerGroup(l.layerKey)) keys.add(groupOf(l.layerKey, l.subLayerKey).key);
+      if (l.isEnabled && isLayerGroup(l.layerKey)) keys.add(mapGroup(l));
     }
     return keys;
   }, [mapLayers]);
@@ -295,7 +296,7 @@ export default function Dashboard() {
       {!isOverview && visibleLayers.length > 0 && (
         <div className="vrt-vbar" role="tablist" aria-label="Map layers" data-testid="map-layer-tabs">
           {visibleLayers.map((layer) => {
-            const count = activeProperty?.views[layer.key] ?? 0;
+            const count = layerCount(activeProperty?.views, layer.key);
             const activeTab = selectedLayer === layer.key;
             return (
               <button
@@ -354,6 +355,9 @@ export default function Dashboard() {
         )}
       </div>
 
+      {!isOverview && selectedLayerLabel && statStripItems.length > 0 && (
+        <div className="vrt-map-subline" data-testid="text-strip-layer">Contract services: {selectedLayerLabel}</div>
+      )}
       {statStripItems.length > 0 && (
         <StatStrip items={statStripItems} className="vrt-map-strip" data-testid="dashboard-stat-strip" />
       )}

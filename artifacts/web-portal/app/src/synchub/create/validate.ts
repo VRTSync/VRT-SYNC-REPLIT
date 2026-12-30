@@ -26,13 +26,13 @@ export function validate(d: Draft, property: string, priced: boolean, needChoice
   if (!property) errors.property = "Property";
   if (!d.category) errors.category = "Category";
   if (needChoice && d.routeTo === "auto") errors.contractor = "Contractor";
-  if (!d.title.trim() || d.title.length > 120) errors.title = "Title (1–120 characters)";
+  if (!d.title.trim() || d.title.length > 120) errors.title = "Title (1 to 120 characters)";
   if (d.description.length > 2000) errors.description = "Description (up to 2,000 characters)";
   const n = d.locationText.trim().length;
   if (!d.asset && !n && (!canPin || !d.location))
     errors.where = canPin ? "Where (a pin or a description)" : "Where (a description)";
   else if (d.asset?.name !== d.locationText && n && (n < 3 || n > 200))
-    errors.where = "Describe the spot in 3–200 characters";
+    errors.where = "Describe the spot in 3 to 200 characters";
   if (d.photos.length > 10 || d.photos.some((p) => !p.file.type.startsWith("image/")))
     errors.photos = "Choose up to 10 images";
   if (priced) {

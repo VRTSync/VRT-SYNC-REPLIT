@@ -13,7 +13,7 @@ import {
 } from "./model";
 
 export function Waiting({ row }: { row: HubRow }) {
-  if (isFinished(row)) return <span className="wo-none">—</span>;
+  if (isFinished(row)) return <span className="wo-none">Nobody</span>;
   if (row.needsMe.needs && row.needsMe.todo)
     return (
       <span className="wo wo-you wo-todo">

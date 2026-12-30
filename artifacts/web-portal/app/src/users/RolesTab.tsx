@@ -49,7 +49,7 @@ function renderCapabilityCell(val: CapabilityCell | undefined, role: UserRoleKey
   if (typeof val === "string" && val.length > 0) {
     return <span className="usr-cap-pill">{val}</span>;
   }
-  return <span className="usr-cap-dash" aria-label="No">—</span>;
+  return <span className="usr-cap-dash">No</span>;
 }
 
 export default function RolesTab({ overview, onAddRole, onSeeRole }: Props) {

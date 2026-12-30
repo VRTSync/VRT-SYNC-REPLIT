@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { Link } from "wouter";
 import { useCommunity } from "../community";
 import { isHoa, useMe } from "../session";
+import { PageBand } from "./PageBand";
 import { Icon } from "../shell/icons";
 import { getRecentPropertyIds, recordRecentProperty } from "../storage";
 
@@ -117,12 +118,7 @@ export function PropertyPicker({
 
   return (
     <div className={className}>
-      <div className="page-header">
-        <div>
-          <h1 id={headingId} data-testid="text-page-title">{pageTitle}</h1>
-          <p className="vrt-picker-sub">Choose a property to see its {subjectLabel}.</p>
-        </div>
-      </div>
+      <PageBand icon="calendar" title={pageTitle} titleId={headingId} sub={`Choose a property to see its ${subjectLabel}.`} />
 
       <div className="vrt-picker-card" data-testid={testId}>
         <div className="vrt-picker-search">

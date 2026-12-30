@@ -8,6 +8,7 @@ export interface PageBandProps {
   iconNode?: ReactNode;
   kicker?: string;
   title: string;
+  titleId?: string;
   /** Text becomes a pill; pass a node to draw your own. */
   tag?: ReactNode;
   person?: string;
@@ -26,6 +27,7 @@ export function PageBand({
   iconNode,
   kicker,
   title,
+  titleId,
   tag,
   person,
   sub,
@@ -42,7 +44,7 @@ export function PageBand({
         <div className="vrt-band-copy">
           {kicker && <div className="vrt-band-kicker">{kicker}</div>}
           <div className="vrt-band-title-row">
-            <h1 className="vrt-band-title">{title}</h1>
+            <h1 id={titleId} className="vrt-band-title" data-testid={titleId ? "text-page-title" : undefined}>{title}</h1>
             {typeof tag === "string" ? tag && <Tag caps>{tag}</Tag> : tag}
           </div>
           {person && <div className="vrt-band-person">{person}</div>}

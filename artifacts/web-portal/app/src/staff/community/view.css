@@ -23,7 +23,7 @@
   flex-wrap: wrap;
   gap: 8px 14px;
 }
-.vrt-app .cv a:not(.btn, .cv-pin, .st-chip) {
+.vrt-app .cv a:not(.btn, .cv-pin, .st-chip, .sp-row) {
   display: inline-flex;
   align-items: center;
   color: var(--teal-dark);

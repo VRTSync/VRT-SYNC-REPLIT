@@ -69,7 +69,7 @@ function WindowBlock({ w, title, communityId, contract, retryStore, onMark, noti
         <strong>{title}</strong>
         <span className={"sc-chip sc-chip--" + w.state}>{stateChip(w)}</span>
       </div>
-      <p className="sc-muted">{fmt(w.startDate, true)} – {fmt(w.endDate, true)}</p>
+      <p className="sc-muted">{fmt(w.startDate, true)} to {fmt(w.endDate, true)}</p>
       {w.state === "done" && c && <DoneDetail c={c} communityId={communityId} canAdd={contract.canComplete} retryStore={retryStore} notify={notify} />}
       {actionable(w) && contract.canComplete && (
         <button type="button" className="btn btn-primary btn-sm sc-mt" onClick={() => onMark(w.id)} data-testid={"button-drawer-mark-" + w.id}>Mark done</button>

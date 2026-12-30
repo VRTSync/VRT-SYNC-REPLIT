@@ -264,7 +264,7 @@ export function propertiesLabel(user: OverviewUser): PropertiesDisplay {
     return { primary: "All properties", secondary: "Automatic for this role" };
   }
   if (user.role === "hoa_admin" || user.role === "hoa_member") {
-    return { primary: user.hoaCommunityName ?? "—" };
+    return { primary: user.hoaCommunityName ?? "None yet" };
   }
   if (COMMERCIAL_ROLES.has(user.role)) {
     return { primary: user.organizationName ? `${user.organizationName} locations` : "Commercial client locations" };
@@ -283,9 +283,9 @@ export function propertiesLabel(user: OverviewUser): PropertiesDisplay {
 }
 
 export function formatAddedDate(iso: string | null): string {
-  if (!iso) return "—";
+  if (!iso) return "Not known";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "Not known";
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 

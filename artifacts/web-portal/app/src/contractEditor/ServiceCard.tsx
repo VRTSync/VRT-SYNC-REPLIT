@@ -77,7 +77,7 @@ export default function ServiceCard({ communityId, service: s, index, count, ope
               <span className="ce-h">As written on the contract, e.g. "3 applications".</span>
             </label>
             <label className="ce-f">Timing note <em>(optional)</em>
-              <input className="form-input" value={s.cadenceText} maxLength={160} placeholder="Weekly May – Sep" onChange={(e) => set({ cadenceText: e.target.value })} data-testid={"input-service-timing-" + index} />
+              <input className="form-input" value={s.cadenceText} maxLength={160} placeholder="Weekly, May to September" onChange={(e) => set({ cadenceText: e.target.value })} data-testid={"input-service-timing-" + index} />
             </label>
           </div>
           <div className="ce-f ce-mt">Type

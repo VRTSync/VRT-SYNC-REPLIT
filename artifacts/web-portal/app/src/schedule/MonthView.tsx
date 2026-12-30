@@ -60,7 +60,7 @@ export default function MonthView({ contract, services, today, onOpen }: Props) 
               <div className="sc-lanes">
                 {lanes.map(({ s, w, c0, c1 }) => (
                   <button key={w.id} type="button" className={"sc-lane sc-bar--" + w.state} style={{ gridColumn: `${c0} / ${c1}`, borderLeftColor: catColor(s.category) }}
-                    onClick={() => onOpen(s.id)} title={`${s.name}: ${fmt(w.startDate, true)} – ${fmt(w.endDate, true)}`} data-testid={"lane-" + w.id + "-" + ws}>
+                    onClick={() => onOpen(s.id)} title={`${s.name}: ${fmt(w.startDate, true)} to ${fmt(w.endDate, true)}`} data-testid={"lane-" + w.id + "-" + ws}>
                     <span>{s.name}{w.state === "overdue" ? " · overdue" : ""}{showPhotoTag && s.photoRequired && <span className="sc-tag-photo">Photo required</span>}</span>
                   </button>
                 ))}

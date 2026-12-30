@@ -36,7 +36,7 @@ const person = (p: Person | null) =>
       <small>{p.role}</small>
     </>
   ) : (
-    "—"
+    "None"
   );
 export function ReportTable({ outside, rows }: { outside: boolean; rows: Report["rows"] }) {
   const [, navigate] = useLocation();
@@ -75,7 +75,7 @@ export function ReportTable({ outside, rows }: { outside: boolean; rows: Report[
                 {!("overrideId" in r) ? (
                   <>
                     <td>{r.reason}</td>
-                    <td>{r.outsideCompany || "—"}</td>
+                    <td>{r.outsideCompany || "Not named"}</td>
                     <td>{person(r.markedBy)}</td>
                     <td>{date(r.markedAt)}</td>
                   </>

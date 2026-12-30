@@ -450,7 +450,7 @@ export default function PersonPanel({
                 <div className="usr-kv">
                   <span className="usr-kv-k">Company</span>
                   <span className="usr-kv-v">
-                    <span>{user.companyName ?? "—"}</span>
+                    <span>{user.companyName ?? "None"}</span>
                     {!editingCompany && (
                       <button
                         type="button"
@@ -509,7 +509,7 @@ export default function PersonPanel({
               {COMMERCIAL_ROLES.has(user.role) && (
                 <div className="usr-kv">
                   <span className="usr-kv-k">Commercial client</span>
-                  <span className="usr-kv-v">{user.organizationName ?? "—"}</span>
+                  <span className="usr-kv-v">{user.organizationName ?? "None"}</span>
                 </div>
               )}
             </div>
@@ -535,7 +535,7 @@ export default function PersonPanel({
             {(user.role === "hoa_admin" || user.role === "hoa_member") && (
               <div className="usr-stack-sm">
                 <p className="usr-kv-line">
-                  <strong>Property:</strong> {user.hoaCommunityName ?? "—"}
+                  <strong>Property:</strong> {user.hoaCommunityName ?? "None yet"}
                 </p>
                 <p className="usr-muted-p">
                   {user.role === "hoa_admin"
@@ -809,7 +809,7 @@ export default function PersonPanel({
 
           {isSharedLogin(user) && (
             <div className="usr-notice usr-notice--amber" data-testid="notice-shared-login">
-              Shared login. Everyone who uses "{user.username}" shows up as the same person in task history and on the
+              Shared login. Everyone who uses "{user.username}" shows up as the same person on work orders and on the
               phone. Give each person their own login (same company, their own properties), then deactivate this one.
             </div>
           )}

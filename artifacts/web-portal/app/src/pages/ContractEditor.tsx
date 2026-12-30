@@ -1,3 +1,4 @@
+import { PageBand } from "../ui/PageBand";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams, useSearch } from "wouter";
@@ -461,14 +462,17 @@ function Editor({ contractId }: { contractId: string }) {
   return (
     <Page>
       {back}
-      <div className="page-header sc-header">
-        <div>
-          <h1 id="ce-title" data-testid="text-page-title">Edit contract schedule</h1>
-          <p className="sc-meta" data-testid="text-editor-meta">
-            <strong>{communityName}</strong> · {c.title || "Untitled"}{datesOk && <> · {fmt(c.startDate, true)} – {fmt(c.endDate, true)}</>} · <strong>{companyName}</strong>
-          </p>
-        </div>
-      </div>
+      <PageBand
+        icon="calendar"
+        kicker={communityName}
+        title="Edit contract schedule"
+        titleId="ce-title"
+        sub={
+          <span data-testid="text-editor-meta">
+            {c.title || "Untitled"}{datesOk && <> · {fmt(c.startDate, true)} to {fmt(c.endDate, true)}</>} · {companyName}
+          </span>
+        }
+      />
       <div className="ce-ed">
         <div className="ce-main">
           <fieldset className="ce-edit-fields" disabled={saving || copyLoading || pdfBusy}>
@@ -508,7 +512,7 @@ function Editor({ contractId }: { contractId: string }) {
                 {others.map((o) => (
                   <li key={o.id}>
                     <button type="button" onClick={() => void copyInto(o.id)} data-testid={"button-copy-source-" + o.id}>
-                      <b>{o.contractType}</b><small>{fmt(d10(o.startDate), true)} – {fmt(d10(o.endDate), true)}</small>
+                      <b>{o.contractType}</b><small>{fmt(d10(o.startDate), true)} to {fmt(d10(o.endDate), true)}</small>
                     </button>
                   </li>
                 ))}

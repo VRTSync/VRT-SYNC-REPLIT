@@ -53,7 +53,7 @@
 .vrt-app .vrt-sched .sc-year { min-width: 900px; position: relative; padding-bottom: 8px; }
 .vrt-app .vrt-sched .sc-year-head, .vrt-app .vrt-sched .sc-year-row, .vrt-app .vrt-sched .sc-today-wrap { display: grid; grid-template-columns: 220px 1fr; }
 .vrt-app .vrt-sched .sc-year-head { border-bottom: 1px solid var(--sc-line); }
-.vrt-app .vrt-sched .sc-months { display: grid; grid-template-columns: repeat(12, 1fr); }
+.vrt-app .vrt-sched .sc-months { display: grid; grid-template-columns: repeat(var(--sc-cols, 12), 1fr); }
 .vrt-app .vrt-sched .sc-month-col { padding: 10px 6px 8px; font-size: 11px; font-weight: 700; color: var(--gray-600, #475569); text-transform: uppercase; letter-spacing: .04em; border-left: 1px solid var(--sc-line); }
 .vrt-app .vrt-sched .sc-month-col small { display: block; font-weight: 500; color: var(--sc-muted); letter-spacing: 0; }
 .vrt-app .vrt-sched .sc-year-row { border-bottom: 1px solid var(--gray-100, #f1f5f9); min-height: 48px; }
@@ -63,7 +63,7 @@
 .vrt-app .vrt-sched .sc-svc-text { display: flex; flex-direction: column; min-width: 0; }
 .vrt-app .vrt-sched .sc-svc-text strong { font-size: 13px; color: var(--navy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vrt-app .vrt-sched .sc-svc-text small { font-size: 11px; color: var(--sc-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vrt-app .vrt-sched .sc-year-track { position: relative; display: grid; grid-template-columns: repeat(12, 1fr); }
+.vrt-app .vrt-sched .sc-year-track { position: relative; display: grid; grid-template-columns: repeat(var(--sc-cols, 12), 1fr); }
 .vrt-app .vrt-sched .sc-grid-col { border-left: 1px solid var(--gray-100, #f1f5f9); }
 .vrt-app .vrt-sched .sc-grid-col.is-now { background: rgba(37, 193, 172, .04); }
 .vrt-app .vrt-sched .sc-year-track .sc-bar { position: absolute; top: 50%; height: 22px; margin-top: -11px; border-radius: 6px; padding: 0 6px; }
@@ -161,3 +161,17 @@
   .vrt-app .vrt-sched .sc-month { padding: 10px 6px; }
   .vrt-app .vrt-sched .sc-lane { font-size: 10px; padding: 0 3px; }
 }
+
+/* A contract longer than a year shows a year at a time */
+.vrt-app .vrt-sched .sc-year-pages { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; position: sticky; left: 0; }
+.vrt-app .vrt-sched .sc-page { min-height: 36px; padding: 6px 14px; border: 1px solid var(--gray-200); border-radius: 20px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--gray-700); cursor: pointer; }
+.vrt-app .vrt-sched .sc-page.is-on { border-color: var(--navy); background: var(--navy); color: #fff; }
+@media (max-width: 767px) { .vrt-app .vrt-sched td[data-label="Included"]:empty { display: none; } }
+
+/* The same navy header as every other panel and window */
+.vrt-app .vrt-sched .sc-drawer-head { border-bottom: 0; background: linear-gradient(135deg, var(--navy), #17375a); color: rgba(255, 255, 255, 0.75); }
+.vrt-app .vrt-sched .sc-drawer-head :is(h2, .sc-x) { color: #fff; }
+.vrt-app .vrt-sched .sc-drawer-head .sc-muted { color: rgba(255, 255, 255, 0.75); }
+.vrt-app .vrt-sched .sc-dialog h2 { margin: -22px -22px 14px; padding: 18px 22px; background: linear-gradient(135deg, var(--navy), #17375a); color: #fff; }
+.vrt-app .vrt-sched .sc-today.is-last span { left: auto; right: 0; transform: none; }
+.vrt-app .vrt-band + .vrt-picker-card { margin-top: 20px; }

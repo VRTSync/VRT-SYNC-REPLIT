@@ -12,6 +12,7 @@ import {
 } from "../../schedule/api";
 import { Section } from "../../ui/Section";
 import { pathTo, useDrive } from "../../documents/model";
+import { money, useInvoices } from "../../invoices/model";
 import { date } from "../model";
 import { Load, Line, day, today, type Community } from "./shared";
 
@@ -154,7 +155,7 @@ export function Schedule({ id, row }: { id: string; row?: Community }) {
                 </a>
               }
             >
-              {day(c.startDate)} – {day(c.endDate)}
+              {day(c.startDate)} to {day(c.endDate)}
               <br />
               {c.company?.name}
             </Line>
@@ -165,7 +166,7 @@ export function Schedule({ id, row }: { id: string; row?: Community }) {
                     {s.windows.length
                       ? s.windows.map((w) => (
                           <div key={w.id}>
-                            {day(w.startDate)} – {day(w.endDate)} ·{" "}
+                            {day(w.startDate)} to {day(w.endDate)} ·{" "}
                             <b
                               className={w.state === "overdue" ? "cv-late" : ""}
                             >
@@ -233,22 +234,8 @@ export function Documents({ id }: { id: string }) {
     </Section>
   );
 }
-type Invoice = {
-  id: string;
-  invoiceNumber: string | null;
-  referenceNumber: string | null;
-  completionDate: string;
-  cost: number;
-  serviceType: string;
-};
 export function Invoices({ id }: { id: string }) {
-  const filter = "?communityId=" + encodeURIComponent(id);
-  const q = useQuery({
-    queryKey: ["staff", "invoices", id],
-    queryFn: ({ signal }) =>
-      api<Invoice[]>("/api/invoices" + filter, { signal }),
-    retry: false,
-  });
+  const q = useInvoices(id, true);
   const year = today().slice(0, 4);
   return (
     <Section
@@ -262,31 +249,16 @@ export function Invoices({ id }: { id: string }) {
     >
       {!q.data || q.isError ? (
         <Load error={q.isError} retry={q.refetch} />
-      ) : !q.data.length ? (
+      ) : !q.data.invoices.length ? (
         "No invoices yet."
       ) : (
         <>
-          <p>
-            {q.data.filter((i) => i.completionDate.startsWith(year)).length}{" "}
-            this year
-          </p>
-          {q.data.map((i) => (
-            <Line
-              key={i.id}
-              label={i.invoiceNumber || i.serviceType}
-              action={
-                <strong>
-                  {i.cost.toLocaleString("en-US", {
-                    style: "currency",
-                    currency: "USD",
-                  })}
-                </strong>
-              }
-            >
-              Work order: Not linked{" "}
-              {i.referenceNumber && <>· Reference: {i.referenceNumber}</>}
+          <p>{q.data.invoices.filter((i) => i.invoiceDate.startsWith(year)).length} this year</p>
+          {q.data.invoices.map((i) => (
+            <Line key={i.id} label={i.title} action={i.amount == null ? undefined : <strong>{money(i.amount)}</strong>}>
+              {i.contractor}
               <br />
-              {day(i.completionDate)}
+              {day(i.invoiceDate)}
             </Line>
           ))}
         </>

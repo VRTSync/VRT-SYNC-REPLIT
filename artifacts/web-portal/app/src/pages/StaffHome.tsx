@@ -188,7 +188,7 @@ export default function StaffHome() {
                     <Issue key={i} p={p} index={i} id={r.id} />
                   ))}
                 </div>
-                <span>Open ›</span>
+                <span style={{ whiteSpace: "nowrap" }}>Open ›</span>
               </div>
             ))}
           {!all && attention.length > 8 && (

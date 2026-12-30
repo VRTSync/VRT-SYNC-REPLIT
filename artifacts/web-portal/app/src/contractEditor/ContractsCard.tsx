@@ -48,7 +48,7 @@ export function ContractsCard({ communityId, communityName, today }: { community
                     <b>{c.contractType}</b>
                     <small>{nameOf(c.contractorCompanyId)}</small>
                   </div>
-                  <span className="ce-clist-dates">{fmt(d10(c.startDate), true)} – {fmt(d10(c.endDate), true)}</span>
+                  <span className="ce-clist-dates">{fmt(d10(c.startDate), true)} to {fmt(d10(c.endDate), true)}</span>
                   <span className={"ce-chip ce-chip--" + st} data-testid={"status-contract-" + c.id}>{STATUS_LABEL[st]}</span>
                   <Link href={`/schedule/contract/${c.id}/edit`} className="ce-linkb" data-testid={"link-edit-contract-" + c.id}>Edit</Link>
                 </li>
@@ -172,7 +172,7 @@ function NewContractForm({ communityId, communityName, list, companies, onClose,
                 {list.length ? (
                   <>
                     <select className="form-select ce-mt-s" value={source} disabled={from !== "copy"} aria-label="Contract to copy" onChange={(e) => setSource(e.target.value)} data-testid="select-copy-source">
-                      {list.map((c) => <option key={c.id} value={c.id}>{c.contractType}, {fmt(d10(c.startDate), true)} – {fmt(d10(c.endDate), true)}</option>)}
+                      {list.map((c) => <option key={c.id} value={c.id}>{c.contractType}, {fmt(d10(c.startDate), true)} to {fmt(d10(c.endDate), true)}</option>)}
                     </select>
                     <small data-testid="text-copy-summary">
                       {from !== "copy" || !srcRow ? "Windows move forward to the new dates."

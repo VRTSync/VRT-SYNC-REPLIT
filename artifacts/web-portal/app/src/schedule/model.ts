@@ -40,21 +40,36 @@ export function monthGrid(ym: string): string[][] {
   return weeks;
 }
 
-/** Same as the mockup: clamp to the contract year, positions in percent. */
-export function pct(d: string, y0: string, y1: string): number {
-  const a = ms(y0), b = ms(y1);
-  const t = Math.max(a, Math.min(ms(d), b));
-  return ((t - a) / (b - a + DAY)) * 100;
+/**
+ * The months on the year chart, about 12 at a time. A snow contract can cover six months, and a long contract
+ * several years, so the columns always come from the contract's own dates.
+ */
+export function chartPages(startDate: string, endDate: string): string[][] {
+  const months: string[] = [];
+  for (let m = monthOf(startDate); m <= monthOf(endDate) && months.length < 240; m = addMonths(m, 1)) months.push(m);
+  if (!months.length) months.push(monthOf(startDate));
+  const pages: string[][] = [];
+  for (let i = 0; i < months.length; i += 12) pages.push(months.slice(i, i + 12));
+  // A year that starts mid month touches 13 months. Keep that last bit on the same chart.
+  if (pages.length > 1 && pages[pages.length - 1].length === 1) pages[pages.length - 2].push(...pages.pop()!);
+  return pages;
 }
-export function pctEnd(d: string, y0: string, y1: string): number {
-  const a = ms(y0), b = ms(y1);
-  const t = Math.max(a, Math.min(ms(d), b));
-  return ((t - a + DAY) / (b - a + DAY)) * 100;
+/** Where a day sits across those equal month columns, in percent. `end` is the far edge of the day. */
+export function chartPos(d: string, months: string[], end = false): number {
+  const m = monthOf(d);
+  if (m < months[0]) return 0;
+  if (m > months[months.length - 1]) return 100;
+  const days = Number(monthEnd(m).slice(8));
+  return ((months.indexOf(m) + (Number(d.slice(8, 10)) - (end ? 0 : 1)) / days) / months.length) * 100;
 }
-export function yearMonths(startDate: string): string[] {
-  const s = monthOf(startDate);
-  return Array.from({ length: 12 }, (_, i) => addMonths(s, i));
-}
+export const inChart = (from: string, to: string, months: string[]) =>
+  monthOf(to) >= months[0] && monthOf(from) <= months[months.length - 1];
+/** "Apr 2026 to Mar 2027" */
+export const pageLabel = (months: string[]) =>
+  [months[0], months[months.length - 1]].map((m) => monthLabel(m, true) + " " + m.slice(0, 4)).join(" to ");
+/** "Apr 1 to 30" inside one month, so it fits a narrow bar. */
+export const range = (a: string, b: string, withYear?: boolean) =>
+  !withYear && monthOf(a) === monthOf(b) ? `${fmt(a)} to ${Number(b.slice(8, 10))}` : `${fmt(a, withYear)} to ${fmt(b, withYear)}`;
 
 export const CATEGORIES = WORK_CATEGORIES;
 export const CAT_LABEL: Record<string, string> = CATEGORY_LABELS;

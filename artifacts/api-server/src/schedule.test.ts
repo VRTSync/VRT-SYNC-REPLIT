@@ -306,7 +306,7 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
       Object.assign(s.windows.find((w: any) => w.id === target.id), patch);
       const result = await request(schedulePath(), admin, "PUT", { ...input, contract: details({ title: "Rejected" }) });
       assert.equal(result.status, 409);
-      assert.equal(result.body.error, `Clean-ups window ${target.startDate} – ${target.endDate} is marked done; undo it before changing its dates.`);
+      assert.equal(result.body.error, `Clean-ups window ${target.startDate} to ${target.endDate} is marked done; undo it before changing its dates.`);
       assert.deepEqual((await request(`/api/contracts/${contract.id}`)).body, before);
       assert.deepEqual((await request(schedulePath())).body.contracts[0], saved);
     }
@@ -343,7 +343,7 @@ describe("SC1 contract schedules (real routes, isolated PostgreSQL fixtures)", (
     input.services.sort((a: any, b: any) => Number(b.name === "Clean-ups") - Number(a.name === "Clean-ups"));
     const result = await request(schedulePath(), admin, "PUT", { ...input, contract: details({ startDate: "2027-01-01" }) });
     assert.equal(result.status, 400);
-    assert.equal(result.body.error, `Clean-ups window ${target.startDate} – ${target.endDate} is marked done and falls outside the new contract dates; undo it or keep the dates.`);
+    assert.equal(result.body.error, `Clean-ups window ${target.startDate} to ${target.endDate} is marked done and falls outside the new contract dates; undo it or keep the dates.`);
     assert.deepEqual((await request(`/api/contracts/${contract.id}`)).body, before);
     assert.deepEqual((await request(schedulePath())).body.contracts[0], saved);
   });

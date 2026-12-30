@@ -265,8 +265,9 @@ export default function Communities() {
             <option value="problems">Most problems</option>
             <option value="active">Last active</option>
           </select>
-          {!phone &&
-            ["List", "Cards"].map((v) => (
+          {!phone && (
+            <span style={{ display: "flex", flex: "none", gap: 6 }}>
+            {["List", "Cards"].map((v) => (
               <button
                 key={v}
                 className="usr-chip"
@@ -280,6 +281,8 @@ export default function Communities() {
                 {v}
               </button>
             ))}
+            </span>
+          )}
         </div>
         {!rows.length ? (
           <p className="usr-empty">

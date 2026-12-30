@@ -193,6 +193,7 @@ body:has(.sp-panel[open]) {
   color: #1d56b5;
 }
 .sp-status {
+  white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
   justify-self: start;

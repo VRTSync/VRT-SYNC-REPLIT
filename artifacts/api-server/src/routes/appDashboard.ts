@@ -1,4 +1,4 @@
-import { groupOf, LAYER_GROUP_KEYS, LAYER_GROUPS, type LayerGroupKey, type WorkCategory } from "@workspace/layer-colors";
+import { groupOf, LAYER_GROUP_KEYS, LAYER_GROUPS, WORK_CATEGORIES, type LayerGroupKey, type WorkCategory } from "@workspace/layer-colors";
 import type { Express, Request, Response } from "express";
 import { and, eq, inArray, sql, desc, isNull } from "drizzle-orm";
 import { assets, assetTypes, mapLayers, notifications, type Community, type HubItem } from "@workspace/db";
@@ -211,8 +211,10 @@ function buildPropertyLayerStrip(
   hasSnowService: boolean,
   hasSnowRate: boolean,
 ): Record<LayerGroup, StripItem[]> {
-  const buildCategoryStrip = (category: WorkCategory): StripItem[] => {
-    const cat = counts.byCategory[category];
+  const buildCategoryStrip = (categories: WorkCategory[]): StripItem[] => {
+    const cat = { overdue: 0, pastWindow: 0, open: 0, doneThisYear: 0, countedTotal: 0 };
+    for (const c of categories)
+      for (const k of Object.keys(cat) as (keyof typeof cat)[]) cat[k] += counts.byCategory[c][k];
     const lateItem: StripItem = wording === "pastWindow"
       ? { key: "pastWindow", value: String(cat.pastWindow), label: "Past its window", tone: "wait", href: "/schedule" }
       : { key: "overdue", value: String(cat.overdue), label: "Overdue", tone: "overdue", href: "/schedule" };
@@ -247,7 +249,17 @@ function buildPropertyLayerStrip(
   }
 
   return Object.fromEntries(
-    LAYER_GROUPS.map((g) => [g.key, g.key === "snow" ? snowStrip : buildCategoryStrip(g.category)]),
+    LAYER_GROUPS.map((g) => [
+      g.key,
+      g.key === "snow"
+        ? snowStrip
+        : buildCategoryStrip(
+            // Community is everything without a button of its own, the same as on the map.
+            g.key === "community"
+              ? WORK_CATEGORIES.filter((c) => !["irrigation", "tree", "snow"].includes(c))
+              : [g.category],
+          ),
+    ]),
   ) as Record<LayerGroup, StripItem[]>;
 }
 

@@ -53,7 +53,7 @@ export default function CompaniesTab({ overview, onOpenCompany, onAddCompany }: 
     <div className="usr-tab-body" data-testid="tab-panel-companies">
       <p className="usr-tab-intro">
         Contractor companies do the work. Management companies manage HOAs for the board. Commercial
-        clients are businesses with many locations, like PNC Bank; their locations stay on the
+        clients are businesses with many locations, like a bank with branches; their locations stay on the
         Commercial Clients page.
       </p>
 

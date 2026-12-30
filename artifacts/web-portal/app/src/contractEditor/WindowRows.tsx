@@ -17,7 +17,7 @@ export default function WindowRows({ service, contract, dispatch }: { service: D
             <div key={w.key} className={"ce-wlock" + (err ? " is-bad" : "")} data-testid={`row-window-locked-${service.key}-${i}`}>
               <span className="ce-n">{label}</span>
               <div>
-                {fmt(w.startDate, true)} – {fmt(w.endDate, true)}
+                {fmt(w.startDate, true)} to {fmt(w.endDate, true)}
                 <small>Done {w.completion ? fmt(w.completion.completedOn, true) : ""} by {w.completion?.completedBy?.name ?? "someone"}. Undo it on the Schedule to change this window.</small>
                 {err && <span className="ce-werr ce-werr--inline" role="alert">{err}</span>}
               </div>

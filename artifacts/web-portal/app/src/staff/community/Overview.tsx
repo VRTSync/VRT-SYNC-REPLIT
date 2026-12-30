@@ -1,4 +1,3 @@
-import { groupOf } from "@workspace/layer-colors";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { roleLabel } from "@workspace/roles";
@@ -15,7 +14,7 @@ import {
   useMapConfig,
   usePropertyMapLayers,
 } from "../../dashboard/useDashboard";
-import { LAYER_DEFS, located, selectedMapLayers } from "../../dashboard/layers";
+import { LAYER_DEFS, located, mapGroup } from "../../dashboard/layers";
 import type {
   DashboardProperty,
   LayerGroup,
@@ -49,7 +48,7 @@ async function standaloneAssets(id: string, signal: AbortSignal) {
       signal,
     }),
   ]);
-  const keys = new Map(types.map((t) => [t.key, groupOf(t.layerKey, t.subLayerKey).key]));
+  const keys = new Map(types.map((t) => [t.key, mapGroup(t)]));
   const layers: MapLayerMeta[] = [];
   for (const { key, label, color } of LAYER_DEFS) {
     const features = assets.flatMap((a) => {
@@ -138,10 +137,6 @@ export function CommunityMap({
     () => [...(layers.data ?? []), ...(assets.data ?? [])],
     [layers.data, assets.data],
   );
-  // Everyone knows the first four groups. The others show once something is mapped in them.
-  const groups = LAYER_DEFS.filter(
-    ({ key }, i) => i < 4 || selectedMapLayers(all, key).length,
-  );
   const empty =
     !all.some((l) => l.isEnabled) && !pins.length && !row.mappedItems;
   return (
@@ -172,7 +167,7 @@ export function CommunityMap({
       ) : (
         <>
           <div className="cv-actions cv-toggles">
-            {groups.map(({ key, label, color }) => (
+            {LAYER_DEFS.map(({ key, label, color }) => (
               <button
                 key={key}
                 data-testid={"layer-" + key}
@@ -263,7 +258,7 @@ export function Overview({
     ["users", row.people, "people", "", "people"],
     [
       "calendar",
-      end ? day(end) : "—",
+      end ? day(end) : "None",
       "contract ends",
       end ? (days ? `In ${days} day${days === 1 ? "" : "s"}` : "Today") : "",
       "schedule",

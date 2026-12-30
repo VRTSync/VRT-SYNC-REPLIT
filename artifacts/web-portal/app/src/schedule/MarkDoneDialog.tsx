@@ -108,7 +108,7 @@ export default function MarkDoneDialog({ communityId, service, canComplete, wind
               <span>Window</span>
               <select className="form-select" value={win?.id ?? ""} onChange={(e) => setSelected(e.target.value)} disabled={saving} data-testid="select-window">
                 {options.map((w) => (
-                  <option key={w.id} value={w.id}>Window {w.seq}: {fmt(w.startDate, true)} – {fmt(w.endDate, true)}{w.state === "overdue" ? " (overdue)" : ""}</option>
+                  <option key={w.id} value={w.id}>Window {w.seq}: {fmt(w.startDate, true)} to {fmt(w.endDate, true)}{w.state === "overdue" ? " (overdue)" : ""}</option>
                 ))}
               </select>
             </label>

@@ -84,10 +84,10 @@ export const ROLE_META: Record<UserRoleKey, RoleMeta> = {
     who: "Field lead for a contractor company.",
     belongsTo: "Contractor company",
     properties: "The properties you give them",
-    sees: "Their tasks and schedules. Never prices.",
-    does: "Completes tasks and marks services done",
+    sees: "Only the work orders they are put on, never prices",
+    does: "Marks their jobs done, with photos",
     signsIn: "Web app and phone",
-    worksForHelp: "Linking a contractor company lets Account Managers at the same company assign tasks to this person.",
+    worksForHelp: "Linking a contractor company lets Account Managers at the same company put this person on work orders.",
   },
   property_manager: {
     key: "property_manager",
@@ -96,7 +96,7 @@ export const ROLE_META: Record<UserRoleKey, RoleMeta> = {
     belongsTo: "Management company (optional)",
     properties: "The properties you give them",
     sees: "Everything at their properties, including prices",
-    does: "Creates tasks, approves work, manages HOA users",
+    does: "Sends work orders, approves prices, manages HOA users",
     signsIn: "Web app and phone",
     worksForHelp: "Optional. Add a management company if you want to group Property Managers by firm.",
   },
@@ -107,9 +107,9 @@ export const ROLE_META: Record<UserRoleKey, RoleMeta> = {
     belongsTo: "None",
     properties: "Exactly one property",
     sees: "Their property: map, schedule (with contract prices), documents",
-    does: "Sends requests, manages their board members",
+    does: "Sends work orders, approves prices, manages their board",
     signsIn: "Web app and phone",
-    worksForHelp: "Each HOA can have one HOA Admin. They can submit requests and manage their board members.",
+    worksForHelp: "Each HOA can have one HOA Admin. They can send work orders and manage their board members.",
   },
   hoa_member: {
     key: "hoa_member",
@@ -182,7 +182,6 @@ export const CAPABILITIES: readonly CapabilityRow[] = [
     values: {
       admin: true,
       contractor_manager: "Own company",
-      contractor: "Own company",
     },
   },
   {
@@ -190,13 +189,13 @@ export const CAPABILITIES: readonly CapabilityRow[] = [
     values: { admin: true },
   },
   {
-    label: "Creates tasks or requests",
+    label: "Sends work orders",
     values: {
       admin: true,
       contractor_manager: "Own company",
-      property_manager: "Tasks",
-      hoa_admin: "Requests",
-      client_admin: "Work orders",
+      property_manager: true,
+      hoa_admin: true,
+      client_admin: true,
     },
   },
   {

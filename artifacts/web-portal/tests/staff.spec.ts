@@ -246,19 +246,16 @@ async function fixture(page: Page, role = "admin") {
           ? []
           : [{ name: "Contract.pdf", id: "file", folderId: null, mime: "application/pdf", size: 10, addedBy: null, addedOn: "2026-01-02T12:00:00Z", href: "/api/app/documents/files/file" }],
       });
-    if (p === "/api/invoices")
-      return json(
-        s.empty
+    if (p === "/api/app/invoices")
+      return json({
+        today: "2026-12-30",
+        canAdd: true,
+        canPlace: true,
+        contractors: [],
+        invoices: s.empty
           ? []
-          : [
-              {
-                id: "i",
-                invoiceNumber: "INV-1",
-                cost: 500,
-                completionDate: "2026-12-01",
-              },
-            ],
-      );
+          : [{ id: "i", communityId: "a", communityName: "Fox Hollow", contractor: "Example Lawn", category: "landscape", title: "Fall cleanup", invoiceDate: "2026-12-01", amount: 500, note: null, pdf: null, work: null, place: { items: [], whole: true }, placing: false, canEdit: true }],
+      });
     if (p === "/api/communities/a/schedule")
       return json({
         contracts: s.empty
@@ -765,7 +762,7 @@ test("community tabs, records, links, remembered property and CRM", async ({
     "/api/app/documents/files/file",
   );
   await t("tab-invoices").click();
-  await expect(t("panel-invoices")).toContainText("$500.00");
+  await expect(t("panel-invoices")).toContainText("Fall cleanup");
   await expect(t("invoices-open")).toHaveAttribute(
     "href",
     "/app/invoices?community=a",
@@ -883,7 +880,7 @@ const states = [
   ["schedule", "/api/communities/a/schedule", "No contracts"],
   ["people", "/api/staff/communities/a/people", "Nobody added"],
   ["documents", "/api/app/documents", "No documents"],
-  ["invoices", "/api/invoices", "No invoices"],
+  ["invoices", "/api/app/invoices", "No invoices"],
   ["settings", "/api/offline-packs", "No offline packs"],
 ];
 for (const [key, path, empty] of states)

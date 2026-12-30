@@ -223,7 +223,7 @@ test('Done and closed has a finished filter; handled outside shows the reason an
   await expect(rows(page)).toHaveCount(3);
   await expect(page.getByTestId('text-list-count')).toHaveText('3 of 3 finished');
   await expect(row(page, 1044)).toHaveClass(/dim/);
-  await expect(page.getByTestId('cell-waiting-1044')).toHaveText('—');
+  await expect(page.getByTestId('cell-waiting-1044')).toHaveText('Nobody');
   await page.getByTestId('select-finished').selectOption('outside');
   await expect.poll(() => numbers(page)).toEqual([1038]);
   await expect(page.getByTestId('cell-status-1038')).toContainText('The board picked a vendor · Front Range Arborists');
@@ -700,7 +700,7 @@ for (const panel of [true, false])
 test("Schedule picker wording", async ({ page }) => {
   await start(page, { role: "admin" });
   await page.goto("/app/schedule");
-  await expect(page.locator(".vrt-picker-sub")).toHaveText("Choose a property to see its schedule.");
+  await expect(page.locator(".vrt-band-sub")).toHaveText("Choose a property to see its schedule.");
 });
 
 test("a full item brings its own property along, and choosing another leaves for that list", async ({ page }) => {

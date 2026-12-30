@@ -539,7 +539,7 @@ export default function UsersPage() {
                               </span>
                             </td>
                             <td className="usr-company-cell">
-                              {u.companyName ?? u.organizationName ?? "—"}
+                              {u.companyName ?? u.organizationName ?? "None"}
                             </td>
                             <td>
                               <div className={"usr-prop-primary" + (prop.amber ? " is-amber" : "")}>

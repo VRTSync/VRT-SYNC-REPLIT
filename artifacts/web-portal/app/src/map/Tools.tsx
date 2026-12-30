@@ -104,7 +104,7 @@ export function Tools({
 export function Credit() {
   return (
     <footer className="mp-credit">
-      <a data-testid="map-logo" href="https://www.mapbox.com/" target="_blank" rel="noreferrer">
+      <a aria-label="Mapbox" data-testid="map-logo" href="https://www.mapbox.com/" target="_blank" rel="noreferrer">
         <img width="88" height="23" src={logo} alt="Mapbox" />
       </a>
       <span>

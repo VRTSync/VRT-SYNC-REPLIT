@@ -225,10 +225,10 @@ export async function replaceContractSchedule(contractId: string, input: Replace
       for (const w of s.windows) if (w.id && liveIds.has(w.id)) {
         const old = oldWindows.find(old => old.id === w.id)!;
         if (w.startDate !== old.startDate || w.endDate !== old.endDate) {
-          throw new ScheduleError(409, `${storedService!.name} window ${old.startDate} – ${old.endDate} is marked done; undo it before changing its dates.`);
+          throw new ScheduleError(409, `${storedService!.name} window ${old.startDate} to ${old.endDate} is marked done; undo it before changing its dates.`);
         }
         if (validateScheduleWindows(contract, { ...s, windows: [w] })) {
-          throw new ScheduleError(400, `${storedService!.name} window ${old.startDate} – ${old.endDate} is marked done and falls outside the new contract dates; undo it or keep the dates.`);
+          throw new ScheduleError(400, `${storedService!.name} window ${old.startDate} to ${old.endDate} is marked done and falls outside the new contract dates; undo it or keep the dates.`);
         }
       }
       const problem = validateScheduleWindows(contract, s);
@@ -237,7 +237,7 @@ export async function replaceContractSchedule(contractId: string, input: Replace
     const removed = oldWindows.filter(w => !submittedWindows.has(w.id));
     for (const w of removed) if (history.some(c => c.windowId === w.id && !c.undoneAt)) {
       const name = oldServices.find(s => s.id === w.serviceId)!.name;
-      throw new ScheduleError(409, `${name} window ${w.startDate} – ${w.endDate} is marked done; undo it before removing the window.`);
+      throw new ScheduleError(409, `${name} window ${w.startDate} to ${w.endDate} is marked done; undo it before removing the window.`);
     }
     // One save at a time per property, so two overlapping contracts can't each miss the other.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('contract_categories'), hashtext(${contract.communityId}))`);

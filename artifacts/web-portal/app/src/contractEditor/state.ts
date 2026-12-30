@@ -251,6 +251,6 @@ export const snapshot = (d: Draft | null) => (d ? JSON.stringify({ ...toPayload(
 
 export function windowsSummary(s: DraftService): string {
   if (s.kind === "on_request") return "No windows; priced when ordered";
-  if (s.windows.length) return s.windows.map((w) => (w.startDate && w.endDate ? fmt(w.startDate) + " – " + fmt(w.endDate) : "Dates needed")).join(" · ");
+  if (s.windows.length) return s.windows.map((w) => (w.startDate && w.endDate ? fmt(w.startDate) + " to " + fmt(w.endDate) : "Dates needed")).join(" · ");
   return s.kind === "counted" ? "No windows yet" : s.cadenceText.trim() || "No season dates";
 }
