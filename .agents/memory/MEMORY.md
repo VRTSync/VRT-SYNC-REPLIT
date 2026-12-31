@@ -26,3 +26,4 @@
 - [SyncHub rollout](synchub-scope.md) — no legacy backfill; commercial work orders stay separate, and staff opt contractors into crew features.
 - [Property map rollout](map-rollout.md) — exact motion and shadow, no inferred pipes, Miramonte alignment and owner approval before cutover.
 - [Staff community scope](staff-community-scope.md) — written rules override sample screens; show Last active, keep CRM data external and treat Paused as a staff label.
+- [Water reporting](water-reporting.md) — staff-only bill entry and year-over-year comparisons are product requirements.
