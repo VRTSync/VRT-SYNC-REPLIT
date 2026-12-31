@@ -3,6 +3,7 @@ import { requireAuth } from "../auth";
 import * as storage from "../storage";
 import { pool } from "../db";
 import * as policy from "../policy";
+import { waterByMonth } from "../water";
 import { route } from "./handler";
 
 export function registerReportRoutes(app: Express): void {
@@ -17,6 +18,9 @@ export function registerReportRoutes(app: Express): void {
       if (scope === "not_member") return void res.status(403).json({ error: "Access denied" });
       const { communityId } = scope;
 
+      // The phone app reads this. Bills entered on the Water page come first.
+      const billed = await waterByMonth(communityId);
+      if (billed.length) return void res.json(billed);
       const rows = await pool.query(
         `SELECT month, year, usage_amount, unit, notes FROM water_usage WHERE community_id = $1 ORDER BY year DESC, month DESC`,
         [communityId]

@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { useCommunity } from "../community";
 import { isHoa, useMe } from "../session";
 import { PageBand } from "./PageBand";
-import { Icon } from "../shell/icons";
+import { Icon, type IconName } from "../shell/icons";
 import { getRecentPropertyIds, recordRecentProperty } from "../storage";
 
 export interface PropertyPickerProps {
@@ -14,6 +14,7 @@ export interface PropertyPickerProps {
   className?: string;
   /** Optional note drawn on each property card. */
   badgeFor?: (communityId: string) => ReactNode;
+  icon?: IconName;
   "data-testid"?: string;
 }
 
@@ -29,6 +30,7 @@ export function PropertyPicker({
   headingId,
   className,
   badgeFor,
+  icon = "calendar",
   "data-testid": testId = "state-pick-community",
 }: PropertyPickerProps) {
   const { communities, setActive } = useCommunity();
@@ -118,7 +120,7 @@ export function PropertyPicker({
 
   return (
     <div className={className}>
-      <PageBand icon="calendar" title={pageTitle} titleId={headingId} sub={`Choose a property to see its ${subjectLabel}.`} />
+      <PageBand icon={icon} title={pageTitle} titleId={headingId} sub={`Choose a property to see its ${subjectLabel}.`} />
 
       <div className="vrt-picker-card" data-testid={testId}>
         <div className="vrt-picker-search">

@@ -7,6 +7,7 @@ const dash: NavItem = { label: "Dashboard", icon: "grid", href: "/", app: true }
 const schedule: NavItem = { label: "Schedule", icon: "calendar", href: "/schedule", app: true };
 const hub: NavItem = { label: "SyncHub", icon: "hub", href: "/synchub", app: true };
 const propertyMap: NavItem = { label: "Map", icon: "map", href: "/map", app: true };
+const water: NavItem = { label: "Water", icon: "water", href: "/water", app: true };
 const invoices: NavItem = { label: "Invoices", icon: "dollar", href: "/invoices", app: true };
 const documents: NavItem = { label: "Documents", icon: "folder", href: "/documents", app: true };
 const contacts: NavItem = { label: "Contacts", icon: "contact", href: "/contacts", app: true };
@@ -17,7 +18,7 @@ const hubCounted: NavItem = { ...hub, badgeKey: "synchub" };
 function admin(): NavGroup[] {
   const b = "/web/admin";
   return [
-    { heading: "Overview", items: [{ ...dash, label: "Home" }, {label:"Support",icon:"inbox",href:"/support",app:true}, schedule, hub, propertyMap] },
+    { heading: "Overview", items: [{ ...dash, label: "Home" }, {label:"Support",icon:"inbox",href:"/support",app:true}, schedule, hub, propertyMap, water] },
     { heading: "Communities", items: [
       { label: "Communities", icon: "building", href: "/communities", app: true },
       { label: "Commercial Clients", icon: "briefcase", href: b + "/organizations" },
@@ -51,18 +52,18 @@ export function navFor(role: string): NavGroup[] {
   switch (role) {
     case "admin": return admin();
     case "property_manager": { const b = "/web/pm"; return [{ items: [dash, schedule, hubCounted,
-      propertyMap, invoices,
+      propertyMap, water, invoices,
       documents, it(b, "Reports", "bar", "/reports"), people,
       contacts] }]; }
     case "hoa_admin": { const b = "/web/hoa"; return [{ items: [dash, schedule, hubCounted,
-      propertyMap,
+      propertyMap, water,
       invoices, documents, it(b, "Reports", "bar", "/reports"),
       people, contacts] }]; }
     case "hoa_member": { const b = "/web/hoa"; return [{ items: [dash, schedule, hub,
-      propertyMap, invoices,
+      propertyMap, water, invoices,
       documents, it(b, "Reports", "bar", "/reports"), contacts] }]; }
     case "contractor_manager": { return [{ items: [dash, schedule, hubCounted,
-      propertyMap, invoices] }]; }
+      propertyMap, water, invoices] }]; }
     case "contractor": { return [{ items: [dash, { ...hubCounted, label: "My work" },
       propertyMap] }]; }
     default: return [{ items: [dash] }];

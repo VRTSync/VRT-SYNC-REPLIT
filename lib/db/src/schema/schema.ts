@@ -1241,6 +1241,39 @@ export const invoiceAssets = pgTable("invoice_assets", {
   assetId: varchar("asset_id").notNull().references(() => assets.id, { onDelete: "cascade" }),
 }, t => [primaryKey({ columns: [t.invoiceId, t.assetId] }), index("invoice_assets_asset_idx").on(t.assetId)]);
 
+/** Water meters. VRTSync staff add them by entering a bill. */
+export const waterMeters = pgTable("water_meters", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  communityId: varchar("community_id").notNull().references(() => communities.id, { onDelete: "cascade" }),
+  number: text("number").notNull(),
+  name: text("name").notNull(),
+  /** What its bills count in: gal, kgal or ccf. */
+  unit: varchar("unit").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, t => [uniqueIndex("water_meters_number_idx").on(t.communityId, sql`lower(${t.number})`), check("water_meters_unit_check", sql`${t.unit} in ('gal','kgal','ccf')`)]);
+/** One bill for one meter. Both dates are on the bill. A bill may start on the day the last one ended. */
+export const waterBills = pgTable("water_bills", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  meterId: varchar("meter_id").notNull().references(() => waterMeters.id, { onDelete: "cascade" }),
+  startOn: date("start_on").notNull(),
+  endOn: date("end_on").notNull(),
+  gallons: doublePrecision("gallons").notNull(),
+  costCents: integer("cost_cents"),
+  source: text("source").notNull(),
+  createdBy: varchar("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, t => [index("water_bills_meter_idx").on(t.meterId, t.endOn), check("water_bills_dates_check", sql`${t.endOn} >= ${t.startOn}`), check("water_bills_amounts_check", sql`${t.gallons} >= 0 and (${t.costCents} is null or ${t.costCents} >= 0)`)]);
+/** What came of an unusual month: a note from staff, or the work order that checked it. */
+export const waterNotes = pgTable("water_notes", {
+  meterId: varchar("meter_id").notNull().references(() => waterMeters.id, { onDelete: "cascade" }),
+  /** 2026-07 */
+  month: varchar("month").notNull(),
+  text: text("text"),
+  itemId: varchar("item_id").references((): AnyPgColumn => hubItems.id, { onDelete: "set null" }),
+  updatedBy: varchar("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, t => [primaryKey({ columns: [t.meterId, t.month] }), index("water_notes_item_idx").on(t.itemId), check("water_notes_month_check", sql`${t.month} ~ '^\\d{4}-(0[1-9]|1[0-2])$'`)]);
+
 export const invoicesRelations = relations(invoices, ({ one }) => ({
   community: one(communities, { fields: [invoices.communityId], references: [communities.id] }),
   attachmentLayer: one(mapLayers, { fields: [invoices.attachmentLayerId], references: [mapLayers.id] }),

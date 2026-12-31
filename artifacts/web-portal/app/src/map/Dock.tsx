@@ -17,7 +17,7 @@ export function Dock({
       {slider}
       <nav className="mdock" aria-label="Map views">
         {views.map((v) => (
-          <button key={v} data-testid={"view-" + v} aria-pressed={v === active} onClick={() => select(v)}>
+          <button key={v} title={v} data-testid={"view-" + v} aria-pressed={v === active} onClick={() => select(v)}>
             <ViewIcon view={v} />
             <span>{v}</span>
           </button>

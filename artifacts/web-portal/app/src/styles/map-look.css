@@ -1450,3 +1450,24 @@
   width: 20px;
   height: 20px;
 }
+
+/* With an item open there is less room for the view bar: icons only, so no view is cut off */
+@media (min-width: 700px) and (max-width: 1499px) {
+  .vrt-app .mpg .mp-ui:has(.md-p) .mdock button {
+    min-width: 46px;
+    padding: 12px 9px;
+  }
+  .vrt-app .mpg .mp-ui:has(.md-p) .mdock span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (min-width: 900px) and (max-width: 1000px) {
+  .vrt-app .mpg .mp-ui:has(.md-p) .mdock button {
+    min-width: 36px;
+    padding: 12px 6px;
+  }
+}

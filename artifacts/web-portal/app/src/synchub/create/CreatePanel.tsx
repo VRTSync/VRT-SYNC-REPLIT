@@ -1,4 +1,5 @@
 import { readArea } from "../../map/tools/areaState";
+import { checking, readWater } from "../../water/start";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -184,9 +185,10 @@ function Editor({
   const [picker] = useState(!id || (!!linked && !parent && communities.length > 1));
   const property = useRef(id);
   const [area] = useState(() => (!parent && !linked && !missing ? readArea(id) : undefined));
+  const [water] = useState(() => (!parent && !linked && !missing ? readWater(id) : undefined));
   useEffect(() => {
-    if (history.state?.area) {
-      const { area: _, ...rest } = history.state;
+    if (history.state?.area || history.state?.water) {
+      const { area: _, water: __, ...rest } = history.state;
       history.replaceState(rest, "");
     }
   }, []);
@@ -207,7 +209,7 @@ function Editor({
   // Only a plain new work order is kept. One started from the map or a finished job already knows its details.
   const userId = useMe().data?.user.id;
   const [store] = useState(() =>
-    parent || linked || missing || area ? null : draftKey(userId, "new", kind),
+    parent || linked || missing || area || water ? null : draftKey(userId, "new", kind),
   );
   const [kept] = useState(() => readDraft<{ property: string; d: Partial<Draft> }>(store));
   const [restored, restore] = useState(!!kept);
@@ -217,10 +219,11 @@ function Editor({
     category:
       (parent?.category as Category) ||
       (linked && groupOf(linked.layerKey, linked.subLayerKey).category) ||
+      (water && "irrigation") ||
       "",
-    title: parent ? ("Follow-up: " + parent.title).slice(0, 120) : "",
-    description: area?.description ?? "",
-    locationText: parent?.location.text ?? linked?.name ?? "",
+    title: parent ? ("Follow-up: " + parent.title).slice(0, 120) : (water?.title ?? ""),
+    description: area?.description ?? water?.description ?? "",
+    locationText: parent?.location.text ?? linked?.name ?? water?.where ?? "",
     location:
       parent?.location.lat != null && parent.location.lng != null
         ? { lat: parent.location.lat, lng: parent.location.lng }
@@ -374,6 +377,7 @@ function Editor({
     try {
       const item = await send(id, d, am, clientKey, urls, report, parent?.id);
       cache.setQueryData(["synchub", "item", item.id], item);
+      if (water) void checking(water, item.id).then(() => cache.invalidateQueries({ queryKey: ["water"] }));
       for (const key of [
         ["list"],
         ["needs-you"],

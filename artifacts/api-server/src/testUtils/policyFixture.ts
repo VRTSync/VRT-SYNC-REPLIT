@@ -32,7 +32,7 @@ export async function policyFixture(overrides: Record<string, any> = {}) {
     plugins: [{
       name: "policy-fixture-io",
       setup(builder) {
-        builder.onResolve({ filter: /^(?:\.\/|\.\.\/)(?:storage|auth|db|objectStorage|pushNotifications)$/ }, args => ({
+        builder.onResolve({ filter: /^(?:\.\/|\.\.\/)(?:storage|auth|db|water|objectStorage|pushNotifications)$/ }, args => ({
           path: args.path.replace(/^\.\.?\//, ""), namespace: "policy-fixture",
         }));
         builder.onLoad({ filter: /.*/, namespace: "policy-fixture" }, ({ path }) => ({
@@ -41,6 +41,7 @@ export async function policyFixture(overrides: Record<string, any> = {}) {
               export const pool = { query: (...args) => fixture.storage.reportQuery(...args) };
               export const db = { select: () => ({ from: () => fixture.storage.assetTypeRows() }) };
             `
+            : path === "water" ? "export const waterByMonth = async () => [];"
             : path === "auth" ? `
               export const requireAuth = (req,res,next) => next();
               export const requireAdmin = requireAuth;

@@ -18,6 +18,7 @@
  * schedules: service schedule reads and visit logging.
  * schedule: SC1 contract schedules and completions.
  * synchub: SyncHub items, lanes and actions.
+ * water: water bills and the Water page.
  * dashboard: /app role-aware dashboard access, scoping and wording.
  */
 export * from "./actor";
@@ -38,3 +39,4 @@ export * from "./schedule";
 export * from "./dashboard";
 export * from "./synchub";
 export * from "./support";
+export * from "./water";
