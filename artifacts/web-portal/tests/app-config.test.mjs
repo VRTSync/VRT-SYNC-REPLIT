@@ -21,7 +21,7 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     property_manager: ["Dashboard", "Schedule", "SyncHub", "Map", "Water", "Invoices", "Documents", "Reports", "Users", "Contacts"],
     hoa_admin: ["Dashboard", "Schedule", "SyncHub", "Map", "Water", "Invoices", "Documents", "Reports", "Users", "Contacts"],
     hoa_member: ["Dashboard", "Schedule", "SyncHub", "Map", "Water", "Invoices", "Documents", "Reports", "Contacts"],
-    contractor_manager: ["Dashboard", "Schedule", "SyncHub", "Map", "Water", "Invoices"],
+    contractor_manager: ["Dashboard", "Schedule", "SyncHub", "Map", "Invoices"],
     contractor: ["Dashboard", "My work", "Map"],
     admin: ["Home", "Support", "Schedule", "SyncHub", "Map", "Water", "Communities", "Commercial Clients", "Documents", "Users", "Contacts", "Contracts", "Invoices", "Reports", "SyncHub reports",
       "Templates", "Asset Types", "Xeriscape Planner", "Data Import", "Exports"],
@@ -41,7 +41,7 @@ test("each role has exactly the approved ordered sidebar labels and legacy desti
     const rest = role === "contractor" ? items.slice(2) : items.slice(3);
     assert.deepEqual(rest.shift(), { label: "Map", icon: "map", href: "/map", app: true });
     assert.ok(rest.every(i =>
-      ["Water", "Invoices", "Documents", "Contacts", "Users"].includes(i.label) ? (i.app === true && i.href === "/" + i.label.toLowerCase()) :
+      ["Water", "Invoices", "Documents", "Contacts", "Users", "Reports"].includes(i.label) ? (i.app === true && i.href === "/" + i.label.toLowerCase()) :
       (role === "admin" && i.label === "Communities") ? (i.app === true && i.href === "/communities") :
       (role === "admin" && i.label === "SyncHub reports") ? (i.app === true && i.href === "/synchub/reports") : (role === "admin" && i.label === "Users")
         ? (i.app === true && i.href === "/users")

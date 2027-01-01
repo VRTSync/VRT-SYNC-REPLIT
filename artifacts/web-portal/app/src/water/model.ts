@@ -1,9 +1,9 @@
 /** Water used, by meter and month. The server spreads each bill over the days it covers. */
-export type Use = { gallons: number; /** Dollars. Null when a bill had no cost, or for someone who does not see costs. */ cost: number | null; /** Every day of the month is on a bill. */ full: boolean };
+export type Use = { gallons: number; /** Dollars. Null when a bill had no cost. */ cost: number | null; /** Every day of the month is on a bill. */ full: boolean };
 export type Meter = { id: string; name: string; number: string; unit: Unit; months: Record<string, Use> };
-export type Note = { meterId: string; month: string; text: string | null; work: { id: string | null; number: number | null; open: boolean } | null };
+export type Note = { meterId: string; month: string; text: string | null; work: { id: string; number: number; open: boolean } | null };
 export type Bill = { id: string; meterId: string; from: string; to: string; gallons: number; cost: number | null; source: string };
-export type Water = { today: string; can: { edit: boolean; work: boolean; cost: boolean }; meters: Meter[]; notes: Note[]; bills: Bill[] };
+export type Water = { today: string; can: { edit: boolean; work: boolean }; meters: Meter[]; notes: Note[]; bills: Bill[] };
 export type Unit = "gal" | "kgal" | "ccf";
 export const UNITS: Record<Unit, { label: string; gallons: number }> = {
   gal: { label: "Gallons", gallons: 1 },

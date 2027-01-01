@@ -28,7 +28,7 @@ export default function WaterPage() {
     navigate("/water", { replace: true });
   }, [ready, wanted]);
   if (!me) return null;
-  if (me.role === "contractor")
+  if (me.role === "contractor" || me.role === "contractor_manager")
     return <Section title="Water" icon="lock" tone="navy"><p className="usr-muted-p">Water is not part of your account.</p></Section>;
   if (!ready || wanted)
     return error ? (
@@ -85,8 +85,8 @@ function Numbers({ w, id }: { w: Water; id: string }) {
   const [picked, pick] = useState<number | null>(null);
   const [table, open] = useState(false);
   const shown = useMemo(() => w.meters.filter((m) => !meter || m.id === meter), [w, meter]);
-  // Dollars show only when there are some, and only to people who see costs.
-  const priced = w.can.cost && w.meters.some((m) => Object.values(m.months).some((u) => u.cost !== null)),
+  // Dollars show only when there are some.
+  const priced = w.meters.some((m) => Object.values(m.months).some((u) => u.cost !== null)),
     by: Count = priced ? want : "gallons";
   const c = compare(shown, year, by),
     odd = flags(w, year),
@@ -200,12 +200,12 @@ function Line({ m, year, by, edit, id, on, show }: { m: Meter; year: number; by:
   );
 }
 
-/** What the new work order starts with. */
+/** What the new work order starts with. A contractor reads it, so it has no gallons or dollars. */
 const start = (f: Flag, property: string): WaterStart => ({
   property, meterId: f.meter.id, month: f.month,
   title: `Check the ${f.meter.name} water meter`.slice(0, 120),
   where: `${f.meter.name}, water meter ${f.meter.number}`,
-  description: `Meter ${f.meter.number} (${f.meter.name}) used ${whole(f.now)} gallons in ${MONTHS[f.m]} ${f.year}. In ${MONTHS[f.m]} ${f.year - 1} it used ${whole(f.before)}. Please check for a leak, a broken head or a valve that stays open.`,
+  description: `Meter ${f.meter.number} (${f.meter.name}) used ${f.pct === null ? `water in ${MONTHS[f.m]} ${f.year}, and none` : `${f.pct}% more water in ${MONTHS[f.m]} ${f.year} than`} in ${MONTHS[f.m]} ${f.year - 1}. Please check for a leak, a broken head or a valve that stays open.`,
 });
 
 function Look({ f, w, id, look }: { f: Flag; w: Water; id: string; look: () => void }) {
@@ -225,7 +225,7 @@ function Look({ f, w, id, look }: { f: Flag; w: Water; id: string; look: () => v
         <b>{f.meter.name}, {MONTHS[f.m]}</b>
         <p>{f.pct === null ? `${whole(f.now)} gallons. It used none last ${MONTHS[f.m]}.` : `${sentence(words(f.pct))} last ${MONTHS[f.m]}. That's ${whole(f.now - f.before)} extra gallons${f.extra !== null && f.extra >= 1 ? `, about ${money(f.extra)}` : ""}.`}</p>
         {f.note?.text && <p className="wt-why">{f.note.text}</p>}
-        {work && (work.id ? <Link href={"/synchub/items/" + work.id}>Work order #{work.number} is {work.open ? "open" : "finished"}</Link> : <p className="wt-why">{work.open ? "Someone is already looking into it." : "It was checked."}</p>)}
+        {work && <Link href={"/synchub/items/" + work.id}>Work order #{work.number} is {work.open ? "open" : "finished"}</Link>}
         {writing && (
           <form className="wt-write" onSubmit={(e) => { e.preventDefault(); if (text.trim()) save.mutate(text.trim()); }}>
             <input className="usr-input" autoFocus maxLength={200} value={text} onChange={(e) => set(e.target.value)} aria-label="What explains it" placeholder="What explains it? Everyone here can read this." data-testid="water-why" />

@@ -11,6 +11,7 @@ import { registerPortfolioRoutes } from "./portfolio";
 import { registerPortfolioWorkOrderRoutes } from "./portfolioWorkOrders";
 import { registerInvoiceRoutes } from "./invoices";
 import { registerInvoicePageRoutes } from "./invoicePage";
+import { registerPropertyReportRoutes } from "./propertyReport";
 import { registerWaterRoutes } from "./water";
 import { registerReportRoutes } from "./reports";
 import { registerContractRoutes } from "./contracts";
@@ -110,6 +111,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerStaffCommunityRoutes(app);
   registerInvoicePageRoutes(app);
   registerWaterRoutes(app);
+  registerPropertyReportRoutes(app);
   registerDocumentRoutes(app);
   registerPeopleRoutes(app);
 

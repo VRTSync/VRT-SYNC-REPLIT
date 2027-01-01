@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
-import { communities, hubItemCompanies, hubItems, waterBills, waterMeters, waterNotes } from "@workspace/db";
+import { communities, hubItems, waterBills, waterMeters, waterNotes } from "@workspace/db";
 import { db } from "./db";
 import * as policy from "./policy";
 import { PlaceError } from "./places";
@@ -49,26 +49,23 @@ export async function waterPage(a: policy.Actor, communityId: string | undefined
         db.select({
           meterId: waterNotes.meterId, month: waterNotes.month, text: waterNotes.text,
           item: { id: hubItems.id, number: hubItems.number, status: hubItems.status },
-          companies: sql<string[]>`coalesce((select array_agg(c.company_id) from ${hubItemCompanies} c where c.item_id=${hubItems.id} and c.removed_at is null), '{}')`,
         }).from(waterNotes).leftJoin(hubItems, eq(hubItems.id, waterNotes.itemId)).where(inArray(waterNotes.meterId, ids)),
       ])
     : [[], []];
-  const edit = policy.canEditWater(a),
-    costs = policy.seesWaterCost(a);
+  const edit = policy.canEditWater(a);
   return {
     today: todayInDenver(),
-    can: { edit, work: policy.canHaveWaterChecked(a), cost: costs },
+    can: { edit, work: policy.canHaveWaterChecked(a) },
     meters: meters.map((m) => ({
       id: m.id, name: m.name, number: m.number, unit: m.unit,
-      months: spread(bills.filter((b) => b.meterId === m.id).map((b) => (costs ? b : { ...b, costCents: null }))),
+      months: spread(bills.filter((b) => b.meterId === m.id)),
     })),
     notes: notes.map((n) => {
       // Work that was called off never answered the question, so the month can be checked again.
       const work = n.item && !["cancelled", "declined"].includes(n.item.status) ? n.item : null;
-      const open = !!work && policy.opensWaterWork(a, n.companies);
       return {
         meterId: n.meterId, month: n.month, text: n.text,
-        work: work && { id: open ? work.id : null, number: open ? work.number : null, open: !["completed", "handled_outside"].includes(work.status) },
+        work: work && { id: work.id, number: work.number, open: !["completed", "handled_outside"].includes(work.status) },
       };
     }).filter((n) => n.text || n.work),
     bills: edit ? bills.map((b) => ({ id: b.id, meterId: b.meterId, from: b.startOn, to: b.endOn, gallons: b.gallons, cost: b.costCents === null ? null : b.costCents / 100, source: b.source })) : [],

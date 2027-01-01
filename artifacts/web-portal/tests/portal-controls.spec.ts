@@ -109,7 +109,7 @@ for (const [role, shell] of Object.entries({
     const reads: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    const account = `/web/${shell}/reports`;
+    const account = `/web/${shell}/old-bookmark`;
     await page.route(account, r => r.fulfill({ path: `dist/templates/${shell}-shell.html` }));
     await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
     await page.route('/leaflet-map.html', r => r.fulfill({ contentType: 'text/html', body: '<body></body>' }));
@@ -142,11 +142,7 @@ for (const [role, shell] of Object.entries({
       await expect(page.getByTestId('link-nav-documents')).toHaveAttribute('href', '/app/documents');
       await expect(page.getByTestId('link-nav-contacts')).toHaveAttribute('href', '/app/contacts');
       if (role !== 'hoa_member') await expect(page.getByTestId('link-nav-users')).toHaveAttribute('href', '/app/users');
-      const tools = ['Reports'];
-      for (const tool of tools) {
-        await page.getByTestId('link-nav-' + tool.toLowerCase()).click();
-        await expect(page.locator('#page-content h1').first()).toHaveText(tool);
-      }
+      await expect(page.getByTestId('link-nav-reports')).toHaveAttribute('href', '/app/reports');
     }
     const create = page.getByTestId('button-create');
     if (role === 'hoa_member' || role === 'contractor') await expect(create).toHaveCount(0);

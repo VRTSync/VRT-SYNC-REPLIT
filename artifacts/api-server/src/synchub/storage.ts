@@ -517,6 +517,54 @@ export async function assetWork(a: Actor, id: string) {
   return { items: (await mapRows(a, asset.community, id)).rows.map(r => r.work) };
 }
 
+const longest = 90;
+/** Work orders for the Reports page. It gets printed and passed around, so nothing in it is said to "you". */
+export async function reportWork(a: Actor, id: string, from: string, to: string) {
+  const { visible } = await visibleWork(a, { ids: [id] });
+  const now = new Date();
+  const finishedOn = (i: HubItem) =>
+    i.status === "completed" ? i.completedOn ?? todayInDenver(i.completedAt ?? i.updatedAt)
+      : i.status === "handled_outside" ? i.outsideDoneOn ?? todayInDenver(i.outsideAt ?? i.updatedAt) : null;
+  const picked = visible.filter(({ item, viewer }) => {
+    if (viewer.former) return false;
+    const day = finishedOn(item);
+    return day ? day >= from && day <= to : !flow.isFinished(item);
+  });
+  const ids = [...new Set(picked.flatMap(({ item }) => item.contractorCompanyId ?? []))];
+  const [names, places, since] = await Promise.all([
+    ids.length ? db.select({ id: companies.id, name: companies.name }).from(companies).where(inArray(companies.id, ids)) : [],
+    placesOf(db, "work", picked.map(({ item }) => item)),
+    latestStep(db, picked.filter(({ item }) => !flow.isFinished(item)).map(({ item }) => item.id)),
+  ]);
+  const company = new Map(names.map((c) => [c.id, c.name]));
+  const lines = picked.map(({ item: i, viewer, community }) => {
+    const contractor = i.contractorCompanyId ? company.get(i.contractorCompanyId) ?? null : null,
+      outside = i.status === "handled_outside",
+      mapped = (places.get(i.id) ?? []).map((p) => p.name),
+      open = !flow.isFinished(i),
+      late = open ? flow.daysLate(i, now) : 0;
+    const party = open && (late || !flow.isScheduled(i)) ? flow.waitingOn(i, community.limit)?.party : undefined;
+    const who = party === "pm" || party === "routing" ? "the Property Manager" : party === "hoa_admin" ? "the HOA Admin" : contractor ?? "the contractor";
+    const days = late || Math.max(0, dayNumber(todayInDenver(now)) - dayNumber(todayInDenver(since.get(i.id) ?? i.createdAt)));
+    return {
+      id: i.id, number: i.number, title: i.title, category: i.category, type: i.type,
+      contractor: outside ? null : contractor,
+      place: i.locationText || (mapped.length ? mapped.slice(0, 2).join(", ") + (mapped.length > 2 ? ` and ${mapped.length - 2} more` : "") : i.wholeProperty ? "Whole property" : null),
+      priceCents: outside || i.type !== "extra_work" || !policy.seesPrices(viewer) ? null : i.priceCents,
+      finishedOn: finishedOn(i),
+      waiting: party ? `Waiting on ${who}` + (days ? `, ${days > longest ? "more than " + longest : days} ${days === 1 ? "day" : "days"}` : "") : null,
+      status: flow.displayStatus(i, now).label,
+      decision: i.status === "price_sent",
+      safety: i.safety,
+      outside: outside ? i.outsideVendor || "yes" : null,
+    };
+  });
+  return {
+    finished: lines.filter((l) => l.finishedOn).sort((x, y) => y.finishedOn!.localeCompare(x.finishedOn!) || y.number - x.number),
+    open: lines.filter((l) => !l.finishedOn).sort((x, y) => Number(y.safety) - Number(x.safety) || x.number - y.number),
+  };
+}
+
 type VisibleWork = Awaited<ReturnType<typeof visibleWork>>["visible"];
 function neededWork(visible: VisibleWork) {
   const now = new Date();

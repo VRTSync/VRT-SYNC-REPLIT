@@ -15,6 +15,7 @@ import DocumentsPage from "./pages/Documents";
 import InvoicesPage from "./pages/Invoices";
 import PeoplePage from "./pages/People";
 import WaterPage from "./pages/Water";
+import ReportsPage from "./pages/Reports";
 import UsersPage from "./pages/Users";
 import NotFound from "./pages/NotFound";
 
@@ -74,6 +75,7 @@ function App() {
         <Route path="/documents" component={DocumentsPage} />
         <Route path="/invoices" component={InvoicesPage} />
         <Route path="/water" component={WaterPage} />
+        <Route path="/reports" component={ReportsPage} />
         <Route path="/users" component={staff ? UsersPage : PeoplePage} />
         <Route component={NotFound} />
       </Switch>

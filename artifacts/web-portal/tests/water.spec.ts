@@ -7,14 +7,14 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".html": "text/html" };
 const file = (p: string) => ({ body: readFileSync(p), contentType: TYPES[path.extname(p)] ?? "application/octet-stream" });
-const months = (cost: boolean, july: number) => Object.fromEntries([2025, 2026].flatMap((y) => ["05", "06", "07"].map((m) => {
+const months = (july: number) => Object.fromEntries([2025, 2026].flatMap((y) => ["05", "06", "07"].map((m) => {
   const gallons = y === 2026 && m === "07" ? july : 100000;
-  return [`${y}-${m}`, { gallons, cost: cost ? (gallons / 1000) * (y === 2026 ? 8 : 7) : null, full: true }];
+  return [`${y}-${m}`, { gallons, cost: (gallons / 1000) * (y === 2026 ? 8 : 7), full: true }];
 })));
 
 async function start(page: Page, role: string, o: { empty?: boolean; fail?: number } = {}) {
   const sent: { method: string; path: string; body: any }[] = [];
-  const staff = role === "admin", cost = role !== "contractor_manager";
+  const staff = role === "admin";
   let fail = o.fail ?? 0;
   await page.clock.setFixedTime(new Date("2026-08-20T18:00:00Z"));
   await page.route("**/*", async (route) => {
@@ -31,8 +31,8 @@ async function start(page: Page, role: string, o: { empty?: boolean; fail?: numb
       if (method !== "GET") return sent.push({ method, path: p, body: route.request().postDataJSON?.() ?? null }), json({ saved: 1 });
       if (fail) return fail--, json({ error: "Not now" }, 403);
       return json({
-        today: "2026-08-20", can: { edit: staff, work: role !== "hoa_member", cost },
-        meters: o.empty ? [] : [{ id: "m1", name: "Pool", number: "4410", unit: "kgal", months: months(cost, 150000) }, { id: "m2", name: "Entry", number: "4411", unit: "kgal", months: months(cost, 100000) }],
+        today: "2026-08-20", can: { edit: staff, work: role !== "hoa_member" },
+        meters: o.empty ? [] : [{ id: "m1", name: "Pool", number: "4410", unit: "kgal", months: months(150000) }, { id: "m2", name: "Entry", number: "4411", unit: "kgal", months: months(100000) }],
         notes: [],
         bills: staff && !o.empty ? [{ id: "b1", meterId: "m1", from: "2026-07-01", to: "2026-07-31", gallons: 150000, cost: 1200, source: "Pasted" }] : [],
       });
@@ -60,13 +60,16 @@ test("compares two years in gallons and dollars, and explains an unusual month",
   await expect(t("water-bills")).toHaveCount(0);
 });
 
-test("Account Managers see gallons only, and HOA Members cannot send work", async ({ page }) => {
-  const am = await start(page, "contractor_manager");
-  await expect(am.t("water-total")).toHaveText("650,000 gallons in 2026 so far");
-  await expect(am.t("by-dollars")).toHaveCount(0);
-  await expect(page.locator(".wt-page")).not.toContainText("$");
-  await expect(am.t("water-work")).toBeVisible();
-  await page.unrouteAll();
+test("contractors have no Water page, and Board Members only look", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => void (r.url().includes("/api/app/water") && asked.push(r.url())));
+  for (const role of ["contractor_manager", "contractor"]) {
+    await start(page, role);
+    await expect(page.getByText("Water is not part of your account")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Water", exact: true })).toHaveCount(0);
+    await page.unrouteAll();
+  }
+  expect(asked).toEqual([]);
   const member = await start(page, "hoa_member");
   await expect(member.t("water-look")).toBeVisible();
   await expect(member.t("water-work")).toHaveCount(0);

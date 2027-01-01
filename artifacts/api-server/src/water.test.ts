@@ -69,7 +69,7 @@ it("spreads a bill over its days and knows when a month is complete", () => {
 it("lets only staff change anything", async () => {
   await add([bill(), bill({ meter: "4410873", cost: null })]);
   const w = await call(page, "admin");
-  assert.deepEqual(w.can, { edit: true, work: true, cost: true });
+  assert.deepEqual(w.can, { edit: true, work: true });
   assert.equal(w.bills.length, 2);
   const meterId = w.meters[0].id;
   for (const role of ["pm", "hoa", "board", "crew", "am", "rival", "outsider", "client", "creator"]) {
@@ -82,14 +82,11 @@ it("lets only staff change anything", async () => {
 it("shows each person what they should see", async () => {
   for (const role of ["pm", "hoa", "board"]) {
     const w = await call(page, role);
-    assert.deepEqual(w.can, { edit: false, work: role !== "board", cost: true });
+    assert.deepEqual(w.can, { edit: false, work: role !== "board" });
     assert.deepEqual(w.bills, []);
     assert.deepEqual(w.meters[0].months["2026-01"], { gallons: 31000, cost: 310, full: true });
   }
-  const am = await call(page, "am");
-  assert.equal(am.can.cost, false);
-  assert.ok(!JSON.stringify(am).includes("310,") && am.meters.every((m: any) => Object.values(m.months).every((x: any) => x.cost === null)));
-  for (const role of ["crew", "outsider", "client", "creator"]) await call(page, role, undefined, 403);
+  for (const role of ["am", "rival", "crew", "outsider", "client", "creator"]) await call(page, role, undefined, 403);
   await call(`${url}?communityId=${other}`, "hoa", undefined, 403);
   await call(url, "admin", undefined, 400);
 });
@@ -153,8 +150,9 @@ it("keeps notes and the work order that checked a month", async () => {
   await call(`${url}/work`, "pm", { meterId, month: "2026-01", itemId: mine }, 200, "PUT");
   const seen = async (role: string) => (await call(page, role)).notes[0]?.work;
   assert.equal((await seen("hoa")).id, mine);
-  assert.equal((await seen("am")).id, mine);
-  assert.deepEqual(await seen("rival"), { id: null, number: null, open: true });
+  // Not even the contractor on that work order can open Water.
+  await call(page, "am", undefined, 403);
+  await call(`${url}/work`, "am", { meterId, month: "2026-01", itemId: mine }, 403, "PUT");
   // A second one does not take its place.
   await call(`${url}/work`, "hoa", { meterId, month: "2026-01", itemId: await item("hoa") }, 200, "PUT");
   assert.equal((await seen("pm")).id, mine);

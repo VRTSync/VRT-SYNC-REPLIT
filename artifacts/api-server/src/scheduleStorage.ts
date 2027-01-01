@@ -110,6 +110,35 @@ async function loadSchedule(
   return { today, contracts: result };
 }
 
+/**
+ * Contract services for the Reports page: done in these dates, late today, and due in the next 30 days.
+ * Late follows the Schedule, which shows the contracts running today. Done also counts contracts that have since ended.
+ */
+export async function reportServices(actor: Actor, communityId: string, from: string, to: string) {
+  policy.assertCan(await policy.canReadCommunitySchedule(actor, communityId), "Access denied");
+  const today = todayInDenver(),
+    soon = new Date((dayNumber(today) + 30) * 86400000).toISOString().slice(0, 10),
+    company = policy.visibleContractFilter(actor);
+  const rows = await db.select({
+    id: windows.id, name: services.name, category: services.category, contractor: companies.name,
+    end: windows.endDate, done: completions.completedOn, active: contracts.isActive, starts: contracts.startDate, ends: contracts.endDate,
+  }).from(windows)
+    .innerJoin(services, eq(services.id, windows.serviceId))
+    .innerJoin(contracts, eq(contracts.id, services.contractId))
+    .leftJoin(companies, eq(companies.id, contracts.contractorCompanyId))
+    .leftJoin(completions, and(eq(completions.windowId, windows.id), isNull(completions.undoneAt)))
+    .where(and(eq(contracts.communityId, communityId), eq(services.kind, "counted"), isNull(services.archivedAt), isNull(windows.archivedAt),
+      company === undefined ? undefined : company ? eq(contracts.contractorCompanyId, company) : sql`false`));
+  const line = (r: (typeof rows)[number], day: string, state: "done" | "late" | "next") =>
+    ({ id: r.id, name: r.name, category: r.category, contractor: r.contractor, day, state });
+  const due = rows.filter((r) => !r.done && r.active && r.ends >= today).sort((x, y) => x.end.localeCompare(y.end) || x.name.localeCompare(y.name));
+  return [
+    ...rows.filter((r) => r.done && r.done >= from && r.done <= to).sort((x, y) => y.done!.localeCompare(x.done!) || x.name.localeCompare(y.name)).map((r) => line(r, r.done!, "done")),
+    ...due.filter((r) => r.end < today && r.starts <= today).map((r) => line(r, r.end, "late")),
+    ...due.filter((r) => r.end >= today && r.end <= soon).map((r) => line(r, r.end, "next")),
+  ];
+}
+
 export function getCommunitySchedule(communityId: string, on: string, actor: Actor) {
   return loadSchedule({ communityId, on }, actor);
 }
