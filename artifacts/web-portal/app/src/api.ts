@@ -15,6 +15,12 @@ export interface ApiOptions {
   signal?: AbortSignal;
 }
 
+/** Go to sign-in, and come back to this page afterwards. */
+export function signedOut(): void {
+  const { pathname, search } = window.location;
+  window.location.assign("/web/login" + (/^\/app\/./.test(pathname) ? "?next=" + encodeURIComponent(pathname + search) : ""));
+}
+
 /** Same-origin JSON fetch. 401 sends the browser to /web/login. */
 export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   let res: Response;
@@ -31,7 +37,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
     throw new ApiError(0, "Network error. Check your connection and try again.");
   }
   if (res.status === 401) {
-    window.location.assign("/web/login");
+    signedOut();
     throw new ApiError(401, "Signed out");
   }
   const text = await res.text();

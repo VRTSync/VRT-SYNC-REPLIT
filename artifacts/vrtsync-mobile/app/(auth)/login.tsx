@@ -5,13 +5,11 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/client/contexts/AuthContext';
 
 export default function LoginScreen() {
   const { login } = useAuth();
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -130,12 +128,6 @@ export default function LoginScreen() {
               )}
             </TouchableOpacity>
           </View>
-
-          <TouchableOpacity onPress={() => router.push('/(auth)/register')} testID="go-register">
-            <Text style={styles.linkText}>
-              Don't have an account? <Text style={styles.linkBold}>Register</Text>
-            </Text>
-          </TouchableOpacity>
         </View>
       </KeyboardAwareScrollViewCompat>
     </ImageBackground>
@@ -182,7 +174,7 @@ const styles = StyleSheet.create({
     color: '#fff',
     lineHeight: 18,
   },
-  form: { gap: 16, padding: 24, paddingBottom: 8 },
+  form: { gap: 16, padding: 24 },
   fieldWrap: { gap: 6 },
   input: {
     backgroundColor: '#F5F7FA',
@@ -216,6 +208,4 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.6 },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  linkText: { textAlign: 'center', color: '#666', fontSize: 14, padding: 24, paddingTop: 8 },
-  linkBold: { color: '#25C1AC', fontWeight: '600' },
 });

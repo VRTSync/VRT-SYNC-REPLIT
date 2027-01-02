@@ -172,14 +172,6 @@ describe("U1a account rules, first-sign-in password flow, and Users page API", (
   });
 
   it("2. every password-setting route rejects 'password' with 400 and the message", async () => {
-    const reg = await req("POST", "/api/auth/register", {
-      username: `u1a-reg-${tag}@vrtsync.test`,
-      password: "password",
-      displayName: "Reg Test",
-    });
-    assert.equal(reg.status, 400);
-    assert.equal(reg.json.message, "Password must be at least 12 characters.");
-
     const mePatch = await req("PATCH", "/api/auth/me", {
       currentPassword: "granite-cedar-412",
       newPassword: "password",

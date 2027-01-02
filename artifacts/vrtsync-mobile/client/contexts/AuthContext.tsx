@@ -107,10 +107,22 @@ type AuthContextType = {
   defaultCommunityId: string | null;
   isLoading: boolean;
   login: (username: string, password: string) => Promise<void>;
-  register: (username: string, password: string, displayName: string) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (params: UpdateProfileParams) => Promise<void>;
 };
+
+/** apiRequest throws "401: {json}". Show people only the message inside it. */
+export function serverMessage(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : '';
+  const sent = /^\d{3}: ([\s\S]*)$/.exec(raw);
+  if (!sent) return raw || fallback;
+  try {
+    const { message } = JSON.parse(sent[1]) as { message?: unknown };
+    return typeof message === 'string' && message ? message : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -240,16 +252,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const registerMutation = useMutation({
-    mutationFn: async (data: { username: string; password: string; displayName: string }) => {
-      const res = await apiRequest('POST', '/api/auth/register', data);
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/auth/me'] });
-    },
-  });
-
   const logoutMutation = useMutation({
     mutationFn: async () => {
       queryClient.clear();
@@ -273,12 +275,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   const login = useCallback(async (username: string, password: string) => {
-    await loginMutation.mutateAsync({ username, password });
+    try {
+      await loginMutation.mutateAsync({ username, password });
+    } catch (err) {
+      throw new Error(serverMessage(err, "Couldn't sign in. Try again in a minute."));
+    }
   }, [loginMutation]);
-
-  const register = useCallback(async (username: string, password: string, displayName: string) => {
-    await registerMutation.mutateAsync({ username, password, displayName });
-  }, [registerMutation]);
 
   const logout = useCallback(async () => {
     await logoutMutation.mutateAsync();
@@ -289,22 +291,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await apiRequest('PATCH', '/api/auth/me', params);
       await queryClient.invalidateQueries({ queryKey: ['/api/auth/me'] });
     } catch (err: unknown) {
-      const raw = err instanceof Error ? err.message : 'Failed to update profile';
-      const colonIdx = raw.indexOf(': ');
-      const detail = colonIdx !== -1 ? raw.slice(colonIdx + 2) : raw;
-      let serverMessage = detail;
-      try {
-        const parsed = JSON.parse(detail) as { message?: string };
-        if (typeof parsed.message === 'string') serverMessage = parsed.message;
-      } catch {
-        // detail is plain text, use as-is
-      }
-      throw new Error(serverMessage || 'Failed to update profile');
+      throw new Error(serverMessage(err, 'Failed to update profile'));
     }
   }, [queryClient]);
 
   return (
-    <AuthContext.Provider value={{ user, bootstrapCommunities, defaultCommunityId, isLoading, login, register, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, bootstrapCommunities, defaultCommunityId, isLoading, login, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );

@@ -61,7 +61,7 @@ test("signed-out, missing and inactive database users cannot load app deep links
     for (const route of ["/app", "/app/some/deep/link"]) {
       const r = await fetch(base + route, { redirect: "manual", headers: user ? { "x-fixture-user": user } : {} });
       assert.equal(r.status, 302);
-      assert.equal(r.headers.get("location"), "/web/login");
+      assert.equal(r.headers.get("location"), route === "/app" ? "/web/login" : "/web/login?next=" + encodeURIComponent(route));
       assert.equal(r.headers.get("cache-control"), "no-store");
     }
   }

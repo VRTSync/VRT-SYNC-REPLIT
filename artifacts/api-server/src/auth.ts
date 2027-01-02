@@ -1,12 +1,12 @@
 import { Request, Response, NextFunction } from "express";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { pool, db } from "./db";
 import * as storage from "./storage";
-import { publicRegisterSchema, loginSchema, users, type User } from "@workspace/db";
+import { loginSchema, users, type User } from "@workspace/db";
 import { ObjectStorageService, ObjectForbiddenError } from "./objectStorage";
 import { passwordProblem } from "./routes/userRules";
 
@@ -286,14 +286,27 @@ export function refuseCommercialViewer(req: Request, res: Response, next: NextFu
 }
 
 // Rate limiters for auth endpoints
-// Verification: send 11 rapid POSTs to /api/auth/login — the 11th returns 429.
-const loginLimiter = rateLimit({
+// Only failed sign-ins count, so an office sharing one connection is never
+// locked out by people signing in correctly.
+const failedLogins = (max: number, keyGenerator: (req: Request) => string) => rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 10,
+  max,
+  keyGenerator,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { message: "Too many login attempts. Try again later." },
+  message: { message: "Too many tries. Wait 15 minutes and try again." },
 });
+const loginName = (req: Request) => String(req.body?.username ?? "").trim().toLowerCase().slice(0, 254);
+const loginIp = (req: Request) => ipKeyGenerator(req.ip ?? "");
+const loginLimiters = [
+  failedLogins(50, loginIp), // one connection guessing at many people
+  failedLogins(50, loginName), // many connections guessing at one person
+  failedLogins(10, (req) => loginIp(req) + " " + loginName(req)),
+];
+const WRONG_LOGIN = "That email and password don't match. Check both and try again.";
+// Compared against when nobody has that email, so the reply takes as long either way.
+const NO_USER_HASH = bcrypt.hashSync("no such user", 10);
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -304,48 +317,7 @@ const authLimiter = rateLimit({
 });
 
 export function registerAuthRoutes(app: any) {
-  app.post("/api/auth/register", authLimiter, async (req: Request, res: Response) => {
-    try {
-      const parsed = publicRegisterSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return void res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
-      }
-
-      const pwProblem = passwordProblem(parsed.data.password, parsed.data.username);
-      if (pwProblem) {
-        return void res.status(400).json({ message: pwProblem });
-      }
-
-      const existing = await storage.getUserByUsername(parsed.data.username);
-      if (existing) {
-        return void res.status(409).json({ message: "Username already taken" });
-      }
-
-      const hashedPassword = await bcrypt.hash(parsed.data.password, 10);
-      const user = await storage.createUser({
-        username: parsed.data.username,
-        password: hashedPassword,
-        displayName: parsed.data.displayName,
-        role: "contractor",
-      });
-
-      // Regenerate session to prevent fixation and cross-user bleed
-      await new Promise<void>((resolve, reject) =>
-        req.session.regenerate((err) => (err ? reject(err) : resolve()))
-      );
-      req.session.userId = user.id;
-      await new Promise<void>((resolve, reject) =>
-        req.session.save((err) => (err ? reject(err) : resolve()))
-      );
-      const { password: _, ...safeUser } = user;
-      res.status(201).json(safeUser);
-    } catch (error) {
-      console.error("Register error:", error);
-      res.status(500).json({ message: "Registration failed" });
-    }
-  });
-
-  app.post("/api/auth/login", loginLimiter, async (req: Request, res: Response) => {
+  app.post("/api/auth/login", ...loginLimiters, async (req: Request, res: Response) => {
     try {
       const parsed = loginSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -357,15 +329,16 @@ export function registerAuthRoutes(app: any) {
         user = await storage.getUserByUsernameCaseInsensitive(parsed.data.username);
       }
       if (!user) {
-        return void res.status(401).json({ message: "Invalid credentials" });
+        await bcrypt.compare(parsed.data.password, NO_USER_HASH);
+        return void res.status(401).json({ message: WRONG_LOGIN });
       }
 
       const valid = await bcrypt.compare(parsed.data.password, user.password);
       if (!valid) {
-        return void res.status(401).json({ message: "Invalid credentials" });
+        return void res.status(401).json({ message: WRONG_LOGIN });
       }
       if (user.isActive === false) {
-        return void res.status(403).json({ message: "This account has been deactivated" });
+        return void res.status(403).json({ message: "This account is turned off. Ask the person who manages your users." });
       }
 
       // Regenerate session to prevent fixation and cross-user bleed

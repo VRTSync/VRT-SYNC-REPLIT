@@ -95,7 +95,7 @@ const day = (s: string) => {
   const m = /^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$/.exec(s) ?? undefined,
     u = /^\s*(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})\s*$/.exec(s);
   const [y, mo, d] = m ? [m[1], m[2], m[3]] : u ? [u[3].length === 2 ? "20" + u[3] : u[3], u[1], u[2]] : [];
-  if (!y) return "";
+  if (!y || !mo || !d) return "";
   const iso = `${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}`,
     t = Date.parse(iso + "T12:00:00Z");
   return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === iso ? iso : "";

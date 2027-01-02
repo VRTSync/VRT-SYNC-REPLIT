@@ -288,7 +288,7 @@ it("locked-out attempts do not consume or reset the login quota", async () => {
   for (let i = 0; i < 10; i++) await call("/api/auth/login", "", {}, 400, ip);
   await call(a + "/locked-out", "", { website: "bot" }, 200, ip);
   const limit = await call("/api/auth/login", "", {}, 429, ip);
-  assert.equal(limit.message, "Too many login attempts. Try again later.");
+  assert.equal(limit.message, "Too many tries. Wait 15 minutes and try again.");
 });
 it("members may choose an accessible property but not another, and only see their own thread", async () => {
   const u = await user("contractor_manager");

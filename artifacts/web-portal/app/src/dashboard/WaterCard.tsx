@@ -48,7 +48,7 @@ export function WaterWatch({ select }: { select: (id: string) => void }) {
     <Section title="Water worth a look" icon="water" tone="amber" count={rows.length} flush className="dw-watch" data-testid="dash-water-watch">
       {rows.map(({ p, look }) => (
         <Link key={p.id} href="/water" className="dw-row" onClick={() => select(p.id)}>
-          <PropertyBadge name={p.name} id={p.id} size={34} />
+          <PropertyBadge name={p.name} id={p.id} size={30} />
           <span><b>{p.name}</b><small>{look[0].meter.name}, {MONTHS[look[0].m]}: {why(look[0])}{look.length > 1 ? `, and ${look.length - 1} more` : ""}</small></span>
                   </Link>
       ))}

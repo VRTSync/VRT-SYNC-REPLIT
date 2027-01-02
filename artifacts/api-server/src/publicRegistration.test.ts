@@ -180,70 +180,11 @@ describe("public registration and managed-account regressions (transactional Pos
     return cookie;
   }
 
-  it("ignores every requested privileged role and returns a contractor with HTTP 201", async () => {
-    for (const role of schema.userRoleEnum.enumValues) {
-      const res = await request("/api/auth/register", registration({ role }));
-      assert.equal(res.status, 201);
-      const user = await res.json();
-      assert.equal(user.role, "contractor");
-      assert.equal(user.hoaCommunityId, null);
-      assert.equal(user.organizationId, null);
-      assert.equal(user.password, undefined);
-    }
-  });
-
-  it("strips a real community/org, membership payloads and unknown fields without rejecting old clients", async () => {
-    const input = registration({
-      role: "admin", hoaCommunityId: communityId, organizationId,
-      communityId, communityIds: [communityId],
-      community_members: [{ communityId }], unknownField: { legacy: true },
-      id: randomUUID(), isActive: false,
-    });
-    const res = await request("/api/auth/register", input);
-    assert.equal(res.status, 201);
-    const user = await res.json();
-    const persisted = await client.query(
-      "SELECT role, hoa_community_id, organization_id, password, is_active FROM users WHERE id = $1",
-      [user.id],
-    );
-    assert.equal(persisted.rows[0].role, "contractor");
-    assert.equal(persisted.rows[0].hoa_community_id, null);
-    assert.equal(persisted.rows[0].organization_id, null);
-    assert.equal(persisted.rows[0].is_active, true);
-    assert.equal(await bcrypt.compare(input.password, persisted.rows[0].password), true);
-    const memberships = await client.query("SELECT id FROM community_members WHERE user_id = $1", [user.id]);
-    assert.deepEqual(memberships.rows, []);
-    const cookie = res.headers.get("set-cookie")?.split(";")[0];
-    const me = await request("/api/auth/me", undefined, cookie);
-    assert.equal(me.status, 200);
-    const bootstrap = await me.json();
-    assert.deepEqual(bootstrap.communities, []);
-    assert.equal(bootstrap.defaultCommunityId, null);
-    assert.equal(bootstrap.user.id, user.id);
-    const sessions = await new Promise<any[]>((resolve, reject) =>
-      store.all((err, rows) => err ? reject(err) : resolve(Object.values(rows ?? {}))),
-    );
-    assert.equal(sessions.length, 1);
-    assert.equal(sessions[0].hoaCommunityId, undefined);
-    assert.equal(sessions[0].organizationId, undefined);
-  });
-
-  it("accepts only the three ordinary fields, signs in, and retains duplicate/invalid-input responses", async () => {
+  it("nobody can make their own account, with or without signing in", async () => {
     const body = registration();
-    const res = await request("/api/auth/register", body);
-    assert.equal(res.status, 201);
-    const user = await res.json();
-    const cookie = res.headers.get("set-cookie")?.split(";")[0];
-    assert.ok(cookie);
-    const me = await request("/api/auth/me", undefined, cookie);
-    assert.equal(me.status, 200);
-    assert.equal((await me.json()).user.id, user.id);
-    const duplicate = await request("/api/auth/register", body);
-    assert.equal(duplicate.status, 409);
-    assert.deepEqual(await duplicate.json(), { message: "Username already taken" });
-    const invalid = await request("/api/auth/register", { username: body.username });
-    assert.equal(invalid.status, 400);
-    assert.equal((await invalid.json()).message, "Invalid input");
+    assert.equal((await request("/api/auth/register", body)).status, 404);
+    assert.equal((await request("/api/auth/register", body, await login(await createUser("admin")))).status, 404);
+    assert.equal((await client.query("SELECT 1 FROM users WHERE username = $1", [body.username])).rowCount, 0);
   });
 
   it("preserves login, me, scoped sessions, fixation prevention and logout for every existing role", async () => {
@@ -267,9 +208,8 @@ describe("public registration and managed-account regressions (transactional Pos
       const saved = sessions.find((s) => s.userId === user.id);
       assert.equal(saved.hoaCommunityId, scoped.hoaCommunityId);
       assert.equal(saved.organizationId, scoped.organizationId);
-      const signup = await request("/api/auth/register", registration({ role: "admin", hoaCommunityId: communityId }), cookie);
-      assert.equal(signup.status, 201);
-      const newCookie = signup.headers.get("set-cookie")?.split(";")[0];
+      const again = await request("/api/auth/login", { username: user.username, password: "test-password" }, cookie);
+      const newCookie = again.headers.get("set-cookie")?.split(";")[0];
       assert.ok(newCookie);
       assert.notEqual(newCookie, cookie);
       assert.equal((await request("/api/auth/me", undefined, cookie)).status, 401);
@@ -279,17 +219,19 @@ describe("public registration and managed-account regressions (transactional Pos
     }
     const invalid = await request("/api/auth/login", { username: "missing-s01-user", password: "invalid" });
     assert.equal(invalid.status, 401);
-    assert.deepEqual(await invalid.json(), { message: "Invalid credentials" });
+    assert.deepEqual(await invalid.json(), { message: "That email and password don't match. Check both and try again." });
   });
 
-  it("preserves the register rate limit of 60 requests and its exact 429 response", async () => {
-    for (let n = 0; n < 60; n++) {
-      assert.equal((await request("/api/auth/register", {})).status, 400);
-    }
-    const blocked = await request("/api/auth/register", registration());
-    assert.equal(blocked.status, 429);
-    assert.deepEqual(await blocked.json(), { message: "Too many requests. Try again later." });
-    assert.ok(blocked.headers.get("retry-after"));
+  it("counts only failed sign-ins, and one person's mistakes do not block the next", async () => {
+    const user = await createUser("property_manager");
+    for (let n = 0; n < 12; n++) await login(user);
+    const wrong = (username: string) => request("/api/auth/login", { username, password: "wrong" });
+    for (let n = 0; n < 10; n++) assert.equal((await wrong("nobody@example.com")).status, 401);
+    assert.equal((await wrong("Nobody@Example.com")).status, 429);
+    await login(user);
+    // 40 more wrong tries from the same connection reach its own limit.
+    for (let n = 0; n < 40; n++) await wrong(`guess-${n}@example.com`);
+    assert.equal((await wrong("one-more@example.com")).status, 429);
   });
 
   it("keeps admin creation for all roles, HOA memberships, org assignment, limits and duplicates", async () => {
@@ -328,11 +270,8 @@ describe("public registration and managed-account regressions (transactional Pos
 });
 
 describe("public schema compatibility", () => {
-  it("strips even malformed privileged fields while preserving the managed insertion schema", () => {
+  it("preserves the managed insertion schema", () => {
     const fields = { username: "legacy-client", password: "password", displayName: "Legacy client" };
-    assert.deepEqual(schema.publicRegisterSchema.parse({
-      ...fields, role: { invalid: true }, hoaCommunityId: 123, organizationId: ["org"], extra: true,
-    }), fields);
     assert.equal(schema.insertUserSchema.parse({ ...fields, role: "admin", hoaCommunityId: "community" }).role, "admin");
   });
 });

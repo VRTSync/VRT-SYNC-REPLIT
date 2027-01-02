@@ -762,12 +762,6 @@ export const insertContactSchema = z.object({
 
 export const updateContactSchema = insertContactSchema.extend({ contactType: z.enum(CONTACT_TYPES) }).partial();
 
-export const publicRegisterSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
-  displayName: true,
-});
-
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,

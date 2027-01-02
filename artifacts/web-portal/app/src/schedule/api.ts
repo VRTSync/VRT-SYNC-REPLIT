@@ -1,4 +1,4 @@
-import { api, ApiError } from "../api";
+import { api, ApiError, signedOut } from "../api";
 
 /** Error from the photo claim step (the completion itself refused the photo). */
 export class ClaimError extends ApiError {}
@@ -89,7 +89,7 @@ export async function completeWindow(
     throw new ApiError(0, "Network error. Check your connection and try again.");
   }
   if (res.status === 401) {
-    window.location.assign("/web/login");
+    signedOut();
     throw new ApiError(401, "Signed out");
   }
   let data: Record<string, unknown> | null = null;

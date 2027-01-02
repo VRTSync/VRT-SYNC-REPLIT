@@ -260,9 +260,9 @@ describe("live permissions and session revocation (isolated HTTP)", () => {
   it("rejects inactive login only after verifying the password", async () => {
     users.get("target").isActive = false;
     for (const [name, pass, status, message] of [
-      ["target", "old-password", 403, "This account has been deactivated"],
-      ["target", "wrong-password", 401, "Invalid credentials"],
-      ["missing", "old-password", 401, "Invalid credentials"],
+      ["target", "old-password", 403, "This account is turned off. Ask the person who manages your users."],
+      ["target", "wrong-password", 401, "That email and password don't match. Check both and try again."],
+      ["missing", "old-password", 401, "That email and password don't match. Check both and try again."],
     ] as const) {
       const res = await request("/api/auth/login", undefined, "POST", { username: name, password: pass });
       assert.equal(res.status, status);
