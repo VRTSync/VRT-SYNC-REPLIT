@@ -26,6 +26,7 @@ import {
 } from "../dashboard/layers";
 import { OpenWork } from "../dashboard/OpenWork";
 import { NeedsCard, StaffNeedsCard } from "../dashboard/NeedsCard";
+import { WaterCard, WaterWatch } from "../dashboard/WaterCard";
 import { PropertiesCard } from "../dashboard/PropertiesCard";
 import { TileGrid } from "../dashboard/TileGrid";
 import type { DashboardStripItem, LayerGroup } from "../dashboard/types";
@@ -369,6 +370,7 @@ export default function Dashboard() {
     void propsQuery.refetch();
   };
   const board = role === "hoa_member";
+  const seesWater = role === "property_manager" || hoa;
   const openWork =
     activeId && !staff && role !== "contractor" ? (
       <OpenWork
@@ -396,6 +398,7 @@ export default function Dashboard() {
         </div>
       )}
       <ComingUpCard {...shared} items={dashData?.comingUp ?? []} />
+      {seesWater && (activeId ? <WaterCard key={activeId} id={activeId} /> : <WaterWatch select={handleSelectProperty} />)}
     </>
   );
   return (

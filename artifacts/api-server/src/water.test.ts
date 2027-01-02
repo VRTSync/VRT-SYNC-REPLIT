@@ -90,6 +90,14 @@ it("shows each person what they should see", async () => {
   await call(`${url}?communityId=${other}`, "hoa", undefined, 403);
   await call(url, "admin", undefined, 400);
 });
+it("gives a Property Manager every property of theirs that has bills", async () => {
+  await sql("insert into water_meters(community_id,number,name,unit) values($1,'77','Next door','gal')", [other]);
+  const all = await call(url + "/all", "pm");
+  assert.deepEqual(all.properties.map((p: any) => [p.id, p.name]), [[home, "Home"]]);
+  assert.deepEqual(all.properties[0].meters, (await call(page, "pm")).meters);
+  assert.deepEqual((await call(url + "/all", "outsider")).properties, []);
+  for (const role of ["am", "crew", "hoa", "board", "client", "creator"]) await call(url + "/all", role, undefined, 403);
+});
 it("refuses bills that can't be right, and saves none of them", async () => {
   const count = async () => Number((await sql("select count(*) from water_bills")).rows[0].count);
   const before = await count();

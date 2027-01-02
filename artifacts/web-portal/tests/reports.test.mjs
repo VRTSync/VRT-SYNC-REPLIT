@@ -11,7 +11,7 @@ const load = async (file) => {
 };
 const { periods, span, PARTS } = await load("model.ts");
 const { reportPages } = await load("paper.ts");
-const { together } = await load("water.ts");
+const { recent, together } = await load("water.ts");
 const texts = (pages) => pages.map((p) => p.ops.filter((o) => o.k === "text").map((o) => o.s));
 const about = { property: "Fox Hollow", title: "Board packet", sub: "Dec 2026", by: "Pat", date: "Dec 31, 2026" };
 const work = (n, o = {}) => ({ id: "w" + n, number: n, title: "Job " + n, category: "tree", type: "extra_work", contractor: "Green Co", place: null, priceCents: 42000, finishedOn: "2026-12-10", waiting: null, status: "Completed", decision: false, safety: false, outside: null, ...o });
@@ -53,4 +53,17 @@ test("water adds every meter up, and is left out when there are no bills", () =>
   const said = texts(reportPages(report(), all, about, w)).flat();
   assert.ok(said.some((s) => s.includes("40% more than the same months of 2025")) && said.includes("Meter a"));
   assert.ok(!texts(reportPages(report(), all, about)).flat().includes("Water"));
+});
+
+test("the Dashboard shows only recent water nobody is checking, even in January", () => {
+  const use = (gallons, full = true) => ({ gallons, cost: null, full });
+  const w = (notes, extra = {}) => ({ today: "2027-02-05", can: {}, notes, bills: [], meters: [
+    { id: "a", name: "Pool", number: "1", unit: "gal", months: { "2025-07": use(50000), "2026-07": use(90000), "2025-11": use(50000), "2026-11": use(90000), "2025-12": use(50000), "2026-12": use(70000), "2026-01": use(50000), "2027-01": use(50000), ...extra } },
+  ] });
+  assert.deepEqual(recent(w([])).map((f) => f.month), ["2026-12", "2026-11"]);
+  assert.deepEqual(recent(w([{ meterId: "a", month: "2026-12", text: null, work: { id: "x", number: 1, open: true } }])).map((f) => f.month), ["2026-11"]);
+  assert.deepEqual(recent(w([{ meterId: "a", month: "2026-11", text: "New sod", work: null }])).map((f) => f.month), ["2026-12"]);
+  // A month that is only partly billed does not push an older one off.
+  assert.equal(recent(w([], { "2027-02": use(10, false) })).length, 2);
+  assert.deepEqual(recent({ ...w([]), meters: [] }), []);
 });

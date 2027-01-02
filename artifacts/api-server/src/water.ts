@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
-import { communities, hubItems, waterBills, waterMeters, waterNotes } from "@workspace/db";
+import { communities, communityMembers, hubItems, waterBills, waterMeters, waterNotes } from "@workspace/db";
 import { db } from "./db";
 import * as policy from "./policy";
 import { PlaceError } from "./places";
@@ -70,6 +70,14 @@ export async function waterPage(a: policy.Actor, communityId: string | undefined
     }).filter((n) => n.text || n.work),
     bills: edit ? bills.map((b) => ({ id: b.id, meterId: b.meterId, from: b.startOn, to: b.endOn, gallons: b.gallons, cost: b.costCents === null ? null : b.costCents / 100, source: b.source })) : [],
   };
+}
+/** Every property a Property Manager has with bills, for the Dashboard. The page decides what is unusual, the same way Water does. */
+export async function waterForAll(a: policy.Actor) {
+  policy.assertCan(a.role === "property_manager", "Access denied");
+  const mine = await db.selectDistinct({ id: communities.id, name: communities.name }).from(communities)
+    .innerJoin(communityMembers, and(eq(communityMembers.communityId, communities.id), eq(communityMembers.userId, a.id)))
+    .innerJoin(waterMeters, eq(waterMeters.communityId, communities.id)).orderBy(communities.name);
+  return { properties: await Promise.all(mine.map(async (c) => ({ ...c, ...(await waterPage(a, c.id)) }))) };
 }
 /** The property's months for the phone app, whose box shows one number a month. */
 export async function waterByMonth(communityId: string) {
